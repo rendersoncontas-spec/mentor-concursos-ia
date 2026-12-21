@@ -60,7 +60,10 @@ type MockDatabaseState = {
   }>
 }
 
-function createMockSupabase(state: MockDatabaseState): SupabaseClient {
+function createMockSupabase(
+  state: MockDatabaseState,
+  errors?: Partial<Record<string, string>>,
+): SupabaseClient {
   return {
     from: (tableName: string) => {
       let filterUserId: string | null = null
@@ -97,11 +100,21 @@ function createMockSupabase(state: MockDatabaseState): SupabaseClient {
         },
         maybeSingle: async () => {
           const res = await builder.then()
-          return { data: res.data?.[0] ?? null, error: null }
+          return { data: res.data?.[0] ?? null, error: res.error ?? null }
         },
         then: async (
-          resolve?: (res: { data: unknown[]; error: null }) => unknown
-        ): Promise<{ data: unknown[]; error: null }> => {
+          resolve?: (res: { data: unknown[] | null; error: { message: string } | null }) => unknown
+        ): Promise<{ data: unknown[] | null; error: { message: string } | null }> => {
+          const injected = errors?.[tableName]
+          if (injected) {
+            const failure = { data: null, error: { message: injected } }
+            if (resolve) {
+              resolve(failure)
+              return failure
+            }
+            return failure
+          }
+
           let data: unknown[] = []
 
           if (tableName === "study_plans") {
@@ -447,6 +460,7 @@ test("8. Sem planejamento + sem ciclo + sem histórico: lista vazia", async () =
 
   assert.equal(res.source, "NONE")
   assert.equal(res.suggestions.length, 0)
+  assert.equal(res.error, null)
 })
 
 test("9. Ciclo com N matérias: TODAS aparecem, atual primeiro, mantendo ordem do ciclo", async () => {
@@ -502,4 +516,78 @@ test("9. Ciclo com N matérias: TODAS aparecem, atual primeiro, mantendo ordem d
   // Progresso presente em todas
   assert.ok(res.suggestions.every((s) => s.metadata?.plannedMinutes === 60))
   assert.ok(res.suggestions.every((s) => s.metadata?.difficulty === "MEDIA"))
+})
+
+const emptyState: MockDatabaseState = {
+  disciplines: mockDisciplines,
+  study_plans: [],
+  study_plan_items: [],
+  study_cycles: [],
+  study_cycle_items: [],
+  study_history: [],
+}
+
+test("10. Erro ao consultar study_cycles LANÇA (não vira NONE silencioso)", async () => {
+  const fetchStudyDisciplineSuggestions = await getSuggestionsAction()
+  const supabase = createMockSupabase(emptyState, {
+    study_cycles: "falha ao buscar ciclo ativo",
+  })
+
+  await assert.rejects(
+    () => fetchStudyDisciplineSuggestions(supabase, "user-1"),
+    /falha ao buscar ciclo ativo/,
+  )
+})
+
+test("11. Erro ao consultar study_cycle_items LANÇA (não vira NONE silencioso)", async () => {
+  const fetchStudyDisciplineSuggestions = await getSuggestionsAction()
+  const withCycle: MockDatabaseState = {
+    ...emptyState,
+    study_cycles: [
+      {
+        id: "cycle-err",
+        user_id: "user-1",
+        name: "Ciclo",
+        status: "ACTIVE",
+        current_item_index: 0,
+        current_round: 1,
+        total_rounds_done: 0,
+        current_item_progress_min: 0,
+        created_at: "2026-09-01T00:00:00Z",
+        updated_at: "2026-09-01T00:00:00Z",
+      },
+    ],
+  }
+  const supabase = createMockSupabase(withCycle, {
+    study_cycle_items: "falha ao buscar itens do ciclo",
+  })
+
+  await assert.rejects(
+    () => fetchStudyDisciplineSuggestions(supabase, "user-1"),
+    /falha ao buscar itens do ciclo/,
+  )
+})
+
+test("12. Erro ao consultar study_history LANÇA (não vira NONE silencioso)", async () => {
+  const fetchStudyDisciplineSuggestions = await getSuggestionsAction()
+  const supabase = createMockSupabase(emptyState, {
+    study_history: "falha ao buscar histórico",
+  })
+
+  await assert.rejects(
+    () => fetchStudyDisciplineSuggestions(supabase, "user-1"),
+    /falha ao buscar histórico/,
+  )
+})
+
+test("13. Erro ao consultar study_plans LANÇA (não vira NONE silencioso)", async () => {
+  const fetchStudyDisciplineSuggestions = await getSuggestionsAction()
+  const supabase = createMockSupabase(emptyState, {
+    study_plans: "falha ao buscar plano ativo",
+  })
+
+  await assert.rejects(
+    () => fetchStudyDisciplineSuggestions(supabase, "user-1"),
+    /falha ao buscar plano ativo/,
+  )
 })

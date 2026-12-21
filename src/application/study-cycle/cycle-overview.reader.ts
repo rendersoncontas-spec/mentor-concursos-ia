@@ -40,7 +40,11 @@ export async function loadCyclesOverview(supabase: SupabaseClient, userId: strin
     .neq("status", "ARCHIVED")
     .order("created_at", { ascending: false })
 
-  if (error || !cycles || cycles.length === 0) return []
+  if (error) {
+    console.error("[loadCyclesOverview] Erro ao buscar ciclos:", error.message)
+    throw new Error(`Erro ao carregar ciclos: ${error.message}`)
+  }
+  if (!cycles || cycles.length === 0) return []
 
   const cycleIds = (cycles as StudyCycle[]).map((c) => c.id)
 
@@ -55,8 +59,17 @@ export async function loadCyclesOverview(supabase: SupabaseClient, userId: strin
           .select("cycle_id, cycle_item_id, round_number", countOption(withCount))
           .in("cycle_id", cycleIds),
       [{ column: "id", ascending: true }],
-    ).then(({ data, error }) => ({ data: error ? null : data })),
+    ),
   ])
+
+  if (itemsResult.error) {
+    console.error("[loadCyclesOverview] Erro ao buscar itens:", itemsResult.error.message)
+    throw new Error(`Erro ao carregar itens dos ciclos: ${itemsResult.error.message}`)
+  }
+  if (skipsResult.error) {
+    console.error("[loadCyclesOverview] Erro ao buscar pulos:", skipsResult.error.message)
+    throw new Error(`Erro ao carregar pulos dos ciclos: ${skipsResult.error.message}`)
+  }
 
   const itemsByCycle = new Map<string, ItemsRow[]>()
   for (const item of (itemsResult.data || []) as ItemsRow[]) {
@@ -97,6 +110,15 @@ async function loadOverviewForCycle(supabase: SupabaseClient, cycle: StudyCycle)
       .eq("round_number", cycle.current_round || 1),
   ])
 
+  if (itemsResult.error) {
+    console.error("[loadOverviewForCycle] Erro ao buscar itens:", itemsResult.error.message)
+    throw new Error(`Erro ao carregar itens do ciclo: ${itemsResult.error.message}`)
+  }
+  if (skipsResult.error) {
+    console.error("[loadOverviewForCycle] Erro ao buscar pulos:", skipsResult.error.message)
+    throw new Error(`Erro ao carregar pulos do ciclo: ${skipsResult.error.message}`)
+  }
+
   const skippedItemIds = new Set(((skipsResult.data || []) as { cycle_item_id: string }[]).map((row) => row.cycle_item_id))
 
   return buildCycleOverview(cycle, (itemsResult.data || []) as ItemsRow[], sessionsResult.data, skippedItemIds)
@@ -112,7 +134,11 @@ export async function loadActiveCycleOverview(supabase: SupabaseClient, userId: 
     .limit(1)
     .maybeSingle()
 
-  if (error || !cycle) return null
+  if (error) {
+    console.error("[loadActiveCycleOverview] Erro ao buscar ciclo ativo:", error.message)
+    throw new Error(`Erro ao carregar o ciclo ativo: ${error.message}`)
+  }
+  if (!cycle) return null
   return loadOverviewForCycle(supabase, cycle as StudyCycle)
 }
 
@@ -128,7 +154,11 @@ export async function loadCycleOverviewById(
     .eq("user_id", userId)
     .maybeSingle()
 
-  if (error || !cycle) return null
+  if (error) {
+    console.error("[loadCycleOverviewById] Erro ao buscar ciclo:", error.message)
+    throw new Error(`Erro ao carregar o ciclo: ${error.message}`)
+  }
+  if (!cycle) return null
   // Antes: itens → sessões → skips em sequência. As três leituras são
   // independentes e agora saem juntas (mesmos filtros, mesmo resultado).
   return loadOverviewForCycle(supabase, cycle as StudyCycle)

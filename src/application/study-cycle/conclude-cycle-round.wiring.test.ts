@@ -183,7 +183,7 @@ describe("UI (/dashboard/ciclos via ActiveCyclePanel): confirmação obrigatóri
     const confirmBlock = sliceBetween(
       source,
       "DIÁLOGO DE CONFIRMAÇÃO — concluir volta manualmente",
-      "</Card>\n        </div>\n      )}",
+      "</DialogContent>\n      </Dialog>",
     )
     assert.ok(confirmBlock.includes("disabled={isConcluding}"))
   })
@@ -197,7 +197,7 @@ describe("UI (/dashboard/ciclos via ActiveCyclePanel): confirmação obrigatóri
     const confirmBlock = sliceBetween(
       source,
       "DIÁLOGO DE CONFIRMAÇÃO — concluir volta manualmente",
-      "</Card>\n        </div>\n      )}",
+      "</DialogContent>\n      </Dialog>",
     )
     assert.ok(confirmBlock.includes("serão preservados"))
     assert.ok(confirmBlock.includes("Nenhum tempo de estudo será adicionado"))

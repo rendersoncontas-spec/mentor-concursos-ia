@@ -55,8 +55,10 @@ export async function DashboardWidgetsSection({
   // Mesmas chaves e mesmo formato que os widgets usam em useCachedServerAction
   // (intelligent-cycle-widget.tsx e dashboard-widget-catalog.tsx). Só entra o
   // que veio sem erro: com erro, o widget busca sozinho como antes.
+  // `getActiveCycleAction()` devolve `{ data, error }`: o widget espera o
+  // `CycleOverview | null` desembrulhado — nunca o envelope inteiro.
   const initialWidgetData: Record<string, unknown> = {
-    activeCycleOverview: activeCycle,
+    ...(activeCycle.error ? {} : { activeCycleOverview: activeCycle.data ?? null }),
   }
   if (!recentHistory.error) {
     initialWidgetData["recentStudyHistory:14"] = recentHistory.data ?? []

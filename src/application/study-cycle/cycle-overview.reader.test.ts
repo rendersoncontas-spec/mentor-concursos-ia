@@ -163,4 +163,60 @@ describe("Ciclos — leitura (Fase F.1)", () => {
     assert.equal(res, null)
     assert.equal(db.requests.filter((r) => r.table === "study_cycle_sessions").length, 0)
   })
+
+  it("erro ao ler study_cycles LANÇA (não devolve lista vazia)", async () => {
+    const { db, supabase } = setup(10)
+    db.failOn("study_cycles", 1, "falha em study_cycles")
+    await assert.rejects(() => loadCyclesOverview(supabase, USER), /falha em study_cycles/)
+  })
+
+  it("erro ao ler itens LANÇA (não devolve overview com zero itens)", async () => {
+    const { db, supabase } = setup(10)
+    db.failOn("study_cycle_items", 1, "falha em study_cycle_items")
+    await assert.rejects(() => loadCyclesOverview(supabase, USER), /falha em study_cycle_items/)
+  })
+
+  it("erro ao ler pulos LANÇA (não ignora skips silenciosamente)", async () => {
+    const { db, supabase } = setup(10)
+    db.failOn("study_cycle_item_skips", 1, "falha em skips")
+    await assert.rejects(() => loadCyclesOverview(supabase, USER), /falha em skips/)
+  })
+
+  it("erro ao ler sessões LANÇA (não devolve progresso zerado)", async () => {
+    const { db, supabase } = setup(10)
+    db.failOn("study_cycle_sessions", 1, "falha em sessions")
+    await assert.rejects(() => loadCyclesOverview(supabase, USER), /falha em sessions/)
+  })
+
+  it("loadActiveCycleOverview LANÇA em erro de leitura (não devolve null)", async () => {
+    const { db, supabase } = setup(10)
+    db.failOn("study_cycles", 1, "falha ciclo ativo")
+    await assert.rejects(() => loadActiveCycleOverview(supabase, USER), /falha ciclo ativo/)
+
+    const second = setup(10)
+    second.db.failOn("study_cycle_items", 1, "falha itens ciclo ativo")
+    await assert.rejects(() => loadActiveCycleOverview(second.supabase, USER), /falha itens ciclo ativo/)
+
+    const third = setup(10)
+    third.db.failOn("study_cycle_item_skips", 1, "falha pulos ciclo ativo")
+    await assert.rejects(() => loadActiveCycleOverview(third.supabase, USER), /falha pulos ciclo ativo/)
+
+    const fourth = setup(10)
+    fourth.db.failOn("study_cycle_sessions", 1, "falha sessoes ciclo ativo")
+    await assert.rejects(() => loadActiveCycleOverview(fourth.supabase, USER), /falha sessoes ciclo ativo/)
+  })
+
+  it("loadCycleOverviewById LANÇA em erro de leitura (não devolve null)", async () => {
+    const { db, supabase, active } = setup(10)
+    db.failOn("study_cycles", 1, "falha ciclo por id")
+    await assert.rejects(() => loadCycleOverviewById(supabase, USER, active.id), /falha ciclo por id/)
+  })
+
+  it("ausência real continua [] / null (sem confundir com erro)", async () => {
+    const db = new FakePostgrest({ study_cycles: [], study_cycle_items: [], study_cycle_sessions: [], study_cycle_item_skips: [] })
+    const supabase = db as unknown as SupabaseClient
+    assert.deepEqual(await loadCyclesOverview(supabase, USER), [])
+    assert.equal(await loadActiveCycleOverview(supabase, USER), null)
+    assert.equal(await loadCycleOverviewById(supabase, USER, "c-inexistente"), null)
+  })
 })

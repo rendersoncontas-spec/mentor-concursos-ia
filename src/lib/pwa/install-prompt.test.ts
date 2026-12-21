@@ -175,10 +175,14 @@ describe("UX-PWA-01 — iPhone e iPad", () => {
 })
 
 describe("UX-PWA-01 — já instalado", () => {
-  it("display-mode standalone ou navigator.standalone → instalado (item vira 'Aplicativo instalado')", () => {
-    assert.equal(setup(UA.androidChrome, { standaloneMedia: true }).c.getSnapshot().installed, true)
-    assert.equal(setup(UA.iphoneSafari, { navStandalone: true }).c.getSnapshot().installed, true)
-    assert.equal(resolveInstallAction(setup(UA.iphoneSafari, { navStandalone: true }).c.getSnapshot()), "hidden-installed")
+  it("display-mode standalone ou navigator.standalone → instalado (item vira 'Aplicativo instalado'), sem installedByEvent", () => {
+    const android = setup(UA.androidChrome, { standaloneMedia: true }).c.getSnapshot()
+    const ios = setup(UA.iphoneSafari, { navStandalone: true }).c.getSnapshot()
+    assert.equal(android.installed, true)
+    assert.equal(android.installedByEvent, false)
+    assert.equal(ios.installed, true)
+    assert.equal(ios.installedByEvent, false)
+    assert.equal(resolveInstallAction(ios), "hidden-installed")
   })
   it("user-agent sozinho nunca decide 'instalado'", () => {
     for (const ua of Object.values(UA)) assert.equal(isRunningStandalone(new FakeWindow(ua)), false, ua)
@@ -192,12 +196,13 @@ describe("UX-PWA-01 — já instalado", () => {
     for (const l of media.listeners) l()
     assert.equal(c.getSnapshot().installed, true)
   })
-  it("appinstalled descarta o prompt guardado", () => {
+  it("appinstalled descarta o prompt guardado e marca installedByEvent", () => {
     const { win, c } = setup()
     win.dispatchEvent(new FakeBeforeInstallPrompt("accepted"))
     win.dispatchEvent(new Event("appinstalled"))
     assert.equal(c.getSnapshot().canPrompt, false)
     assert.equal(c.getSnapshot().installed, true)
+    assert.equal(c.getSnapshot().installedByEvent, true)
   })
 })
 
@@ -272,7 +277,7 @@ describe("UX-PWA-01 — menu da conta, modal, manifest e preservação", () => {
   it("só o appinstalled gera o aviso de sucesso (captura montada nos Providers)", () => {
     assert.match(read("src/components/providers.tsx"), /<PwaInstallCapture \/>/)
     const cap = read("src/components/pwa/pwa-install-capture.tsx")
-    assert.match(cap, /if \(!wasInstalled\.current && snapshot\.installed\)/)
+    assert.match(cap, /if \(!wasInstalledByEvent\.current && snapshot\.installedByEvent\)/)
   })
 
   it("modal: título, passos numerados, 'Entendi', descrição, altura limitada, sem emoji e sem afirmar instalação", () => {

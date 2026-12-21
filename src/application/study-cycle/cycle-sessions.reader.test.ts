@@ -162,4 +162,24 @@ describe("fetchAllCycleSessions — leitura completa de study_cycle_sessions", (
     assert.ok(db.requests.every((r) => r.ordered), "toda página precisa de ORDER BY determinístico")
     assert.ok(db.requests.every((r) => r.from !== null && r.to !== null && r.to - r.from + 1 <= 1000))
   })
+
+  it("erro de leitura LANÇA (não devolve [] nem conjunto parcial silencioso)", async () => {
+    const { db, supabase } = fakeClient(makeSessions(10))
+    db.failOn("study_cycle_sessions", 1, "timeout ao ler sessões")
+
+    await assert.rejects(
+      () => fetchAllCycleSessions(supabase, { cycleId: CYCLE.id }),
+      /timeout ao ler sessões/,
+    )
+  })
+
+  it("erro durante a paginação também LANÇA (não devolve só as páginas que chegaram)", async () => {
+    const { db, supabase } = fakeClient(makeSessions(2500))
+    db.failOn("study_cycle_sessions", 1, "queda no meio da paginação")
+
+    await assert.rejects(
+      () => fetchAllCycleSessions(supabase, { cycleId: CYCLE.id }),
+      /queda no meio da paginação/,
+    )
+  })
 })

@@ -19,11 +19,18 @@ import {
   activateCycleAction,
   deleteCycleAction,
   pauseCycleAction,
-  skipCycleCurrentItemAction,
   getActiveCycleAction,
 } from "@/application/study-cycle/study-cycle.actions"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import type { CycleOverview, CycleItemProgress } from "@/domain/study-cycle/study-cycle.types"
 import { useStudyActions } from "@/features/study-session/components/study-provider"
 import { STUDY_SESSION_SAVED_EVENT, shouldWidgetRefreshOnSaved } from "@/features/study-session/lib/study-session-events"
@@ -51,13 +58,18 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   const { startSession, resumeSession, sessionSummary } = useStudyActions()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isPausing, setIsPausing] = useState(false)
-  const [isSkipping, setIsSkipping] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  const { data: overview, loading: isLoading, refresh, serverBacked } = useCachedServerAction<CycleOverview | null>(
+  const { data: overview, loading: isLoading, error: loadError, refresh, serverBacked } = useCachedServerAction<CycleOverview | null>(
     "activeCycleOverview",
-    () => getActiveCycleAction(),
+    async () => {
+      const result = await getActiveCycleAction()
+      // Erro ≠ "nenhum ciclo ativo": propaga para o hook expor o estado de erro.
+      if (result.error) throw new Error(result.error)
+      return result.data
+    },
     2 * 60 * 1000, // 2 min — dados mudam quando usuário estuda
   )
 
@@ -102,7 +114,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
         toast.success("Ciclo pausado.")
         refresh()
       } else {
-        toast.error("Erro ao pausar ciclo.")
+        toast.error(res.error || "Erro ao pausar ciclo.")
       }
     } finally {
       setIsPausing(false)
@@ -117,43 +129,28 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
       toast.success("Ciclo retomado!")
       refresh()
     } else {
-      toast.error("Erro ao retomar ciclo.")
+      toast.error(res.error || "Erro ao retomar ciclo.")
     }
   }, [overview, refresh])
 
   const handleDeleteCycle = useCallback(async () => {
-    if (!overview) return
+    if (!overview || isDeleting) return
     setIsDeleting(true)
     try {
       const res = await deleteCycleAction(overview.cycle.id)
       if (res.success) {
         toast.success("Ciclo excluído.")
+        setShowDeleteConfirm(false)
         refresh()
         onDeleteCycle?.()
       } else {
-        toast.error("Erro ao excluir ciclo.")
+        toast.error(res.error || "Erro ao excluir ciclo.")
       }
     } finally {
       setIsDeleting(false)
       setIsMenuOpen(false)
     }
-  }, [overview, onDeleteCycle])
-
-  const handleSkipStep = useCallback(async () => {
-    if (!overview) return
-    setIsSkipping(true)
-    try {
-      const res = await skipCycleCurrentItemAction(overview.cycle.id)
-      if (res.success) {
-        toast.success("Etapa pulada. Tempo parcial preservado!")
-        refresh()
-      } else {
-        toast.error("Erro ao pular etapa.")
-      }
-    } finally {
-      setIsSkipping(false)
-    }
-  }, [overview, refresh])
+  }, [overview, isDeleting, refresh, onDeleteCycle])
 
   const handleStartStudy = useCallback(() => {
     if (!overview?.currentItem || !overview.cycle) return false
@@ -213,6 +210,22 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
     return (
       <div className="p-4 flex items-center justify-center h-24">
         <RefreshCcw className="h-5 w-5 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  // Error state — erro de leitura não pode parecer "nenhum ciclo ativo".
+  if (loadError) {
+    return (
+      <div role="alert" className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">Erro ao carregar o ciclo ativo</p>
+          <p className="text-xs text-muted-foreground mt-0.5 break-words">{loadError}</p>
+        </div>
+        <Button onClick={() => refresh()} variant="outline" size="sm" className="shrink-0">
+          <RefreshCcw aria-hidden className="h-3.5 w-3.5" />
+          Tentar novamente
+        </Button>
       </div>
     )
   }
@@ -327,7 +340,10 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
               )}
               <div className="my-1 border-t border-border" />
               <button
-                onClick={handleDeleteCycle}
+                onClick={() => {
+                  setIsMenuOpen(false)
+                  setShowDeleteConfirm(true)
+                }}
                 disabled={isDeleting}
                 className="w-full px-2.5 py-2 text-left text-[13px] text-destructive rounded-md hover:bg-destructive/10 flex items-center gap-2 transition-colors disabled:opacity-50"
               >
@@ -440,17 +456,42 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
         <Button
           onClick={buttonAction}
           disabled={isDeleting}
-          className={cn(
-            "h-8 min-w-[132px] shrink-0 text-[13px] whitespace-nowrap px-3",
-            isPaused
-              ? "bg-primary hover:bg-primary/90 text-primary-foreground"
-              : "bg-primary hover:bg-primary/90 text-primary-foreground"
-          )}
+          className="h-8 min-w-[132px] shrink-0 text-[13px] whitespace-nowrap px-3 bg-primary hover:bg-primary/90 text-primary-foreground"
         >
           {buttonIcon}
           {buttonLabel}
         </Button>
       </div>
+
+      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Excluir ciclo de estudos?</DialogTitle>
+            <DialogDescription>
+              Esta ação removerá a fila de matérias deste ciclo. O histórico de sessões já
+              estudadas permanecerá preservado.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowDeleteConfirm(false)}
+              disabled={isDeleting}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleDeleteCycle}
+              disabled={isDeleting}
+            >
+              {isDeleting ? "Excluindo..." : "Excluir ciclo"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 

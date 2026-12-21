@@ -17,13 +17,11 @@ export function createSupabaseMigrationRepository(
 ): CycleMigrationRepository {
   return {
     async listUserIdsWithCycles() {
-      // DISTINCT user_id exige leitura跨-usuários → só funciona com service key
+      // DISTINCT user_id exige leitura cross-usuários → só funciona com service key
       const { data, error } = await supabase
         .from("study_cycles")
         .select("user_id")
-        .not("migrated_at", "is", null)
-        .is("migrated_at", null) // nunca migrados (migrated_at IS NULL)
-        // Nota: combinar filtros contraditórios não; abaixo busca todos distintos via fetch + Set
+        .is("migrated_at", null)
 
       if (error) {
         // Fallback: busca páginas de study_cycles e deduplica no cliente
@@ -68,28 +66,40 @@ export function createSupabaseMigrationRepository(
     async fetchLegacySessions(cycleIds: string[]) {
       if (cycleIds.length === 0) return []
       // Fase F.1: leitura paginada (antes: 1 requisição, cortada em 1.000 linhas).
-      const { data, error } = await fetchAllCycleSessions<Record<string, unknown>>(supabase, { cycleIds })
-      if (error) {
+      // Erro de leitura lança (contrato do leitor) — este repositório de
+      // migração mantém os fallbacks de schema legado, mas nunca confunde
+      // erro com ausência de sessões.
+      try {
+        const { data } = await fetchAllCycleSessions<Record<string, unknown>>(supabase, { cycleIds })
+        return data as unknown as StudyCycleSession[]
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
         // Fallback defensivo: colunas V2 podem não existir (schema legado básico)
-        if (error.message.includes("column") || error.message.includes("schema cache")) {
-          const { data: basic, error: basicErr } = await fetchAllCycleSessions<Record<string, unknown>>(
-            supabase,
-            { cycleIds },
-            "id, cycle_id, cycle_item_id, study_history_id, created_at",
-          )
-          if (basicErr) return []
-          // Sem minutes_contributed no schema legado → considera 0 (mensurável via study_history)
-          return (basic as unknown as StudyCycleSession[]).map((s) => ({
-            ...s,
-            minutes_contributed: 0,
-            extra_minutes: 0,
-            round_number: 1,
-          }))
+        if (message.includes("column") || message.includes("schema cache")) {
+          try {
+            const { data: basic } = await fetchAllCycleSessions<Record<string, unknown>>(
+              supabase,
+              { cycleIds },
+              "id, cycle_id, cycle_item_id, study_history_id, created_at",
+            )
+            // Sem minutes_contributed no schema legado → considera 0 (mensurável via study_history)
+            return (basic as unknown as StudyCycleSession[]).map((s) => ({
+              ...s,
+              minutes_contributed: 0,
+              extra_minutes: 0,
+              round_number: 1,
+            }))
+          } catch (basicError) {
+            console.error(
+              "[migration-repo] fetchLegacySessions (fallback):",
+              basicError instanceof Error ? basicError.message : basicError,
+            )
+            return []
+          }
         }
-        console.error("[migration-repo] fetchLegacySessions:", error?.message)
+        console.error("[migration-repo] fetchLegacySessions:", message)
         return []
       }
-      return data as unknown as StudyCycleSession[]
     },
 
     async fetchMigratedPlans(userId: string) {
@@ -104,10 +114,11 @@ export function createSupabaseMigrationRepository(
         .in("parent_cycle_id", cycleIds)
       if (error || !data) {
         // parent_cycle_id pode não existir (pré-migration) → retorna vazio graciosamente
-        if (error.message.includes("column") || error.message.includes("parent_cycle_id")) {
+        const message = error?.message ?? ""
+        if (message.includes("column") || message.includes("parent_cycle_id")) {
           return []
         }
-        console.error("[migration-repo] fetchMigratedPlans:", error?.message)
+        console.error("[migration-repo] fetchMigratedPlans:", message || "sem dados")
         return []
       }
       return data as unknown as StudyPlan[]

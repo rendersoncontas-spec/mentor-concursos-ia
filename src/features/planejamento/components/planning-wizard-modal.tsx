@@ -348,6 +348,10 @@ export function PlanningWizardModal({
 
         getDisciplinesForAutocomplete()
           .then((res) => {
+            if (res?.error) {
+              setDisciplinesLoadError(true)
+              return
+            }
             if (res?.allDisciplines && res.allDisciplines.length > 0) {
               const dbNames = res.allDisciplines.map((d) => d.name)
               setAllDbDisciplines(Array.from(new Set([...dbNames, ...ALL_DISCIPLINES])))
@@ -1202,9 +1206,14 @@ export function PlanningWizardModal({
                           setDisciplinesLoadError(false)
                           getDisciplinesForAutocomplete()
                             .then((res) => {
+                              if (res?.error) {
+                                setDisciplinesLoadError(true)
+                                return
+                              }
                               if (res?.allDisciplines && res.allDisciplines.length > 0) {
                                 const dbNames = res.allDisciplines.map((d) => d.name)
                                 setAllDbDisciplines(Array.from(new Set([...dbNames, ...ALL_DISCIPLINES])))
+                                setDisciplinesLoadError(false)
                               }
                             })
                             .catch(() => setDisciplinesLoadError(true))

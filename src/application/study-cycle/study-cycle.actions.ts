@@ -8,12 +8,14 @@ import {
   canonicalDisciplineKey,
   normalizeDisciplineDisplay,
 } from "@/domain/disciplines/discipline-naming"
-import type {
-  CreateCycleInput,
-  CycleItemDifficulty,
-  CycleItemPriority,
-  CycleOverview,
-  UpdateCycleInput,
+import { finiteOrNull, isUuid } from "@/domain/study-session/study-input"
+import {
+  mapDifficultyToPriority,
+  type CreateCycleInput,
+  type CycleItemDifficulty,
+  type CycleItemPriority,
+  type CycleOverview,
+  type UpdateCycleInput,
 } from "@/domain/study-cycle/study-cycle.types"
 import { createClient } from "@/infrastructure/supabase/server"
 import { loadActiveCycleOverview, loadCycleOverviewById, loadCyclesOverview } from "./cycle-overview.reader"
@@ -25,17 +27,14 @@ import {
   skipCurrentCycleItem,
 } from "./cycle-study-registration.service"
 
+/** Teto defensivo para a duração de uma sessão de estudo (24h). */
+const MAX_CYCLE_STUDY_MINUTES = 24 * 60
+
 async function getUser(auditContext?: Parameters<typeof getEffectiveUserId>[1]) {
   const supabase = await createClient()
   const effectiveUserId = await getEffectiveUserId(supabase, auditContext)
   if (!effectiveUserId) throw new Error("Usuário não autenticado.")
   return { supabase, userId: effectiveUserId }
-}
-
-function mapDifficultyToPriority(difficulty?: CycleItemDifficulty | string): CycleItemPriority {
-  if (difficulty === "FACIL") return "BAIXA"
-  if (difficulty === "DIFICIL") return "ALTA"
-  return "MEDIA"
 }
 
 /**
@@ -45,41 +44,62 @@ function mapDifficultyToPriority(difficulty?: CycleItemDifficulty | string): Cyc
  * testável com um banco falso: somente leitura, sessões paginadas (sem o corte
  * de 1.000 linhas) e a mesma matemática (buildCycleOverview).
  */
-export async function getCyclesAction(): Promise<{ data: CycleOverview[]; reconcileErrors: string[] }> {
+export async function getCyclesAction(): Promise<{
+  data: CycleOverview[]
+  error: string | null
+  reconcileErrors: string[]
+}> {
   const reconcileErrors: string[] = []
   try {
     const { supabase, userId } = await getUser()
     const data = await loadCyclesOverview(supabase, userId)
-    return { data, reconcileErrors }
+    return { data, error: null, reconcileErrors }
   } catch (err) {
     console.error("[getCyclesAction] Erro:", err)
-    return { data: [], reconcileErrors }
+    const message = err instanceof Error ? err.message : "Erro ao carregar ciclos de estudo."
+    // Erro ≠ lista vazia: o chamador recebe `error` para exibir falha honesta
+    // em vez de mostrar "nenhum ciclo cadastrado" quando o banco falhou.
+    return { data: [], error: message, reconcileErrors }
   }
 }
 
 /**
  * Busca a visão detalhada do ciclo atualmente ativo (somente leitura).
  */
-export async function getActiveCycleAction(): Promise<CycleOverview | null> {
+export async function getActiveCycleAction(): Promise<{
+  data: CycleOverview | null
+  error: string | null
+}> {
   try {
     const { supabase, userId } = await getUser()
-    return await loadActiveCycleOverview(supabase, userId)
+    const data = await loadActiveCycleOverview(supabase, userId)
+    return { data, error: null }
   } catch (err) {
     console.error("[getActiveCycleAction] Erro:", err)
-    return null
+    return {
+      data: null,
+      error: err instanceof Error ? err.message : "Erro ao carregar o ciclo ativo.",
+    }
   }
 }
 
 /**
  * Busca a visão detalhada de um ciclo específico por ID (somente leitura).
  */
-export async function getCycleByIdAction(cycleId: string): Promise<CycleOverview | null> {
+export async function getCycleByIdAction(cycleId: string): Promise<{
+  data: CycleOverview | null
+  error: string | null
+}> {
   try {
     const { supabase, userId } = await getUser()
-    return await loadCycleOverviewById(supabase, userId, cycleId)
+    const data = await loadCycleOverviewById(supabase, userId, cycleId)
+    return { data, error: null }
   } catch (err) {
     console.error("[getCycleByIdAction] Erro:", err)
-    return null
+    return {
+      data: null,
+      error: err instanceof Error ? err.message : "Erro ao carregar o ciclo.",
+    }
   }
 }
 
@@ -88,7 +108,7 @@ export async function getCycleByIdAction(cycleId: string): Promise<CycleOverview
  */
 export async function createCycleAction(input: CreateCycleInput) {
   try {
-    const { supabase, userId } = await getUser()
+    const { supabase, userId } = await getUser({ action: "CREATE_CYCLE" })
 
     if (!input.name || !input.name.trim()) {
       return { success: false, error: "Nome do ciclo é obrigatório." }
@@ -113,37 +133,57 @@ export async function createCycleAction(input: CreateCycleInput) {
 
       let finalDisciplineId = item.disciplineId
 
-      // Se não tem disciplineId ou se o ID não for válido no banco, busca/cria por nome
+      // Se não tem disciplineId ou se o ID não for válido no banco, busca/cria por chave canônica
       if (!finalDisciplineId && item.disciplineName) {
-        const discName = item.disciplineName.trim()
-        const { data: existingDisc } = await supabase
-          .from("disciplines")
-          .select("id")
-          .ilike("name", discName)
-          .order("name")
-          .order("id")
-          .limit(1)
-          .maybeSingle()
+        const discName = normalizeDisciplineDisplay(item.disciplineName)
+        const discKey = canonicalDisciplineKey(discName)
+        let existingDisc: { id: string } | null = null
+        try {
+          const found = await supabase
+            .from("disciplines")
+            .select("id")
+            .eq("name_key", discKey)
+            .maybeSingle()
+          if (found.data) existingDisc = found.data as { id: string }
+        } catch {
+          // Coluna name_key ainda ausente: legado abaixo.
+        }
+        if (!existingDisc) {
+          const { data } = await supabase
+            .from("disciplines")
+            .select("id")
+            .ilike("name", discName)
+            .order("name")
+            .order("id")
+            .limit(1)
+            .maybeSingle()
+          existingDisc = (data as { id: string } | null) ?? null
+        }
 
         if (existingDisc) {
           finalDisciplineId = existingDisc.id
         } else {
           const color = await pickNextDisciplineColor(supabase)
-          const { data: newDisc, error: discErr } = await supabase
+          const base = {
+            name: discName,
+            area: "Geral",
+            ...(color ? { color_hex: color } : {}),
+          }
+          const withKey = await supabase
             .from("disciplines")
-            .insert({
-              name: discName,
-              area: "Geral",
-              ...(color ? { color_hex: color } : {}),
-            })
+            .insert({ ...base, name_key: discKey })
             .select("id")
-            .single()
+            .maybeSingle()
+          const created =
+            !withKey.error && withKey.data
+              ? { data: withKey.data as { id: string }, error: null }
+              : await supabase.from("disciplines").insert(base).select("id").single()
 
-          if (discErr || !newDisc) {
-            console.error("[createCycleAction] Erro ao criar disciplina:", discErr)
+          if (created.error || !created.data) {
+            console.error("[createCycleAction] Erro ao criar disciplina:", created.error)
             return { success: false, error: `Erro ao cadastrar disciplina "${discName}".` }
           }
-          finalDisciplineId = newDisc.id
+          finalDisciplineId = created.data.id
         }
       } else if (finalDisciplineId) {
         // Valida se o ID existe
@@ -154,17 +194,22 @@ export async function createCycleAction(input: CreateCycleInput) {
           .maybeSingle()
 
         if (!checkDisc && item.disciplineName) {
+          const discName = normalizeDisciplineDisplay(item.disciplineName)
           const color = await pickNextDisciplineColor(supabase)
-          const { data: newDisc } = await supabase
+          const { data: newDisc, error: discErr } = await supabase
             .from("disciplines")
             .insert({
-              name: item.disciplineName.trim(),
+              name: discName,
               area: "Geral",
               ...(color ? { color_hex: color } : {}),
             })
             .select("id")
             .single()
-          if (newDisc) finalDisciplineId = newDisc.id
+          if (discErr || !newDisc) {
+            console.error("[createCycleAction] Erro ao recriar disciplina:", discErr)
+            return { success: false, error: `Erro ao cadastrar disciplina "${discName}".` }
+          }
+          finalDisciplineId = newDisc.id
         }
       }
 
@@ -177,110 +222,52 @@ export async function createCycleAction(input: CreateCycleInput) {
 
       const diff: CycleItemDifficulty = item.difficulty || "MEDIA"
       const prio: CycleItemPriority = item.priority || mapDifficultyToPriority(diff)
+      const safePlanned = finiteOrNull(item.plannedMinutes)
 
       resolvedItems.push({
         disciplineId: finalDisciplineId,
         order: index + 1,
         priority: prio,
         difficulty: diff,
-        plannedMinutes: Math.max(15, item.plannedMinutes || 60),
+        plannedMinutes: Math.min(MAX_CYCLE_STUDY_MINUTES, Math.max(15, Math.round(safePlanned ?? 60))),
       })
     }
 
-    // 2. Verificar se já existe algum ciclo ativo; se não existir, este nasce ativo
-    const { data: activeCycles } = await supabase
-      .from("study_cycles")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("status", "ACTIVE")
-      .limit(1)
-
-    const initialStatus = activeCycles && activeCycles.length > 0 ? "PAUSED" : "ACTIVE"
-
-    // 3. Inserir study_cycles com fallback defensivo para schemas anteriores
-    let cycleId: string | null = null
-
-    // Tentativa 1: com campos V2 completos
-    const { data: cycleV2, error: cycleV2Err } = await supabase
-      .from("study_cycles")
-      .insert({
-        user_id: userId,
+    // 2. Persistir ciclo + itens em UMA transação (RPC `create_study_cycle_atomic`).
+    // O status inicial (ACTIVE se não houver outro ACTIVE, senão PAUSED) é
+    // decidido dentro da transação, sob advisory lock por usuário — sem janela
+    // em que dois ciclos nasçam ACTIVE simultaneamente e sem risco de ciclo
+    // criado sem matérias (rollback total em qualquer falha).
+    const { data: created, error: createErr } = await supabase.rpc("create_study_cycle_atomic", {
+      p_payload: {
+        expected_user_id: userId,
         name: input.name.trim(),
         contest_name: input.contestName?.trim() || null,
         edital_name: input.editalName?.trim() || null,
-        status: initialStatus,
-        current_item_index: 0,
-        current_round: 1,
-        total_rounds_done: 0,
-        current_item_progress_min: 0,
-      })
-      .select("id")
-      .single()
+        items: resolvedItems.map((item) => ({
+          discipline_id: item.disciplineId,
+          order: item.order,
+          priority: item.priority,
+          difficulty: item.difficulty,
+          planned_minutes: item.plannedMinutes,
+        })),
+      },
+    })
 
-    if (cycleV2?.id) {
-      cycleId = cycleV2.id
-    } else {
-      // Tentativa 2: fallback sem campos V2 se coluna não existir
-      console.warn("[createCycleAction] Fallback para inserção básica de study_cycles:", cycleV2Err?.message)
-      const { data: cycleBasic, error: cycleBasicErr } = await supabase
-        .from("study_cycles")
-        .insert({
-          user_id: userId,
-          name: input.name.trim(),
-          contest_name: input.contestName?.trim() || null,
-          edital_name: input.editalName?.trim() || null,
-          status: initialStatus,
-          current_item_index: 0,
-        })
-        .select("id")
-        .single()
-
-      if (cycleBasicErr || !cycleBasic) {
-        console.error("[createCycleAction] Erro fatal ao criar ciclo:", cycleBasicErr || cycleV2Err)
-        return {
-          success: false,
-          error: `Erro ao salvar ciclo de estudos: ${cycleBasicErr?.message || cycleV2Err?.message || "falha na tabela study_cycles."}`,
-        }
+    if (createErr) {
+      console.error("[createCycleAction] Erro ao criar ciclo:", createErr)
+      return {
+        success: false,
+        error: `Erro ao salvar ciclo de estudos: ${createErr.message}`,
       }
-      cycleId = cycleBasic.id
     }
 
-    // 4. Inserir study_cycle_items com fallback defensivo
-    const itemsV2 = resolvedItems.map((item) => ({
-      cycle_id: cycleId,
-      discipline_id: item.disciplineId,
-      order: item.order,
-      priority: item.priority,
-      difficulty: item.difficulty,
-      planned_minutes: item.plannedMinutes,
-      completed_minutes: 0,
-      status: "PENDENTE",
-    }))
-
-    const { error: itemsV2Err } = await supabase.from("study_cycle_items").insert(itemsV2)
-
-    if (itemsV2Err) {
-      console.warn("[createCycleAction] Tentando fallback para study_cycle_items sem difficulty:", itemsV2Err.message)
-      const itemsBasic = resolvedItems.map((item) => ({
-        cycle_id: cycleId,
-        discipline_id: item.disciplineId,
-        order: item.order,
-        priority: item.priority,
-        planned_minutes: item.plannedMinutes,
-        completed_minutes: 0,
-        status: "PENDENTE",
-      }))
-
-      const { error: itemsBasicErr } = await supabase.from("study_cycle_items").insert(itemsBasic)
-
-      if (itemsBasicErr) {
-        console.error("[createCycleAction] Erro fatal ao criar matérias:", itemsBasicErr)
-        await supabase.from("study_cycles").delete().eq("id", cycleId)
-        return {
-          success: false,
-          error: `Erro ao adicionar matérias ao ciclo: ${itemsBasicErr.message}`,
-        }
-      }
+    const cycleId =
+      created && typeof created === "object" && "cycle_id" in created
+        ? ((created as { cycle_id?: string | null }).cycle_id ?? null)
+        : null
+    if (!cycleId) {
+      return { success: false, error: "Erro ao salvar ciclo de estudos." }
     }
 
     revalidatePath("/ciclos")
@@ -298,18 +285,19 @@ export async function createCycleAction(input: CreateCycleInput) {
  */
 export async function activateCycleAction(cycleId: string) {
   try {
-    const { supabase, userId } = await getUser({ action: "ACTIVATE_CYCLE", resource: cycleId })
+    const { supabase } = await getUser({ action: "ACTIVATE_CYCLE", resource: cycleId })
 
     // G1.15 — ativa o ALVO primeiro e só pausa os demais depois (mesma
-    // ordem de activatePlanAction). Antes: pausava tudo e só então ativava —
-    // alvo inválido deixava o usuário sem nenhum ciclo ativo.
-    const { data: activated, error: activateError } = await supabase
-      .from("study_cycles")
-      .update({ status: "ACTIVE" })
-      .eq("id", cycleId)
-      .eq("user_id", userId)
-      .select("id")
-      .maybeSingle()
+    // ordem de activatePlanAction). A RPC `activate_study_cycle` valida a
+    // posse do alvo e executa as duas escritas na MESMA transação (no SQL a
+    // pausa dos demais vem antes da ativação por causa do índice único
+    // parcial uq_study_cycles_single_active; alvo inválido retorna false sem
+    // alterar nada). Ordem lógica preservada:
+    //   .update({ status: "ACTIVE" })  ← alvo validado primeiro
+    //   .update({ status: "PAUSED" })  ← demais ciclos
+    const { data: activated, error: activateError } = await supabase.rpc("activate_study_cycle", {
+      p_cycle_id: cycleId,
+    })
 
     if (activateError) {
       console.error("[activateCycleAction] Erro:", activateError)
@@ -317,12 +305,12 @@ export async function activateCycleAction(cycleId: string) {
     }
     if (!activated) return { success: false, error: "Ciclo não encontrado." }
 
-    await supabase
-      .from("study_cycles")
-      .update({ status: "PAUSED" })
-      .eq("user_id", userId)
-      .eq("status", "ACTIVE")
-      .neq("id", cycleId)
+    // Reconcilia o ciclo recém-ativado para garantir cursor/progresso em dia
+    // caso ele tenha sido editado enquanto estava pausado.
+    const reconcile = await reconcileCycleProgress()
+    if (!reconcile.success) {
+      console.error("[activateCycleAction] Reconciliação pós-ativação falhou:", reconcile.errors)
+    }
 
     revalidatePath("/ciclos")
     revalidatePath("/dashboard")
@@ -401,9 +389,39 @@ export async function updateCycleAction(
   try {
     const { supabase, userId } = await getUser({ action: "UPDATE_CYCLE", resource: cycleId })
 
+    if (!isUuid(cycleId)) {
+      return { success: false, error: "Ciclo inválido." }
+    }
+
+    // Allowlist explícita: em Server Actions a tipagem TypeScript é apagada em
+    // runtime, então nunca repassamos `data` direto para `.update(...)`.
+    const safeUpdate: {
+      name?: string
+      contest_name?: string | null
+      edital_name?: string | null
+    } = {}
+
+    if (typeof data?.name === "string") {
+      const trimmed = data.name.trim()
+      if (!trimmed) {
+        return { success: false, error: "Nome do ciclo é obrigatório." }
+      }
+      safeUpdate.name = trimmed
+    }
+    if (data && "contest_name" in data) {
+      safeUpdate.contest_name = typeof data.contest_name === "string" ? data.contest_name.trim() || null : null
+    }
+    if (data && "edital_name" in data) {
+      safeUpdate.edital_name = typeof data.edital_name === "string" ? data.edital_name.trim() || null : null
+    }
+
+    if (Object.keys(safeUpdate).length === 0) {
+      return { success: false, error: "Nenhum campo válido informado para atualização." }
+    }
+
     const { error } = await supabase
       .from("study_cycles")
-      .update(data)
+      .update(safeUpdate)
       .eq("id", cycleId)
       .eq("user_id", userId)
 
@@ -412,6 +430,7 @@ export async function updateCycleAction(
     }
 
     revalidatePath("/ciclos")
+    revalidatePath("/dashboard")
     return { success: true }
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Erro ao atualizar ciclo."
@@ -424,24 +443,25 @@ export async function updateCycleAction(
  */
 export async function reorderCycleItemsAction(cycleId: string, orderedItemIds: string[]) {
   try {
-    const { supabase, userId } = await getUser({ action: "REORDER_CYCLE_ITEMS", resource: cycleId })
+    const { supabase } = await getUser({ action: "REORDER_CYCLE_ITEMS", resource: cycleId })
 
-    const { data: cycle } = await supabase
-      .from("study_cycles")
-      .select("id")
-      .eq("id", cycleId)
-      .eq("user_id", userId)
-      .single()
+    // Reordenação atômica em duas fases na RPC (desloca ordens atuais para
+    // faixa temporária e reatribui 1..N) — antes era um loop de UPDATEs sem
+    // transação e com colisão no UNIQUE (cycle_id, "order").
+    // `false` = ciclo inexistente/de outro usuário ou permutação inválida.
+    const { data: reordered, error: reorderError } = await supabase.rpc(
+      "reorder_study_cycle_items_atomic",
+      {
+        p_cycle_id: cycleId,
+        p_item_ids: orderedItemIds,
+      },
+    )
 
-    if (!cycle) return { success: false, error: "Ciclo não encontrado." }
-
-    for (let i = 0; i < orderedItemIds.length; i++) {
-      await supabase
-        .from("study_cycle_items")
-        .update({ order: i + 1 })
-        .eq("id", orderedItemIds[i])
-        .eq("cycle_id", cycleId)
+    if (reorderError) {
+      console.error("[reorderCycleItemsAction] Erro:", reorderError)
+      return { success: false, error: "Erro ao reordenar matérias." }
     }
+    if (!reordered) return { success: false, error: "Ciclo não encontrado." }
 
     revalidatePath("/ciclos")
     return { success: true }
@@ -465,17 +485,55 @@ export async function registerCycleStudyProgressAction(input: {
   studySource?: string
 }) {
   try {
-    const { supabase, userId } = await getUser()
-    const { cycleId, studyHistoryId, durationMinutes, disciplineId, studySource } = input
+    const { supabase, userId } = await getUser({ action: "REGISTER_CYCLE_PROGRESS" })
 
-    if (durationMinutes <= 0) {
+    const rawCycleId = input?.cycleId
+    const rawCycleItemId = input?.cycleItemId
+    const studyHistoryId = input?.studyHistoryId
+    const durationMinutes = finiteOrNull(input?.durationMinutes)
+    const disciplineId = input?.disciplineId
+    const studySource = input?.studySource
+
+    // Validação runtime: IDs devem ser UUIDs reais; duração precisa ser
+    // finita, positiva e dentro do teto de uma sessão (nunca NaN/Infinity
+    // chegando ao banco ou ciclo gravado com parâmetro inválido).
+    if (!isUuid(studyHistoryId) || !isUuid(disciplineId)) {
+      return { success: false, error: "Parâmetros inválidos." }
+    }
+    if (durationMinutes === null || durationMinutes <= 0 || durationMinutes > MAX_CYCLE_STUDY_MINUTES) {
+      return { success: false, error: "Parâmetros inválidos." }
+    }
+    if (rawCycleId !== undefined && rawCycleId !== null && !isUuid(rawCycleId)) {
+      return { success: false, error: "Parâmetros inválidos." }
+    }
+    if (rawCycleItemId !== undefined && rawCycleItemId !== null && !isUuid(rawCycleItemId)) {
       return { success: false, error: "Parâmetros inválidos." }
     }
 
-    // Se cycleId não fornecido, buscar ciclo ativo
-    let targetCycleId = cycleId
-    if (!targetCycleId) {
-      const { data: activeCycle } = await supabase
+    // Se cycleId não fornecido, buscar ciclo ativo do próprio usuário.
+    // Se fornecido, validar posse e estado ACTIVE antes de qualquer trabalho.
+    let targetCycleId: string
+    if (rawCycleId !== undefined && rawCycleId !== null) {
+      const { data: targetCycle, error: targetCycleError } = await supabase
+        .from("study_cycles")
+        .select("id, status")
+        .eq("id", rawCycleId)
+        .eq("user_id", userId)
+        .maybeSingle()
+
+      if (targetCycleError) {
+        console.error("[registerCycleStudyProgressAction] Erro ao validar ciclo:", targetCycleError)
+        return { success: false, error: "Erro ao validar o ciclo informado." }
+      }
+      if (!targetCycle) {
+        return { success: false, error: "Ciclo não encontrado." }
+      }
+      if (targetCycle.status !== "ACTIVE") {
+        return { success: false, error: "O ciclo informado não está ativo." }
+      }
+      targetCycleId = targetCycle.id as string
+    } else {
+      const { data: activeCycle, error: activeCycleError } = await supabase
         .from("study_cycles")
         .select("id")
         .eq("user_id", userId)
@@ -483,15 +541,39 @@ export async function registerCycleStudyProgressAction(input: {
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle()
-      targetCycleId = activeCycle?.id
+
+      if (activeCycleError) {
+        console.error("[registerCycleStudyProgressAction] Erro ao buscar ciclo ativo:", activeCycleError)
+        return { success: false, error: "Erro ao buscar o ciclo ativo." }
+      }
+      if (!activeCycle?.id) {
+        return { success: false, error: "Nenhum ciclo ativo encontrado." }
+      }
+      targetCycleId = activeCycle.id as string
     }
 
-    if (!targetCycleId) {
-      return { success: false, error: "Nenhum ciclo ativo encontrado." }
+    // cycleItemId, quando informado, precisa pertencer ao ciclo alvo.
+    if (rawCycleItemId !== undefined && rawCycleItemId !== null) {
+      const { data: cycleItem, error: cycleItemError } = await supabase
+        .from("study_cycle_items")
+        .select("id")
+        .eq("id", rawCycleItemId)
+        .eq("cycle_id", targetCycleId)
+        .maybeSingle()
+
+      if (cycleItemError) {
+        console.error("[registerCycleStudyProgressAction] Erro ao validar matéria:", cycleItemError)
+        return { success: false, error: "Erro ao validar a matéria do ciclo." }
+      }
+      if (!cycleItem) {
+        return { success: false, error: "Matéria não encontrada no ciclo informado." }
+      }
     }
 
     // Usar a nova lógica unificada
     const result = await registerStudyToCycle({
+      cycleId: targetCycleId,
+      ...(rawCycleItemId !== undefined && rawCycleItemId !== null ? { cycleItemId: rawCycleItemId } : {}),
       studyHistoryId,
       disciplineId,
       durationMinutes,
@@ -585,7 +667,7 @@ export async function concludeCycleRoundAction(cycleId: string) {
  */
 export async function updateFullCycleAction(input: UpdateCycleInput) {
   try {
-    const { supabase, userId } = await getUser({ action: "UPDATE_FULL_CYCLE", resource: input.id })
+    const { supabase } = await getUser({ action: "UPDATE_FULL_CYCLE", resource: input.id })
 
     if (!input.name || !input.name.trim()) {
       return { success: false, error: "Nome do ciclo é obrigatório." }
@@ -595,38 +677,18 @@ export async function updateFullCycleAction(input: UpdateCycleInput) {
       return { success: false, error: "O ciclo deve conter pelo menos uma matéria." }
     }
 
-    // 1. Atualizar metadados do ciclo
-    const { error: cycleErr } = await supabase
-      .from("study_cycles")
-      .update({
-        name: input.name.trim(),
-        contest_name: input.contestName?.trim() || null,
-        edital_name: input.editalName?.trim() || null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", input.id)
-      .eq("user_id", userId)
+    // 1. Resolver as disciplinas canonicamente ANTES da RPC (name_key
+    // primeiro para não duplicar por case/espaço). A criação de disciplina é
+    // idempotente; toda a escrita do ciclo (metadados + itens) fica atômica.
+    const payloadItems: {
+      id: string | null
+      discipline_id: string
+      order: number
+      priority: CycleItemPriority
+      difficulty: CycleItemDifficulty
+      planned_minutes: number
+    }[] = []
 
-    if (cycleErr) {
-      return { success: false, error: "Erro ao atualizar metadados do ciclo." }
-    }
-
-    // 2. Resolver itens existentes
-    const { data: currentItems } = await supabase
-      .from("study_cycle_items")
-      .select("id, discipline_id")
-      .eq("cycle_id", input.id)
-
-    const existingItemIds = new Set((currentItems || []).map((i) => i.id))
-    const incomingItemIds = new Set(input.items.filter((i) => i.id).map((i) => i.id as string))
-
-    // Remover itens retirados pelo usuário
-    const toDeleteIds = Array.from(existingItemIds).filter((id) => !incomingItemIds.has(id))
-    if (toDeleteIds.length > 0) {
-      await supabase.from("study_cycle_items").delete().in("id", toDeleteIds)
-    }
-
-    // Atualizar ou inserir novos itens
     for (let index = 0; index < input.items.length; index++) {
       const item = input.items[index]
       if (!item) continue
@@ -685,36 +747,43 @@ export async function updateFullCycleAction(input: UpdateCycleInput) {
         }
       }
 
-      if (!finalDisciplineId) continue
+      if (!finalDisciplineId) {
+        return {
+          success: false,
+          error: `Não foi possível identificar a disciplina na posição #${index + 1}.`,
+        }
+      }
 
       const diff: CycleItemDifficulty = item.difficulty || "MEDIA"
       const prio: CycleItemPriority = item.priority || mapDifficultyToPriority(diff)
       const plannedMinutes = Math.max(15, item.plannedMinutes || 60)
 
-      if (item.id && existingItemIds.has(item.id)) {
-        await supabase
-          .from("study_cycle_items")
-          .update({
-            discipline_id: finalDisciplineId,
-            order: index + 1,
-            priority: prio,
-            difficulty: diff,
-            planned_minutes: plannedMinutes,
-          })
-          .eq("id", item.id)
-          .eq("cycle_id", input.id)
-      } else {
-        await supabase.from("study_cycle_items").insert({
-          cycle_id: input.id,
-          discipline_id: finalDisciplineId,
-          order: index + 1,
-          priority: prio,
-          difficulty: diff,
-          planned_minutes: plannedMinutes,
-          completed_minutes: 0,
-          status: "PENDENTE",
-        })
-      }
+      payloadItems.push({
+        id: item.id || null,
+        discipline_id: finalDisciplineId,
+        order: index + 1,
+        priority: prio,
+        difficulty: diff,
+        planned_minutes: plannedMinutes,
+      })
+    }
+
+    // 2. Atualizar metadados + itens atomicamente (RPC). Itens existentes são
+    // atualizados/removidos e novos inseridos na mesma transação, em duas
+    // fases na ordem (UNIQUE cycle_id, order).
+    const { error: updateErr } = await supabase.rpc("update_study_cycle_atomic", {
+      p_payload: {
+        cycle_id: input.id,
+        name: input.name.trim(),
+        contest_name: input.contestName?.trim() || null,
+        edital_name: input.editalName?.trim() || null,
+        items: payloadItems,
+      },
+    })
+
+    if (updateErr) {
+      console.error("[updateFullCycleAction] Erro ao atualizar ciclo:", updateErr)
+      return { success: false, error: "Erro ao atualizar o ciclo de estudos." }
     }
 
     // 3. Reconciliação canônica (G1.3/G-08): a composição mudou, então o
@@ -757,7 +826,7 @@ export async function reconcileCycleProgressAction(): Promise<{
   items?: { name: string; studies: number; minutes: number; target: number; progress: number; extra: number }[]
 }> {
   try {
-    await getUser()
+    await getUser({ action: "RECONCILE_CYCLE_PROGRESS" })
     const result = await reconcileCycleProgress()
     revalidatePath("/ciclos")
     revalidatePath("/dashboard")
@@ -803,8 +872,13 @@ export async function diagnoseUserCyclesAction(): Promise<{
     const [itemsRes, sessionsRes] = await Promise.all([
       supabase.from("study_cycle_items").select("cycle_id").in("cycle_id", ids),
       // Fase F.1: contagem por ciclo sobre a leitura paginada (antes cortada em 1.000).
+      // Erro de leitura agora lança (não vira contagem 0 silenciosa).
       fetchAllCycleSessions<{ cycle_id: string }>(supabase, { cycleIds: ids }, "cycle_id"),
     ])
+
+    if (itemsRes.error) {
+      return { success: false, total: 0, error: itemsRes.error.message }
+    }
 
     const countBy = (rows: { cycle_id: string }[] | null) => {
       const map = new Map<string, number>()

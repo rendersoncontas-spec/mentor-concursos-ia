@@ -16,18 +16,16 @@ import { useInstallApp } from "@/lib/pwa/use-install-app"
  */
 export function PwaInstallCapture() {
   const { snapshot } = useInstallApp()
-  const wasInstalled = useRef<boolean | null>(null)
+  const wasInstalledByEvent = useRef(false)
 
   useEffect(() => {
-    if (wasInstalled.current === null) {
-      wasInstalled.current = snapshot.installed
-      return
-    }
-    if (!wasInstalled.current && snapshot.installed) {
+    // Só dispara o toast quando o navegador emite `appinstalled` nesta sessão.
+    // Abrir o app já instalado (display-mode: standalone) nunca dispara o aviso.
+    if (!wasInstalledByEvent.current && snapshot.installedByEvent) {
       toast.success("NomeIA instalado. O atalho fica na tela inicial do seu dispositivo.")
     }
-    wasInstalled.current = snapshot.installed
-  }, [snapshot.installed])
+    wasInstalledByEvent.current = snapshot.installedByEvent
+  }, [snapshot.installedByEvent])
 
   return null
 }

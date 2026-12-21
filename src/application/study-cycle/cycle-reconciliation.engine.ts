@@ -88,6 +88,18 @@ type TimelineEntry =
  * matters when round conclusions are actually supplied; callers that never
  * pass any (all existing callers/tests) get back exactly `studies` in order.
  */
+function toEpochMs(iso: string): number {
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) ? ms : Number.NaN
+}
+
+function compareTimestamps(a: string, b: string): number {
+  const ams = toEpochMs(a)
+  const bms = toEpochMs(b)
+  if (Number.isFinite(ams) && Number.isFinite(bms)) return ams - bms
+  return a.localeCompare(b)
+}
+
 function buildTimeline(
   studies: ReconciliationStudy[],
   roundConclusions: ReconciliationRoundConclusion[],
@@ -96,13 +108,13 @@ function buildTimeline(
     return studies.map((study) => ({ type: "study", study }) as const)
   }
 
-  const conclusionsSorted = [...roundConclusions].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
+  const conclusionsSorted = [...roundConclusions].sort((a, b) => compareTimestamps(a.occurredAt, b.occurredAt))
   const timeline: TimelineEntry[] = []
   let ci = 0
 
   for (const study of studies) {
     let next = conclusionsSorted[ci]
-    while (next && (!study.startedAt || next.occurredAt <= study.startedAt)) {
+    while (next && (!study.startedAt || compareTimestamps(next.occurredAt, study.startedAt) <= 0)) {
       timeline.push({ type: "conclusion", conclusion: next })
       ci += 1
       next = conclusionsSorted[ci]

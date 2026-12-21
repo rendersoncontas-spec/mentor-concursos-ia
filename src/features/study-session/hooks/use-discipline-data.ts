@@ -25,18 +25,26 @@ const STALE_MS = 5 * 60 * 1000 // 5 min
 async function fetchAndCache(): Promise<DisciplineCache> {
   if (_fetchPromise) return _fetchPromise
 
-  _fetchPromise = getStudyCenterData().then((result) => {
-    _cache = {
-      planDisciplines: result.planDisciplines,
-      allDisciplines: result.allDisciplines,
-      hasActivePlan: result.hasActivePlan,
-      suggestionsSource: result.suggestionsSource,
-      suggestions: result.suggestions,
-    }
-    _lastFetchAt = Date.now()
-    _fetchPromise = null
-    return _cache
-  })
+  _fetchPromise = getStudyCenterData()
+    .then((result) => {
+      // Erro ≠ lista vazia: propaga para o hook expor `error` ao invés de
+      // mostrar um seletor sem disciplinas como se fosse ausência de dados.
+      if (result.error) {
+        throw new Error(result.error)
+      }
+      _cache = {
+        planDisciplines: result.planDisciplines,
+        allDisciplines: result.allDisciplines,
+        hasActivePlan: result.hasActivePlan,
+        suggestionsSource: result.suggestionsSource,
+        suggestions: result.suggestions,
+      }
+      _lastFetchAt = Date.now()
+      return _cache
+    })
+    .finally(() => {
+      _fetchPromise = null
+    })
 
   return _fetchPromise
 }

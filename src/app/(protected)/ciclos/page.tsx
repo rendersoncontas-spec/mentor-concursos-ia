@@ -39,6 +39,7 @@ export default async function CiclosPage() {
           activeCycle,
           disciplines: disciplinesResult?.allDisciplines || [],
           reconcileErrors: cyclesResult.reconcileErrors,
+          error: cyclesResult.error ?? disciplinesResult?.error ?? null,
         }}
       />
     </div>

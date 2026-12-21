@@ -20,18 +20,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input"
 import {
   DEFAULT_MINUTES_BY_DIFFICULTY,
+  formatMinutesDigital,
   getDefaultMinutesByDifficulty,
   normalizeDifficulty,
   type CycleItemDifficulty,
   type CycleOverview,
   type UpdateCycleInput,
 } from "@/domain/study-cycle/study-cycle.types"
-
-const formatMinutesDigitalLocal = (m: number) => {
-  const h = Math.floor(m / 60)
-  const min = m % 60
-  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`
-}
 import { cn } from "@/lib/utils"
 import { formatDurationMinutes } from "@/lib/format-duration"
 
@@ -73,18 +68,11 @@ export function EditCycleModal({
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
-    if (overview) {
+    if (open && overview) {
       setCycleName(overview.cycle.name)
       setContestName(overview.cycle.contest_name || "")
       setEditalName(overview.cycle.edital_name || "")
-
-      const currentDifficulties = new Map<string, CycleItemDifficulty>()
-      items.forEach((item) => {
-        if (item.id !== undefined) {
-          currentDifficulties.set(item.id, normalizeDifficulty(item.difficulty))
-        }
-      })
-
+      setSearchTerm("")
       setItems(
         overview.items.map((i) => ({
           id: i.itemId,
@@ -95,20 +83,8 @@ export function EditCycleModal({
           plannedMinutes: i.plannedMinutes,
         }))
       )
-
-      setItems((prev) =>
-        prev.map((item) => {
-          if (item.id) {
-            const existingDifficulty = currentDifficulties.get(item.id)
-            if (existingDifficulty && item.difficulty !== existingDifficulty) {
-              return { ...item, difficulty: existingDifficulty }
-            }
-          }
-          return item
-        })
-      )
     }
-  }, [overview?.cycle.id])
+  }, [open, overview])
 
   const handleMoveUp = useCallback((index: number) => {
     if (index <= 0) return
@@ -154,9 +130,12 @@ export function EditCycleModal({
     const normalized = normalizeDifficulty(diff)
     const defaultMinutes = getDefaultMinutesByDifficulty(normalized)
     setItems((prev) =>
-      prev.map((item, i) =>
-        i === index ? { ...item, difficulty: normalized, plannedMinutes: defaultMinutes } : item
-      )
+      prev.map((item, i) => {
+        if (i !== index) return item
+        const prevDefault = getDefaultMinutesByDifficulty(item.difficulty)
+        const nextMinutes = item.plannedMinutes === prevDefault ? defaultMinutes : item.plannedMinutes
+        return { ...item, difficulty: normalized, plannedMinutes: nextMinutes }
+      })
     )
   }, [])
 
@@ -378,7 +357,7 @@ export function EditCycleModal({
             <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
               {items.map((item, index) => (
                 <div
-                  key={`${item.disciplineName}-${index}`}
+                  key={item.id ?? `${item.disciplineId ?? item.disciplineName}-${index}`}
                   className="p-3 rounded-xl border bg-card/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -433,7 +412,7 @@ export function EditCycleModal({
                         <Minus className="h-3 w-3" />
                       </Button>
 <span className="text-xs font-semibold w-14 text-center">
-                          {formatMinutesDigitalLocal(item.plannedMinutes)}
+                          {formatMinutesDigital(item.plannedMinutes)}
                         </span>
                       <Button
                         type="button"

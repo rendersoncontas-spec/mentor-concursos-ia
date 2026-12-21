@@ -489,3 +489,24 @@ test("Concluir volta — estudo real registrado DEPOIS do clique é atribuído �
   assert.equal(result.state.currentRound, 2)
   assert.equal(result.state.currentItemProgressSeconds, 500) // só o estudo pós-conclusão conta na rodada nova
 })
+
+test("Concluir volta — compara instantes UTC corretamente mesmo com offsets de fuso diferentes", () => {
+  // 08:30-03:00 === 11:30Z (DEPOIS da conclusão em 11:00+00:00).
+  // Como string, "2026-09-20T08:30:00-03:00" seria MENOR que "2026-09-20T11:00:00+00:00".
+  const result = reconcileCycleFromStudies(
+    items,
+    [
+      { id: "a1", cycleItemId: "a", disciplineId: "discipline-a", seconds: 1000, startedAt: "2026-09-20T07:00:00-03:00" }, // 10:00Z
+      { id: "a2", cycleItemId: "a", disciplineId: "discipline-a", seconds: 500, startedAt: "2026-09-20T08:30:00-03:00" }, // 11:30Z
+    ],
+    [],
+    [{ roundNumber: 1, occurredAt: "2026-09-20T11:00:00+00:00" }],
+  )
+
+  const before = result.sessions.find((s) => s.study_history_id === "a1")
+  const after = result.sessions.find((s) => s.study_history_id === "a2")
+  assert.equal(before?.round_number, 1)
+  assert.equal(after?.round_number, 2)
+  assert.equal(result.state.currentRound, 2)
+  assert.equal(result.state.currentItemProgressSeconds, 500)
+})

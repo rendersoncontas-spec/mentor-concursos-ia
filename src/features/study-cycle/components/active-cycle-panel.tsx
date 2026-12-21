@@ -21,6 +21,14 @@ import {
 } from "@/application/study-cycle/study-cycle.actions"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import type { CycleOverview } from "@/domain/study-cycle/study-cycle.types"
 import { useStudyActions } from "@/features/study-session/components/study-provider"
 import { cn } from "@/lib/utils"
@@ -141,6 +149,7 @@ export function ActiveCyclePanel({
     totalExtraMinutesInRound,
   } = overview
 
+  const isCycleActive = cycle.status === "ACTIVE"
   const isCurrentItemStudying =
     Boolean(sessionSummary?.isActive) && sessionSummary?.cycleId === cycle.id
 
@@ -175,7 +184,7 @@ export function ActiveCyclePanel({
         toast.success("Ciclo de estudos pausado.")
         onRefresh()
       } else {
-        toast.error("Erro ao pausar ciclo.")
+        toast.error(res.error || "Erro ao pausar ciclo.")
       }
     } finally {
       setIsPausing(false)
@@ -193,7 +202,7 @@ export function ActiveCyclePanel({
         )
         onRefresh()
       } else {
-        toast.error("Erro ao pular etapa.")
+        toast.error(res.error || "Erro ao pular etapa.")
       }
     } finally {
       setIsSkipping(false)
@@ -235,8 +244,14 @@ export function ActiveCyclePanel({
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                Ciclo ativo
+                <span
+                  aria-hidden
+                  className={cn(
+                    "h-1.5 w-1.5 shrink-0 rounded-full",
+                    isCycleActive ? "bg-primary" : "bg-warning",
+                  )}
+                />
+                {isCycleActive ? "Ciclo ativo" : "Ciclo pausado"}
                 {(cycle.contest_name || cycle.edital_name) && (
                   <span className="truncate">
                     · {cycle.contest_name}
@@ -261,27 +276,31 @@ export function ActiveCyclePanel({
                   Editar
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handlePauseCycle}
-                disabled={isPausing}
-                className="gap-1.5 text-muted-foreground hover:text-foreground"
-              >
-                <Pause className="h-3.5 w-3.5" />
-                Pausar
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowConcludeConfirm(true)}
-                disabled={isConcluding}
-                className="gap-1.5 text-muted-foreground hover:text-foreground"
-                title="Encerrar a volta atual e iniciar uma nova, do zero"
-              >
-                <Flag className="h-3.5 w-3.5" />
-                Concluir volta
-              </Button>
+              {isCycleActive && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handlePauseCycle}
+                    disabled={isPausing}
+                    className="gap-1.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <Pause className="h-3.5 w-3.5" />
+                    Pausar
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowConcludeConfirm(true)}
+                    disabled={isConcluding}
+                    className="gap-1.5 text-muted-foreground hover:text-foreground"
+                    title="Encerrar a volta atual e iniciar uma nova, do zero"
+                  >
+                    <Flag className="h-3.5 w-3.5" />
+                    Concluir volta
+                  </Button>
+                </>
+              )}
               {onSelectAnotherCycle && (
                 <Button
                   variant="ghost"
@@ -390,12 +409,14 @@ export function ActiveCyclePanel({
               <div className="flex items-center gap-2 pt-1">
                 <Button
                   onClick={handleStartStudy}
-                  disabled={isCurrentItemStudying}
+                  disabled={!isCycleActive || isCurrentItemStudying}
                   className="w-full sm:w-auto sm:min-w-[200px]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   {isCurrentItemStudying
                     ? "Estudo em andamento"
+                    : !isCycleActive
+                    ? "Ative o ciclo para estudar"
                     : currentItem.studiedMinutesInRound > 0
                     ? `Continuar (${Math.round(currentItem.remainingMinutesInRound)} min)`
                     : "Iniciar estudo"}
@@ -404,7 +425,7 @@ export function ActiveCyclePanel({
                 <Button
                   variant="outline"
                   onClick={handleSkipCurrent}
-                  disabled={isSkipping || isCurrentItemStudying}
+                  disabled={!isCycleActive || isSkipping || isCurrentItemStudying}
                   className="gap-1.5 shrink-0"
                   title="Pular esta matéria na volta atual, mantendo o tempo já estudado"
                 >
@@ -612,36 +633,36 @@ export function ActiveCyclePanel({
       </section>
 
       {/* DIÁLOGO DE CONFIRMAÇÃO — concluir volta manualmente */}
-      {showConcludeConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <Card className="max-w-sm w-full p-5 space-y-3 shadow-xl">
-            <h3 className="text-base font-semibold text-foreground">Concluir ciclo atual?</h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
+      <Dialog open={showConcludeConfirm} onOpenChange={setShowConcludeConfirm}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Concluir ciclo atual?</DialogTitle>
+            <DialogDescription>
               Isso encerra a volta atual e inicia uma nova volta do zero. Seus estudos já
               realizados serão preservados. Nenhum tempo de estudo será adicionado.
-            </p>
-            <div className="flex gap-2 justify-end pt-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowConcludeConfirm(false)}
-                disabled={isConcluding}
-              >
-                Cancelar
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleConcludeRound}
-                disabled={isConcluding}
-                className="font-semibold text-xs gap-1.5"
-              >
-                <Flag className="h-3.5 w-3.5" />
-                {isConcluding ? "Concluindo..." : "Concluir e iniciar nova volta"}
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowConcludeConfirm(false)}
+              disabled={isConcluding}
+            >
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleConcludeRound}
+              disabled={isConcluding}
+              className="font-semibold text-xs gap-1.5"
+            >
+              <Flag className="h-3.5 w-3.5" />
+              {isConcluding ? "Concluindo..." : "Concluir e iniciar nova volta"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

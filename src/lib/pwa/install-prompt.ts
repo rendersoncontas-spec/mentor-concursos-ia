@@ -38,6 +38,8 @@ export type InstallPlatform = "ios" | "android" | "other"
 export interface InstallSnapshot {
   /** Rodando como app instalado (standalone) ou appinstalled recebido. */
   installed: boolean
+  /** Verdadeiro SOMENTE após o evento `appinstalled` nesta sessão (nunca por abrir em standalone). */
+  installedByEvent: boolean
   /** Há um prompt nativo guardado e pronto para uso. */
   canPrompt: boolean
   /** Prompt nativo aberto aguardando a escolha. */
@@ -104,6 +106,7 @@ export function createInstallController(win: InstallWindowLike): InstallControll
 
   const compute = (): InstallSnapshot => ({
     installed: installedByEvent || isRunningStandalone(win),
+    installedByEvent,
     canPrompt: deferred !== null && !installedByEvent,
     prompting: prompting !== null,
     platform,
@@ -207,7 +210,7 @@ export function getBrowserInstallController(): InstallController | null {
 }
 
 const SERVER_SNAPSHOT: InstallSnapshot = {
-  installed: false, canPrompt: false, prompting: false, platform: "other", iosNonSafari: false, inAppBrowser: false,
+  installed: false, installedByEvent: false, canPrompt: false, prompting: false, platform: "other", iosNonSafari: false, inAppBrowser: false,
 }
 export function serverInstallSnapshot(): InstallSnapshot {
   return SERVER_SNAPSHOT

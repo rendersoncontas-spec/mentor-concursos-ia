@@ -50,7 +50,10 @@ type MockDatabaseState = {
   }>
 }
 
-function createMockSupabaseClient(state: MockDatabaseState): SupabaseClient {
+function createMockSupabaseClient(
+  state: MockDatabaseState,
+  errors?: Partial<Record<keyof MockDatabaseState, string>>,
+): SupabaseClient {
   return {
     auth: {
       getUser: async () => ({ data: { user: null }, error: null }),
@@ -72,11 +75,21 @@ function createMockSupabaseClient(state: MockDatabaseState): SupabaseClient {
         limit: (_n: number) => builder,
         maybeSingle: async () => {
           const res = await builder.then()
-          return { data: res.data?.[0] ?? null, error: null }
+          return { data: res.data?.[0] ?? null, error: res.error }
         },
         then: async (
-          resolve?: (res: { data: unknown[]; error: null }) => unknown,
-        ): Promise<{ data: unknown[]; error: null }> => {
+          resolve?: (res: { data: unknown[] | null; error: { message: string } | null }) => unknown,
+        ): Promise<{ data: unknown[] | null; error: { message: string } | null }> => {
+          const injected = errors?.[tableName as keyof MockDatabaseState]
+          if (injected) {
+            const failure = { data: null, error: { message: injected } }
+            if (resolve) {
+              resolve(failure)
+              return failure
+            }
+            return failure
+          }
+
           let data: unknown[] = []
 
           if (tableName === "study_plans") {
@@ -571,5 +584,54 @@ test("getActivePlanDisciplines: isolamento entre contas (Usuário A vs Usuário 
   assert.deepEqual(
     resultB.disciplines.map((d) => d.name),
     ["Contabilidade", "Direito Tributário"],
+  )
+})
+
+test("getActivePlanDisciplines: erro ao consultar study_plans LANÇA (não vira 'sem plano')", async () => {
+  const dbState: MockDatabaseState = {
+    study_plans: [],
+    study_plan_items: [],
+    disciplines: [],
+    study_history: [],
+    user_disciplines: [],
+  }
+  const mockSupabase = createMockSupabaseClient(dbState, {
+    study_plans: "timeout ao buscar plano ativo",
+  })
+
+  const fetchActivePlanDisciplines = await getAction()
+  await assert.rejects(
+    () => fetchActivePlanDisciplines(mockSupabase, "user-1"),
+    /timeout ao buscar plano ativo/,
+  )
+})
+
+test("getActivePlanDisciplines: erro ao consultar study_plan_items LANÇA (não vira plano vazio)", async () => {
+  const dbState: MockDatabaseState = {
+    study_plans: [
+      {
+        id: "plan-active-1",
+        user_id: "user-1",
+        name: "Plano",
+        version: 1,
+        plan_type: "CRONOGRAMA_SEMANAL",
+        active: true,
+        status: "ACTIVE",
+        generated_at: "2026-08-14T10:00:00Z",
+      },
+    ],
+    study_plan_items: [],
+    disciplines: [{ id: "disc-1", name: "Direito", area: null, color_hex: null }],
+    study_history: [],
+    user_disciplines: [],
+  }
+  const mockSupabase = createMockSupabaseClient(dbState, {
+    study_plan_items: "falha ao ler itens do plano",
+  })
+
+  const fetchActivePlanDisciplines = await getAction()
+  await assert.rejects(
+    () => fetchActivePlanDisciplines(mockSupabase, "user-1"),
+    /falha ao ler itens do plano/,
   )
 })

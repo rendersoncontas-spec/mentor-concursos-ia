@@ -51,9 +51,13 @@ export function buildCycleOverview(
   const safeCurrentIndex =
     totalItemsCount > 0 ? Math.min(Math.max(0, cycle.current_item_index || 0), totalItemsCount - 1) : 0
 
+  const rawCurrentSeconds = cycle.current_item_progress_seconds
+  const fallbackCurrentSeconds = Math.round((cycle.current_item_progress_min || 0) * 60)
   const currentItemProgressSeconds = Math.max(
     0,
-    cycle.current_item_progress_seconds ?? Math.round((cycle.current_item_progress_min || 0) * 60)
+    rawCurrentSeconds != null && (rawCurrentSeconds > 0 || fallbackCurrentSeconds === 0)
+      ? rawCurrentSeconds
+      : fallbackCurrentSeconds
   )
 
   // Mapear sessões históricas totais e sessões da volta atual por item
@@ -66,8 +70,20 @@ export function buildCycleOverview(
   for (const s of sessions) {
     // Histórico geral acumulado
     const hist = historicalMinutesByItem.get(s.cycle_item_id) || { total: 0, extra: 0 }
-    const contributed = Math.max(0, s.seconds_contributed ?? Math.round((s.minutes_contributed || 0) * 60)) / 60
-    const extra = Math.max(0, s.extra_seconds ?? Math.round((s.extra_minutes || 0) * 60)) / 60
+    const fallbackContributed = Math.round((s.minutes_contributed || 0) * 60)
+    const contributed = Math.max(
+      0,
+      s.seconds_contributed != null && (s.seconds_contributed > 0 || fallbackContributed === 0)
+        ? s.seconds_contributed
+        : fallbackContributed
+    ) / 60
+    const fallbackExtra = Math.round((s.extra_minutes || 0) * 60)
+    const extra = Math.max(
+      0,
+      s.extra_seconds != null && (s.extra_seconds > 0 || fallbackExtra === 0)
+        ? s.extra_seconds
+        : fallbackExtra
+    ) / 60
     hist.total += contributed + extra
     hist.extra += extra
     historicalMinutesByItem.set(s.cycle_item_id, hist)

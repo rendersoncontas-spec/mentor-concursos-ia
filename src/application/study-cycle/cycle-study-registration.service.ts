@@ -1,8 +1,6 @@
-"use server"
-
 import { revalidatePath } from "next/cache"
 
-import { getEffectiveUserId } from "@/application/admin/auth-guard"
+import { getEffectiveUserId, type SupportAuditContext } from "@/application/admin/auth-guard"
 import { reconcileCycleFromStudies } from "@/application/study-cycle/cycle-reconciliation.engine"
 import { loadDisciplineIdentity } from "@/application/disciplines/discipline-identity.loader"
 import { buildCycleItemMatcher } from "@/application/study-cycle/cycle-item-matcher"
@@ -94,6 +92,7 @@ const EMPTY_DIAG: RebuildResult = {
 }
 
 const rebuildsByUser = new Map<string, Promise<RebuildResult>>()
+const rebuildRerunRequested = new Set<string>()
 
 function secondsForHistory(row: HistoryRow): number {
   const metadata = row.metadata || {}
@@ -295,33 +294,66 @@ async function rebuildForUser(userId: string): Promise<RebuildResult> {
   return { success: true, processed, errors: [], historyRows: history.length, validRows: validHistory.length, matchedById, matchedByIdentity, matchedByName, matchedBySimilarity, skippedNoMatch, unmatchedSamples, items: diagnostics }
 }
 
+function extractAuditContext(input: unknown): SupportAuditContext | undefined {
+  if (typeof input !== "object" || input === null) return undefined
+  const candidate = (input as { auditContext?: unknown }).auditContext
+  if (typeof candidate !== "object" || candidate === null) return undefined
+  const action = (candidate as { action?: unknown }).action
+  if (typeof action !== "string" || !action.trim()) return undefined
+  const resource = (candidate as { resource?: unknown }).resource
+  return typeof resource === "string" ? { action, resource } : { action }
+}
+
 /** Sole server-side authority for cycle aggregation, rounds and cursor. */
-export async function rebuildActiveCycleProgress(): Promise<RebuildResult> {
+export async function rebuildActiveCycleProgress(auditContext?: SupportAuditContext): Promise<RebuildResult> {
   const supabase = await createClient()
-  const userId = await getEffectiveUserId(supabase)
+  const userId = await getEffectiveUserId(supabase, auditContext)
   if (!userId) return { ...EMPTY_DIAG, success: false, errors: ["Não autenticado"] }
 
   const active = rebuildsByUser.get(userId)
-  if (active) return active
+  if (active) {
+    // Marca que chegou um novo evento enquanto o rebuild atual estava em voo:
+    // ao terminar, executa uma passagem extra com o snapshot mais recente em
+    // vez de deixar o usuário com o estado antigo até o próximo estudo.
+    rebuildRerunRequested.add(userId)
+    return active
+  }
 
-  const rebuild = rebuildForUser(userId)
-    .catch((error: unknown) => ({ ...EMPTY_DIAG, success: false, errors: [error instanceof Error ? error.message : "Erro desconhecido ao reconciliar ciclo"] }))
-    .finally(() => rebuildsByUser.delete(userId))
+  const runWithTrailingPass = async (): Promise<RebuildResult> => {
+    let latest: RebuildResult = await rebuildForUser(userId)
+    while (rebuildRerunRequested.delete(userId)) {
+      latest = await rebuildForUser(userId)
+    }
+    return latest
+  }
+
+  const rebuild = runWithTrailingPass()
+    .catch((error: unknown) => {
+      rebuildRerunRequested.delete(userId)
+      return {
+        ...EMPTY_DIAG,
+        success: false,
+        errors: [error instanceof Error ? error.message : "Erro desconhecido ao reconciliar ciclo"],
+      }
+    })
+    .finally(() => {
+      rebuildsByUser.delete(userId)
+    })
   rebuildsByUser.set(userId, rebuild)
   return rebuild
 }
 
-export async function registerStudyToCycle(_input?: unknown): Promise<RegisterStudyToCycleResult> {
-  const result = await rebuildActiveCycleProgress()
+export async function registerStudyToCycle(input?: unknown): Promise<RegisterStudyToCycleResult> {
+  const result = await rebuildActiveCycleProgress(extractAuditContext(input))
   return { success: result.success, error: result.errors[0], cycleUpdated: result.processed > 0, alreadyProcessed: false }
 }
 
-export async function registerStudiesToCycleBatch(_studies?: unknown): Promise<RebuildResult> {
-  return rebuildActiveCycleProgress()
+export async function registerStudiesToCycleBatch(input?: unknown): Promise<RebuildResult> {
+  return rebuildActiveCycleProgress(extractAuditContext(input))
 }
 
-export async function reconcileCycleProgress(): Promise<RebuildResult> {
-  return rebuildActiveCycleProgress()
+export async function reconcileCycleProgress(auditContext?: SupportAuditContext): Promise<RebuildResult> {
+  return rebuildActiveCycleProgress(auditContext)
 }
 
 /**
@@ -339,12 +371,15 @@ export async function skipCurrentCycleItem(cycleId: string): Promise<SkipCurrent
 
   const { data: cycle, error: cycleError } = await supabase
     .from("study_cycles")
-    .select("id, current_item_index, current_round")
+    .select("id, current_item_index, current_round, status")
     .eq("id", cycleId)
     .eq("user_id", userId)
     .maybeSingle()
   if (cycleError) return { success: false, error: cycleError.message }
   if (!cycle) return { success: false, error: "Ciclo não encontrado." }
+  if (cycle.status !== "ACTIVE") {
+    return { success: false, error: "Este ciclo não está ativo — não é possível pular etapa." }
+  }
 
   const { data: items, error: itemsError } = await supabase
     .from("study_cycle_items")

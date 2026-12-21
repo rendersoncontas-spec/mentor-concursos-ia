@@ -15,6 +15,14 @@ import { pickActiveCycleOverview } from "@/application/study-cycle/pick-active-c
 import { getDisciplinesForAutocomplete } from "@/application/study-session/get-disciplines.action"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { PageHeader } from "@/components/ui/page-header"
 import type { CycleOverview } from "@/domain/study-cycle/study-cycle.types"
@@ -42,6 +50,7 @@ export interface StudyCyclesInitialData {
   activeCycle: CycleOverview | null
   disciplines: DisciplineOption[]
   reconcileErrors: string[]
+  error?: string | null
 }
 
 function notifyReconcileErrors(reconcileErrors: string[]) {
@@ -69,6 +78,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
   const [availableDisciplines, setAvailableDisciplines] = useState<DisciplineOption[]>(
     initialData?.disciplines ?? [],
   )
+  const [loadError, setLoadError] = useState<string | null>(initialData?.error ?? null)
   const [isLoading, setIsLoading] = useState(!initialData)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
@@ -84,6 +94,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
     setCycles(initialData.cycles)
     setActiveCycle(initialData.activeCycle)
     setAvailableDisciplines(initialData.disciplines)
+    setLoadError(initialData.error ?? null)
   }
 
   // `withDisciplines`: a lista de disciplinas só muda ao criar/editar um ciclo
@@ -98,14 +109,27 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
         getCyclesAction(),
         options?.withDisciplines ? getDisciplinesForAutocomplete() : Promise.resolve(null),
       ])
+      if (cyclesResult.error) {
+        // Erro ≠ lista vazia: não mostra "Nenhum ciclo cadastrado".
+        setLoadError(cyclesResult.error)
+        toast.error(cyclesResult.error || "Erro ao carregar ciclos de estudo.")
+        notifyReconcileErrors(cyclesResult.reconcileErrors)
+        return
+      }
+      setLoadError(null)
       setCycles(cyclesResult.data)
       setActiveCycle(pickActiveCycleOverview(cyclesResult.data))
       if (disciplinesResult) {
-        setAvailableDisciplines(disciplinesResult.allDisciplines || [])
+        if (disciplinesResult.error) {
+          toast.error(disciplinesResult.error || "Erro ao carregar disciplinas.")
+        } else {
+          setAvailableDisciplines(disciplinesResult.allDisciplines || [])
+        }
       }
       notifyReconcileErrors(cyclesResult.reconcileErrors)
     } catch (err) {
       console.error("[StudyCyclesView] Erro ao carregar ciclos:", err)
+      setLoadError(err instanceof Error ? err.message : "Erro ao carregar ciclos de estudo.")
       toast.error("Erro ao carregar ciclos de estudo.")
     } finally {
       setIsLoading(false)
@@ -221,6 +245,26 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
       />
 
       <div className="flex-1 page-container py-5 space-y-5">
+        {loadError && (
+          <Card className="border-destructive/40">
+            <div role="alert" className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">Erro ao carregar ciclos de estudo</p>
+                <p className="text-xs text-muted-foreground mt-0.5 break-words">{loadError}</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRefresh}
+                disabled={isRefreshing}
+                className="shrink-0"
+              >
+                <RefreshCcw aria-hidden className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
+                Tentar novamente
+              </Button>
+            </div>
+          </Card>
+        )}
         {/* VISUALIZAÇÃO: MODO DETALHE DE CICLO SELECIONADO OU MODO GERAL */}
         {selectedCycleId && selectedCycleOverview ? (
           <div className="space-y-4 animate-in fade-in duration-200">
@@ -260,7 +304,6 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                 <ActiveCyclePanel
                   overview={activeCycle}
                   onRefresh={refreshCycles}
-                  onSelectAnotherCycle={cycles.length > 1 ? () => {} : undefined}
                   onEditCycle={() => setEditingOverview(activeCycle)}
                 />
               </div>
@@ -277,7 +320,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                 </span>
               </div>
 
-              {cycles.length === 0 ? (
+              {!loadError && cycles.length === 0 ? (
                 <Card className="border-dashed">
                   <EmptyState
                     icon={Layers}
@@ -291,7 +334,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                     }
                   />
                 </Card>
-              ) : (
+              ) : cycles.length > 0 ? (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {cycles.map((overview) => (
                     <CycleCard
@@ -305,7 +348,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                     />
                   ))}
                 </div>
-              )}
+              ) : null}
             </div>
           </div>
         )}
@@ -331,30 +374,35 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
       />
 
       {/* DIÁLOGO DE CONFIRMAÇÃO DE EXCLUSÃO */}
-      {deleteConfirmId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <Card className="max-w-sm w-full p-5 space-y-3 shadow-xl">
-            <h3 className="text-base font-semibold text-foreground">Excluir ciclo de estudos?</h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
+      <Dialog
+        open={Boolean(deleteConfirmId)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteConfirmId(null)
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Excluir ciclo de estudos?</DialogTitle>
+            <DialogDescription>
               Esta ação removerá a fila de matérias deste ciclo. O histórico de sessões já estudadas
               permanecerá preservado no seu relatório geral de horas e estatísticas.
-            </p>
-            <div className="flex gap-2 justify-end pt-2">
-              <Button variant="ghost" size="sm" onClick={() => setDeleteConfirmId(null)}>
-                Cancelar
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => handleDelete(deleteConfirmId)}
-                className="font-semibold text-xs"
-              >
-                Excluir ciclo
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setDeleteConfirmId(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => deleteConfirmId && handleDelete(deleteConfirmId)}
+              className="font-semibold text-xs"
+            >
+              Excluir ciclo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

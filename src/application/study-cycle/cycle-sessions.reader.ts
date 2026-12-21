@@ -17,10 +17,9 @@ import { fetchAllPagesInParallel, type PageResult } from "@/lib/parallel-paginat
  * matemática do ciclo (buildCycleOverview) não muda — ela recebe exatamente
  * o mesmo conjunto de sessões, só que agora completo.
  *
- * Semântica de erro preservada: antes, se a leitura falhasse, `data` vinha
- * `null` e o chamador usava `[]`. Aqui, qualquer página com erro devolve
- * `data: []` + `error` (nunca um conjunto parcial, que produziria números
- * errados de forma silenciosa).
+ * Contrato de erro: qualquer página com erro LANÇA (nunca devolve um conjunto
+ * parcial nem `[]` silencioso, que produziria números errados de forma
+ * silenciosa). `data: []` só existe para escopo vazio (nenhum ciclo a ler).
  */
 
 export const CYCLE_SESSIONS_PAGE_SIZE = 1000
@@ -31,7 +30,7 @@ export async function fetchAllCycleSessions<T = Record<string, unknown>>(
   supabase: SupabaseClient,
   scope: CycleSessionsScope,
   select = "*",
-): Promise<{ data: T[]; error: { message: string } | null }> {
+): Promise<{ data: T[]; error: null }> {
   if ("cycleIds" in scope && scope.cycleIds.length === 0) return { data: [], error: null }
 
   const { data, error } = await fetchAllPagesInParallel<T>(
@@ -47,7 +46,7 @@ export async function fetchAllCycleSessions<T = Record<string, unknown>>(
 
   if (error) {
     console.error("[study_cycle_sessions] Erro na leitura paginada:", error.message)
-    return { data: [], error }
+    throw new Error(`Erro ao ler sessões do ciclo: ${error.message}`)
   }
   return { data, error: null }
 }

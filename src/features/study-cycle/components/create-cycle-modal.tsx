@@ -23,18 +23,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input"
 import {
   DEFAULT_MINUTES_BY_DIFFICULTY,
+  formatMinutesDigital,
   getDefaultMinutesByDifficulty,
   normalizeDifficulty,
   type CreateCycleInput,
   type CycleItemDifficulty,
 } from "@/domain/study-cycle/study-cycle.types"
-
-// Reexportação local para conveniência de formatação digital (HH:MM)
-const formatMinutesDigitalLocal = (m: number) => {
-  const h = Math.floor(m / 60)
-  const min = m % 60
-  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`
-}
 import { cn } from "@/lib/utils"
 import { formatDurationMinutes } from "@/lib/format-duration"
 
@@ -260,7 +254,9 @@ export function CreateCycleModal({
     setSelectedItems((prev) =>
       prev.map((item, i) => {
         if (i === index) {
-          return { ...item, difficulty: normalized, plannedMinutes: defaultMinutes }
+          const prevDefault = getDefaultMinutesByDifficulty(item.difficulty)
+          const nextMinutes = item.plannedMinutes === prevDefault ? defaultMinutes : item.plannedMinutes
+          return { ...item, difficulty: normalized, plannedMinutes: nextMinutes }
         }
         return item
       })
@@ -556,7 +552,7 @@ export function CreateCycleModal({
                             <Minus className="h-3 w-3" />
                           </Button>
 <span className="text-xs font-semibold w-14 text-center">
-                            {formatMinutesDigitalLocal(item.plannedMinutes)}
+                            {formatMinutesDigital(item.plannedMinutes)}
                           </span>
                           <Button
                             type="button"

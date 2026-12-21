@@ -81,7 +81,7 @@ export async function fetchActivePlanDisciplines(
         tags: { feature: "discipline-selector" },
         extra: { userId },
       })
-      return { hasActivePlan: false, planId: null, planName: null, disciplines: [] }
+      throw new Error(`Erro ao buscar plano ativo: ${planError.message}`)
     }
 
     if (!activePlan) {
@@ -119,12 +119,7 @@ export async function fetchActivePlanDisciplines(
         tags: { feature: "discipline-selector" },
         extra: { planId: activePlan.id, userId },
       })
-      return {
-        hasActivePlan: true,
-        planId: activePlan.id,
-        planName: activePlan.name,
-        disciplines: [],
-      }
+      throw new Error(`Erro ao buscar itens do plano ativo: ${itemsError.message}`)
     }
 
     const rawList = (planItems ?? []) as unknown as RawPlanItem[]
@@ -185,7 +180,7 @@ export async function fetchActivePlanDisciplines(
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       tags: { feature: "discipline-selector" },
     })
-    return { hasActivePlan: false, planId: null, planName: null, disciplines: [] }
+    throw error instanceof Error ? error : new Error(String(error))
   }
 }
 
@@ -199,22 +194,30 @@ export async function getActivePlanDisciplines(): Promise<{
   planId: string | null
   planName: string | null
   disciplines: DisciplineOption[]
+  error: string | null
 }> {
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase)
 
     if (!effectiveUserId) {
-      return { hasActivePlan: false, planId: null, planName: null, disciplines: [] }
+      return { hasActivePlan: false, planId: null, planName: null, disciplines: [], error: null }
     }
 
-    return await fetchActivePlanDisciplines(supabase, effectiveUserId)
+    const result = await fetchActivePlanDisciplines(supabase, effectiveUserId)
+    return { ...result, error: null }
   } catch (error: unknown) {
     console.error("[getActivePlanDisciplines] Exceção:", error)
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       tags: { feature: "discipline-selector" },
     })
-    return { hasActivePlan: false, planId: null, planName: null, disciplines: [] }
+    return {
+      hasActivePlan: false,
+      planId: null,
+      planName: null,
+      disciplines: [],
+      error: error instanceof Error ? error.message : "Erro ao carregar disciplinas do plano.",
+    }
   }
 }
 
@@ -229,13 +232,14 @@ export async function getDisciplinesForAutocomplete(): Promise<{
   hasActivePlan: boolean
   planDisciplines: DisciplineOption[]
   allDisciplines: DisciplineOption[]
+  error: string | null
 }> {
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase)
 
     if (!effectiveUserId) {
-      return { hasActivePlan: false, planDisciplines: [], allDisciplines: [] }
+      return { hasActivePlan: false, planDisciplines: [], allDisciplines: [], error: null }
     }
 
     // Fase F (performance): as duas leituras são independentes — rodam em
@@ -261,6 +265,7 @@ export async function getDisciplinesForAutocomplete(): Promise<{
       Sentry.captureException(allDiscsError, {
         tags: { feature: "discipline-selector" },
       })
+      throw new Error(`Erro ao buscar catálogo de disciplinas: ${allDiscsError.message}`)
     }
 
     // G2.14: alias some do catálogo de escolha, exceto se estiver no plano.
@@ -280,13 +285,19 @@ export async function getDisciplinesForAutocomplete(): Promise<{
       hasActivePlan: planResult.hasActivePlan,
       planDisciplines: planResult.disciplines,
       allDisciplines,
+      error: null,
     }
   } catch (error: unknown) {
     console.error("[getDisciplinesForAutocomplete] Exceção:", error)
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       tags: { feature: "discipline-selector" },
     })
-    return { hasActivePlan: false, planDisciplines: [], allDisciplines: [] }
+    return {
+      hasActivePlan: false,
+      planDisciplines: [],
+      allDisciplines: [],
+      error: error instanceof Error ? error.message : "Erro ao carregar disciplinas.",
+    }
   }
 }
 
@@ -312,6 +323,7 @@ export type StudyCenterData = {
   allDisciplines: DisciplineOption[]
   suggestionsSource: "PLAN" | "CYCLE" | "HISTORY" | "NONE"
   suggestions: DisciplineSuggestion[]
+  error: string | null
 }
 
 /**
@@ -346,6 +358,7 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
         allDisciplines: [],
         suggestionsSource: "NONE",
         suggestions: [],
+        error: null,
       }
     }
 
@@ -359,6 +372,17 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
         .limit(300),
       loadCatalogAliasIds(supabase),
     ])
+
+    if (allDiscsResult.error) {
+      console.error(
+        "[getStudyCenterData] Erro ao buscar catálogo de disciplinas:",
+        allDiscsResult.error,
+      )
+      Sentry.captureException(allDiscsResult.error, {
+        tags: { feature: "study-center-data" },
+      })
+      throw new Error(`Erro ao buscar catálogo de disciplinas: ${allDiscsResult.error.message}`)
+    }
 
     // G2.14: alias some do catálogo de escolha, exceto se estiver no plano.
     const allDisciplines: DisciplineOption[] = hideCatalogAliases(
@@ -390,6 +414,7 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
           color_hex: d.color_hex,
           from: "PLAN" as const,
         })),
+        error: null,
       }
     }
 
@@ -420,6 +445,7 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
       allDisciplines,
       suggestionsSource,
       suggestions,
+      error: null,
     }
   } catch (error: unknown) {
     console.error("[getStudyCenterData] Exceção:", error)
@@ -432,6 +458,7 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
       allDisciplines: [],
       suggestionsSource: "NONE",
       suggestions: [],
+      error: error instanceof Error ? error.message : "Erro ao carregar dados de estudo.",
     }
   }
 }
@@ -445,85 +472,94 @@ async function fetchCycleDisciplines(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<DisciplineSuggestion[]> {
-  try {
-    const { data: cycle } = await supabase
-      .from("study_cycles")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("status", "ACTIVE")
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle()
+  const { data: cycle, error: cycleError } = await supabase
+    .from("study_cycles")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", "ACTIVE")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle()
 
-    if (!cycle) return []
-
-    const { data: items } = await supabase
-      .from("study_cycle_items")
-      .select("*, discipline:disciplines(id, name, area, color_hex)")
-      .eq("cycle_id", cycle.id)
-      .order("order", { ascending: true })
-
-    if (!items || items.length === 0) return []
-
-    // G1.8: sessions e skips só dependem de cycle.id — em paralelo.
-    const [{ data: sessions }, { data: skipRows }] = await Promise.all([
-      fetchAllCycleSessions(supabase, { cycleId: cycle.id }),
-      supabase
-        .from("study_cycle_item_skips")
-        .select("cycle_item_id")
-        .eq("cycle_id", cycle.id)
-        .eq("round_number", cycle.current_round || 1),
-    ])
-
-    const overview = buildCycleOverview(
-      cycle as unknown as StudyCycle,
-      items as unknown as StudyCycleItemWithDetails[],
-      (sessions || []) as unknown as StudyCycleSession[],
-      new Set((skipRows || []).map((row) => row.cycle_item_id as string)),
-    )
-
-    if (!overview.items || overview.items.length === 0) return []
-
-    const currentItem = overview.currentItem
-    const currentIndex = currentItem
-      ? overview.items.findIndex((it) => it.itemId === currentItem.itemId)
-      : 0
-
-    const orderedItems =
-      currentIndex >= 0
-        ? [
-            ...overview.items.slice(currentIndex),
-            ...overview.items.slice(0, currentIndex),
-          ]
-        : overview.items
-
-    const seen = new Set<string>()
-    const result: DisciplineSuggestion[] = []
-
-    for (const item of orderedItems) {
-      if (seen.has(item.disciplineId)) continue
-      seen.add(item.disciplineId)
-
-      result.push({
-        id: item.disciplineId,
-        name: item.disciplineName,
-        area: item.disciplineArea,
-        color_hex: item.disciplineColorHex,
-        from: "CYCLE",
-        metadata: {
-          plannedMinutes: item.plannedMinutes,
-          studiedMinutes: item.studiedMinutesInRound,
-          difficulty: item.difficulty,
-          isCurrentInCycle: item.isCurrent,
-          isNextInCycle: !item.isCurrent,
-        },
-      })
-    }
-
-    return result
-  } catch {
-    return []
+  if (cycleError) {
+    console.error("[fetchCycleDisciplines] Erro ao buscar ciclo ativo:", cycleError.message)
+    throw new Error(`Erro ao buscar ciclo ativo: ${cycleError.message}`)
   }
+  if (!cycle) return []
+
+  const { data: items, error: itemsError } = await supabase
+    .from("study_cycle_items")
+    .select("*, discipline:disciplines(id, name, area, color_hex)")
+    .eq("cycle_id", cycle.id)
+    .order("order", { ascending: true })
+
+  if (itemsError) {
+    console.error("[fetchCycleDisciplines] Erro ao buscar itens do ciclo:", itemsError.message)
+    throw new Error(`Erro ao buscar itens do ciclo: ${itemsError.message}`)
+  }
+  if (!items || items.length === 0) return []
+
+  // G1.8: sessions e skips só dependem de cycle.id — em paralelo.
+  const [{ data: sessions }, { data: skipRows, error: skipsError }] = await Promise.all([
+    fetchAllCycleSessions(supabase, { cycleId: cycle.id }),
+    supabase
+      .from("study_cycle_item_skips")
+      .select("cycle_item_id")
+      .eq("cycle_id", cycle.id)
+      .eq("round_number", cycle.current_round || 1),
+  ])
+
+  if (skipsError) {
+    console.error("[fetchCycleDisciplines] Erro ao buscar pulos do ciclo:", skipsError.message)
+    throw new Error(`Erro ao buscar pulos do ciclo: ${skipsError.message}`)
+  }
+
+  const overview = buildCycleOverview(
+    cycle as unknown as StudyCycle,
+    items as unknown as StudyCycleItemWithDetails[],
+    (sessions || []) as unknown as StudyCycleSession[],
+    new Set((skipRows || []).map((row) => row.cycle_item_id as string)),
+  )
+
+  if (!overview.items || overview.items.length === 0) return []
+
+  const currentItem = overview.currentItem
+  const currentIndex = currentItem
+    ? overview.items.findIndex((it) => it.itemId === currentItem.itemId)
+    : 0
+
+  const orderedItems =
+    currentIndex >= 0
+      ? [
+          ...overview.items.slice(currentIndex),
+          ...overview.items.slice(0, currentIndex),
+        ]
+      : overview.items
+
+  const seen = new Set<string>()
+  const result: DisciplineSuggestion[] = []
+
+  for (const item of orderedItems) {
+    if (seen.has(item.disciplineId)) continue
+    seen.add(item.disciplineId)
+
+    result.push({
+      id: item.disciplineId,
+      name: item.disciplineName,
+      area: item.disciplineArea,
+      color_hex: item.disciplineColorHex,
+      from: "CYCLE",
+      metadata: {
+        plannedMinutes: item.plannedMinutes,
+        studiedMinutes: item.studiedMinutesInRound,
+        difficulty: item.difficulty,
+        isCurrentInCycle: item.isCurrent,
+        isNextInCycle: !item.isCurrent,
+      },
+    })
+  }
+
+  return result
 }
 
 /**
@@ -535,40 +571,40 @@ async function fetchHistoryDisciplines(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<DisciplineSuggestion[]> {
-  try {
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
 
-    const { data: history } = await supabase
-      .from("study_history")
-      .select("id, discipline_id, started_at, disciplines(id, name, area, color_hex)")
-      .eq("user_id", userId)
-      .gte("started_at", thirtyDaysAgo.toISOString())
-      .order("started_at", { ascending: false })
-      .limit(200)
+  const { data: history, error: historyError } = await supabase
+    .from("study_history")
+    .select("id, discipline_id, started_at, disciplines(id, name, area, color_hex)")
+    .eq("user_id", userId)
+    .gte("started_at", thirtyDaysAgo.toISOString())
+    .order("started_at", { ascending: false })
+    .limit(200)
 
-    if (!history || history.length === 0) return []
-
-    const seen = new Set<string>()
-    const result: DisciplineSuggestion[] = []
-
-    for (const row of history) {
-      const disc = Array.isArray(row.disciplines) ? row.disciplines[0] : row.disciplines
-      if (!disc?.id || !disc?.name) continue
-      if (seen.has(disc.id)) continue
-      seen.add(disc.id)
-
-      result.push({
-        id: disc.id,
-        name: disc.name,
-        area: disc.area ?? null,
-        color_hex: disc.color_hex ?? null,
-        from: "HISTORY",
-        metadata: { lastSessionAt: row.started_at },
-      })
-    }
-
-    return result
-  } catch {
-    return []
+  if (historyError) {
+    console.error("[fetchHistoryDisciplines] Erro ao buscar histórico:", historyError.message)
+    throw new Error(`Erro ao buscar histórico de estudos: ${historyError.message}`)
   }
+  if (!history || history.length === 0) return []
+
+  const seen = new Set<string>()
+  const result: DisciplineSuggestion[] = []
+
+  for (const row of history) {
+    const disc = Array.isArray(row.disciplines) ? row.disciplines[0] : row.disciplines
+    if (!disc?.id || !disc?.name) continue
+    if (seen.has(disc.id)) continue
+    seen.add(disc.id)
+
+    result.push({
+      id: disc.id,
+      name: disc.name,
+      area: disc.area ?? null,
+      color_hex: disc.color_hex ?? null,
+      from: "HISTORY",
+      metadata: { lastSessionAt: row.started_at },
+    })
+  }
+
+  return result
 }
