@@ -206,7 +206,7 @@ export function EditDisciplineModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl p-6 rounded-xl">
+      <DialogContent className="sm:max-w-2xl">
         <div className="space-y-5">
           {/* Header com Título da Disciplina */}
           <h2 className="text-xl font-semibold text-foreground tracking-tight">
@@ -223,7 +223,7 @@ export function EditDisciplineModal({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-transparent border-b border-primary text-xs font-semibold text-foreground py-1.5 focus:outline-none"
+                className="w-full bg-transparent border-b border-primary text-base sm:text-sm font-semibold text-foreground py-1.5 focus:outline-none max-md:min-h-10"
               />
             </div>
 
@@ -239,7 +239,7 @@ export function EditDisciplineModal({
                 <select
                   value={colorHex ?? ""}
                   onChange={(e) => setColorHex(e.target.value === "" ? null : e.target.value)}
-                  className="w-full h-8 bg-transparent border-b border-primary text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  className="w-full h-8 bg-transparent border-b border-primary text-base sm:text-sm font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer max-md:min-h-10"
                 >
                   <option value="">Automática</option>
                   {COLOR_OPTIONS.map((c) => (
@@ -263,7 +263,7 @@ export function EditDisciplineModal({
                 <button
                   type="button"
                   onClick={() => toast.info("Arraste os botões de seta para reordenar os tópicos.")}
-                  className="flex items-center gap-1 text-primary hover:underline"
+                  className="flex items-center gap-1 text-primary hover:underline max-md:min-h-10"
                 >
                   <ArrowUpDown className="h-3.5 w-3.5" />
                   <span>Ordenar tópicos</span>
@@ -272,7 +272,7 @@ export function EditDisciplineModal({
                 <button
                   type="button"
                   onClick={() => setShowAddTopicInput(true)}
-                  className="flex items-center gap-1 text-primary hover:underline"
+                  className="flex items-center gap-1 text-primary hover:underline max-md:min-h-10"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Novo tópico</span>
@@ -287,7 +287,7 @@ export function EditDisciplineModal({
                   placeholder="Nome do novo tópico..."
                   value={newTopicText}
                   onChange={(e) => setNewTopicText(e.target.value)}
-                  className="h-8 text-xs flex-1"
+                  className="h-8 text-base sm:text-sm flex-1"
                   autoFocus
                 />
                 <Button
@@ -299,7 +299,7 @@ export function EditDisciplineModal({
                 </Button>
                 <button
                   onClick={() => setShowAddTopicInput(false)}
-                  className="text-muted-foreground p-1"
+                  className="text-muted-foreground p-1 max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -307,7 +307,7 @@ export function EditDisciplineModal({
             )}
 
             {/* Lista Scrollável de Tópicos */}
-            <div className="border rounded-xl max-h-64 overflow-y-auto divide-y bg-card">
+            <div className="border rounded-lg max-h-64 overflow-y-auto divide-y bg-card">
               {topics.length === 0 && (
                 <div className="p-6 text-center text-xs text-muted-foreground font-medium">
                   Nenhum tópico cadastrado. Use &quot;NOVO TÓPICO&quot; para adicionar.
@@ -320,7 +320,7 @@ export function EditDisciplineModal({
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
                     {(t.badgeText || badgeText) && (
-                      <span className="px-2 py-0.5 rounded-md bg-primary text-primary-foreground font-semibold text-[10px] shrink-0">
+                      <span className="px-2 py-0.5 rounded-md bg-primary text-primary-foreground font-semibold text-[11px] shrink-0">
                         {t.badgeText || badgeText}
                       </span>
                     )}
@@ -330,22 +330,24 @@ export function EditDisciplineModal({
                         <Input
                           value={editingTopicText}
                           onChange={(e) => setEditingTopicText(e.target.value)}
-                          className="h-7 text-xs flex-1"
+                          className="h-7 text-base sm:text-sm flex-1"
                         />
                         <button
                           onClick={() => handleSaveEditTopic(t.id)}
-                          className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
+                          className="p-1 text-emerald-600 hover:bg-emerald-50 rounded max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center"
                         >
                           <Check className="h-4 w-4" />
                         </button>
                       </div>
                     ) : (
-                      <span className="truncate">{t.title}</span>
+                      <span className="truncate" title={t.title}>
+                        {t.title}
+                      </span>
                     )}
                   </div>
 
                   {/* Ações de Reordenação, Edição e Exclusão */}
-                  <div className="flex items-center gap-1 text-muted-foreground shrink-0">
+                  <div className="flex items-center gap-1 text-muted-foreground shrink-0 max-md:[&_button]:flex max-md:[&_button]:h-10 max-md:[&_button]:w-10 max-md:[&_button]:items-center max-md:[&_button]:justify-center">
                     <button
                       type="button"
                       onClick={() => handleMoveUp(idx)}
@@ -398,10 +400,10 @@ export function EditDisciplineModal({
           <div className="flex items-center justify-between pt-3 border-t">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={handleRemoveDiscipline}
               disabled={isSaving}
-              className="border-primary text-primary hover:bg-primary/10 font-semibold text-xs px-6 h-9 rounded-xl"
+              className="font-semibold text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
               Remover
             </Button>

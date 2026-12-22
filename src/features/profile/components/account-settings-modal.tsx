@@ -288,7 +288,7 @@ export function AccountSettingsModal({
       return
     }
     if (file.size > 5 * 1024 * 1024) {
-      toast.error("A imagem deve ter no máximo 5MB.")
+      toast.error("A imagem deve ter no máximo 5 MB.")
       return
     }
     setIsUploadingAvatar(true)
@@ -478,7 +478,7 @@ export function AccountSettingsModal({
                     <button
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isUploadingAvatar}
-                      className="px-3 py-1 bg-slate-700 hover:bg-slate-800 text-white font-semibold text-[11px] rounded-md transition-colors disabled:opacity-50"
+                      className="px-3 py-1 bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs rounded-md transition-colors disabled:opacity-50"
                     >
                       {isUploadingAvatar ? "Processando..." : "Carregar Foto"}
                     </button>
@@ -638,7 +638,7 @@ export function AccountSettingsModal({
           <div className="flex-1 min-h-0 min-w-0 flex flex-col">
             <div role="tabpanel" id={sectionPanelId} aria-labelledby={sectionTabId(activeTab)} className="flex-1 min-h-0 overflow-y-auto p-6">
             {isLoadingProfile ? (
-              <div className="flex flex-1 items-center justify-center py-20">
+              <div className="flex flex-1 items-center justify-center py-12">
                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
               </div>
             ) : (
@@ -743,7 +743,7 @@ export function AccountSettingsModal({
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                       />
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Ao alterar, você receberá um link de confirmação no novo e-mail.
                       </p>
                     </div>
@@ -759,13 +759,13 @@ export function AccountSettingsModal({
                         <label className="type-label block">
                           CLASSIFICAÇÃO DE DESEMPENHO
                         </label>
-                        <span className="text-[10px] text-muted-foreground font-semibold">
+                        <span className="text-[11px] text-muted-foreground font-semibold">
                           Faixas de Acerto (%)
                         </span>
                       </div>
 
                       {/* Espectro Visual Dinâmico */}
-                      <div className="flex h-6 rounded-md overflow-hidden font-semibold text-[10px] text-white text-center shadow-xs transition-all">
+                      <div className="flex h-6 rounded-md overflow-hidden font-semibold text-[11px] text-white text-center shadow-xs transition-all">
                         <div
                           style={{ width: `${ruimThreshold}%` }}
                           className="bg-rose-700 flex items-center justify-center transition-all min-w-[36px]"
@@ -775,7 +775,7 @@ export function AccountSettingsModal({
                         </div>
                         <div
                           style={{ width: `${Math.max(0, regularThreshold - ruimThreshold)}%` }}
-                          className="bg-amber-400 text-amber-950 flex items-center justify-center transition-all min-w-[44px]"
+                          className="bg-amber-400 text-amber-950 flex items-center justify-center transition-all min-w-[48px]"
                           title={`Regular: ${ruimThreshold}% a ${regularThreshold}%`}
                         >
                           Regular
@@ -792,7 +792,7 @@ export function AccountSettingsModal({
                       {/* Controles de Porcentagem */}
                       <div className="grid grid-cols-2 gap-3 pt-1">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-semibold text-rose-700 dark:text-rose-400" htmlFor="conta-limite-ruim-ate">
+                          <label className="text-[11px] font-semibold text-rose-700 dark:text-rose-400" htmlFor="conta-limite-ruim-ate">
                             Limite Ruim (até %)
                           </label>
                           <div className="flex items-center gap-1.5">
@@ -812,7 +812,7 @@ export function AccountSettingsModal({
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-semibold text-amber-700 dark:text-amber-400" htmlFor="conta-limite-regular-ate">
+                          <label className="text-[11px] font-semibold text-amber-700 dark:text-amber-400" htmlFor="conta-limite-regular-ate">
                             Limite Regular (até %)
                           </label>
                           <div className="flex items-center gap-1.5">
@@ -922,7 +922,7 @@ export function AccountSettingsModal({
                             <span className="text-xs font-semibold text-foreground block">
                               Público (Recomendado)
                             </span>
-                            <span className="text-[11px] text-muted-foreground leading-tight block mt-0.5">
+                            <span className="text-xs text-muted-foreground leading-tight block mt-0.5">
                               Exibe tempo estudado, constância, acertos e disciplinas para a
                               comunidade.
                             </span>
@@ -945,7 +945,7 @@ export function AccountSettingsModal({
                           />
                           <div>
                             <span className="text-xs font-semibold text-foreground block">Privado</span>
-                            <span className="text-[11px] text-muted-foreground leading-tight block mt-0.5">
+                            <span className="text-xs text-muted-foreground leading-tight block mt-0.5">
                               Outros usuários verão apenas seu nome e posição, mantendo suas
                               métricas ocultas.
                             </span>

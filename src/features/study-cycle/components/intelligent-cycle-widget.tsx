@@ -35,6 +35,7 @@ import type { CycleOverview, CycleItemProgress } from "@/domain/study-cycle/stud
 import { useStudyActions } from "@/features/study-session/components/study-provider"
 import { STUDY_SESSION_SAVED_EVENT, shouldWidgetRefreshOnSaved } from "@/features/study-session/lib/study-session-events"
 import { useCachedServerAction } from "@/hooks/use-cached-server-action"
+import { pluralWord } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
 function getLastSubjectOfRound(items: CycleItemProgress[]): CycleItemProgress | null {
@@ -208,8 +209,24 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   // Loading state
   if (isLoading) {
     return (
-      <div className="p-4 flex items-center justify-center h-24">
-        <RefreshCcw className="h-5 w-5 animate-spin text-muted-foreground" />
+      <div aria-hidden className="space-y-3 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="h-4 w-44 max-w-full rounded bg-muted animate-skeleton" />
+          <div className="h-8 w-8 shrink-0 rounded-lg bg-muted animate-skeleton" />
+        </div>
+        <div className="space-y-2 border-l-2 border-border pl-3">
+          <div className="h-3 w-32 rounded bg-muted animate-skeleton" />
+          <div className="h-4 w-56 max-w-full rounded bg-muted animate-skeleton" />
+          <div className="h-1.5 w-full rounded-full bg-muted animate-skeleton" />
+        </div>
+        <div className="flex items-center gap-2 border-t border-border pt-2">
+          <div className="h-3 w-16 rounded bg-muted animate-skeleton" />
+          <div className="h-3.5 w-48 max-w-full rounded bg-muted animate-skeleton" />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="h-1.5 flex-1 rounded-full bg-muted animate-skeleton" />
+          <div className="h-8 w-[132px] shrink-0 rounded-lg bg-muted animate-skeleton" />
+        </div>
       </div>
     )
   }
@@ -278,17 +295,20 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   }
 
   const content = (
-    <div className="p-3 space-y-2">
+    <div className="space-y-3 p-4">
       {/* HEADER */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-h-8 items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-foreground truncate leading-tight">
+            <p
+              className="text-sm font-semibold text-foreground truncate leading-tight"
+              title={cycle.name}
+            >
               {/* V2.5: nomes como "Ciclo Receita Federal" viravam "Ciclo Ciclo …". */}
               {/^ciclo\b/i.test(cycle.name.trim()) ? cycle.name : `Ciclo ${cycle.name}`}
             </p>
             <p className="text-xs text-muted-foreground truncate leading-tight mt-0.5 tabular-nums">
-              {currentRound}ª volta · {items.length} {items.length === 1 ? "matéria" : "matérias"} · {roundProgressPercentage}%
+              {currentRound}ª volta · {items.length} {pluralWord(items.length, "matéria", "matérias")} · {roundProgressPercentage}%
               {isPaused && (
                 <span className="ml-1.5 font-medium text-amber-700 dark:text-amber-400">
                   · Pausado
@@ -400,7 +420,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
                 {Math.min(100, Math.round((currentItem.studiedMinutesInRound / Math.max(1, currentItem.plannedMinutes)) * 100))}%
                 {" · "}
                 {currentItem.remainingMinutesInRound > 0
-                  ? `Faltam ${Math.round(currentItem.remainingMinutesInRound)} min`
+                  ? `${pluralWord(Math.round(currentItem.remainingMinutesInRound), "Falta", "Faltam")} ${Math.round(currentItem.remainingMinutesInRound)} min`
                   : "Meta atingida"}
               </span>
             </div>
@@ -416,7 +436,10 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
           Próxima
         </span>
         {nextItem ? (
-          <p className="truncate text-[13px] font-medium text-foreground leading-tight">
+          <p
+            className="truncate text-[13px] font-medium text-foreground leading-tight"
+            title={nextItem.disciplineName}
+          >
             {nextItem.disciplineName}
             <span className="font-normal text-muted-foreground">
               {" "}· Meta {nextItem.plannedMinutes} min
@@ -426,7 +449,10 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
             </span>
           </p>
         ) : isLastStep && lastSubject ? (
-          <p className="truncate text-[13px] font-medium text-foreground leading-tight">
+          <p
+            className="truncate text-[13px] font-medium text-foreground leading-tight"
+            title={lastSubject.disciplineName}
+          >
             {lastSubject.disciplineName}
             <span className="text-primary"> · Última etapa da volta</span>
           </p>
@@ -456,7 +482,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
         <Button
           onClick={buttonAction}
           disabled={isDeleting}
-          className="h-8 min-w-[132px] shrink-0 text-[13px] whitespace-nowrap px-3 bg-primary hover:bg-primary/90 text-primary-foreground"
+          className="h-8 shrink-0 text-[13px] px-3 bg-primary hover:bg-primary/90 text-primary-foreground"
         >
           {buttonIcon}
           {buttonLabel}

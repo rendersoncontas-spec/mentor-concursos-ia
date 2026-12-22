@@ -149,8 +149,6 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
     setIsWizardModalOpen(true)
   }
 
-  // Modo de Edição da Tabela de Sequência
-  const [isEditMode, setIsEditMode] = useState(false)
 
   // Cálculo de estatísticas do ciclo rotativo
   const totalMinutes = blocks.reduce((acc, b) => acc + b.durationMinutes, 0)
@@ -176,7 +174,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
   const formatHoursMinutes = (min: number) => {
     const h = Math.floor(min / 60)
     const m = min % 60
-    if (h === 0) return `${m}min`
+    if (h === 0) return `${m} min`
     if (m === 0) return `${h}h00min`
     return `${h}h${m < 10 ? "0" : ""}${m}min`
   }
@@ -262,7 +260,6 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
       toast.error("Adicione ao menos uma disciplina antes de salvar.")
       return
     }
-    setIsEditMode(false)
     setIsManualCreation(false)
     setHasPlanning(true)
     toast.info("Rascunho local atualizado. Para salvar no servidor, gere o plano pelo assistente.")
@@ -330,7 +327,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
 
   // VISTA 2.B: CICLO DE ESTUDOS (Modo Criar Manual / Populado)
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Top Header Actions */}
       {/* Redesign 2.0: o título da página já está no cabeçalho fixo
           (app/(protected)/planejamento/page.tsx); aqui fica só a barra de
@@ -343,7 +340,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
         <div
           role="tablist"
           aria-label="Visões do planejamento"
-          className="flex items-center gap-0.5 p-0.5 bg-muted rounded-md w-fit flex-wrap"
+          className="flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-md bg-muted p-0.5"
           onKeyDown={(event) => handleTabListKeyDown(event, { activation: "manual" })}
         >
         <button
@@ -447,6 +444,15 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
           ) : (
             <>
               <Button
+                variant="ghost"
+                onClick={handleRemovePlan}
+                disabled={isRemovingPlan}
+                className="mr-1 text-destructive hover:text-destructive hover:bg-destructive/10"
+              >
+                {isRemovingPlan ? "Removendo..." : "Remover"}
+              </Button>
+
+              <Button
                 variant="outline"
                 onClick={handleResetCycle}
               >
@@ -458,15 +464,6 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Replanejar
-              </Button>
-
-              <Button
-                variant="outline"
-                onClick={handleRemovePlan}
-                disabled={isRemovingPlan}
-                className="text-destructive hover:text-destructive hover:bg-destructive/10"
-              >
-                {isRemovingPlan ? "Removendo..." : "Remover"}
               </Button>
             </>
           )}
@@ -506,14 +503,14 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
       )}
 
       {planningType === "ciclo" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Top Metrics Cards: Ciclos Completos + Progresso */}
           <div className="grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)] border-y border-border sm:divide-x divide-border">
             <div className="px-4 py-3">
               <span className="text-xs text-muted-foreground">
                 Ciclos completos
               </span>
-              <p className="text-xl font-semibold text-foreground tabular-nums mt-0.5">
+              <p className="text-lg font-semibold text-foreground tabular-nums mt-0.5">
                 {completedCyclesCount}
               </p>
             </div>
@@ -538,9 +535,9 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
           </div>
 
           {/* Layout de Duas Colunas: Sequência dos Estudos (Esq) + Donut (Dir) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 rounded-lg border border-border bg-card p-4 flex flex-col justify-between space-y-3">
-              <div className="flex items-center justify-between border-b border-border pb-2.5">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="flex h-full flex-col rounded-lg border border-border bg-card p-4 lg:col-span-2">
+              <div className="mb-3 flex items-center justify-between border-b border-border pb-2.5">
                 <h2 className="text-[13px] font-semibold text-foreground">
                   Sequência dos estudos
                 </h2>
@@ -561,7 +558,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
               {(() => {
                 if (blocks.length === 0) {
                   return (
-                    <div className="py-12 flex flex-col items-center justify-center text-center space-y-4">
+                    <div className="py-8 flex flex-col items-center justify-center text-center space-y-4">
                       <p className="text-sm text-muted-foreground">
                         Nenhuma disciplina neste planejamento.
                       </p>
@@ -577,7 +574,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
 
                 return (
                   /* VISTA DE LEITURA (Modo Padrão) */
-                  <div className="divide-y divide-border max-h-[420px] overflow-y-auto pr-1">
+                  <div className="flex-1 divide-y divide-border pr-1 sm:max-h-[420px] sm:overflow-y-auto">
                     {visibleBlocks.map((block) => {
                       const isSelected = activeBlockId === block.id
                       const blockCycleTarget = block.durationMinutes
@@ -606,7 +603,10 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                           <div className="px-3 py-3 cursor-pointer space-y-2">
                             <div className="flex items-start justify-between gap-4">
                               <div className="space-y-1">
-                                <h4 className="font-semibold text-sm text-foreground">
+                                <h4
+                                  className="truncate font-semibold text-sm text-foreground"
+                                  title={block.disciplineName}
+                                >
                                   {block.disciplineName}
                                 </h4>
                                 <div className="flex items-center gap-2 text-xs tabular-nums">
@@ -632,7 +632,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                                 <span
                                   className={`text-[13px] font-medium tabular-nums ${isCompleted ? "text-success" : "text-foreground"}`}
                                 >
-                                  {Math.min(100, progressPct).toFixed(1)}%
+                                  {Math.min(100, progressPct).toFixed(1).replace(".", ",")}%
                                 </span>
                               </div>
                             </div>
@@ -648,9 +648,12 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                             </div>
                           </div>
 
-                          {isSelected && (
-                            <div className="flex items-center gap-4 px-3 pb-3 text-xs text-muted-foreground">
-                              <button
+                          <div
+                            className={`items-center gap-4 px-3 pb-3 text-xs text-muted-foreground ${
+                              isSelected ? "flex" : "flex lg:hidden"
+                            }`}
+                          >
+                            <button
                                 onClick={() => handleStartStudy(block)}
                                 className="flex items-center gap-1 font-medium text-foreground hover:text-primary transition-colors"
                               >
@@ -665,8 +668,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                                 <PlusCircle className="h-3.5 w-3.5 text-primary" />
                                 <span>Registrar manualmente</span>
                               </button>
-                            </div>
-                          )}
+                          </div>
                         </div>
                       )
                     })}
@@ -674,26 +676,16 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                 )
               })()}
 
-              {!isEditMode && !isManualCreation && blocks.length > 0 && (
-                <div className="flex justify-end pt-2">
-                  <Button
-                    onClick={openEditWizard}
-                    variant="outline"
-                  >
-                    Editar ciclo
-                  </Button>
-                </div>
-              )}
             </div>
 
             {/* Coluna Direita: CICLO */}
-            <div className="rounded-lg border border-border bg-card p-4 flex flex-col justify-between items-center text-center space-y-4">
-              <span className="text-[13px] font-semibold text-foreground block border-b border-border pb-2.5 w-full text-left">
+            <div className="flex h-full flex-col items-center rounded-lg border border-border bg-card p-4 text-center">
+              <span className="mb-4 block w-full border-b border-border pb-2.5 text-left text-[13px] font-semibold text-foreground">
                 Distribuição do ciclo
               </span>
 
               {blocks.length === 0 ? (
-                <div className="my-auto py-16 text-muted-foreground text-xs font-semibold">
+                <div className="my-auto py-8 text-muted-foreground text-xs font-semibold">
                   Nenhuma disciplina no ciclo
                 </div>
               ) : (
@@ -718,32 +710,32 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                     </div>
                   </div>
 
-                  <div className="w-full h-3 rounded-full overflow-hidden flex">
+                  <ul className="mt-auto w-full space-y-1.5 pt-4 text-left">
                     {blocks.map((b) => (
-                      <div
-                        key={b.id}
-                        style={{
-                          width: `${(b.durationMinutes / (totalMinutes || 1)) * 100}%`,
-                          backgroundColor: b.color,
-                        }}
-                        className="h-full"
-                        title={`${b.disciplineName}: ${b.durationMinutes}min`}
-                      />
+                      <li key={b.id} className="flex items-center gap-2 text-xs">
+                        <span
+                          aria-hidden
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: b.color }}
+                        />
+                        <span
+                          className="min-w-0 flex-1 truncate text-foreground"
+                          title={b.disciplineName}
+                        >
+                          {b.disciplineName}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          {formatHoursMinutes(b.durationMinutes)} ·{" "}
+                          {Math.round((b.durationMinutes / (totalMinutes || 1)) * 100)}%
+                        </span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </>
               )}
             </div>
           </div>
 
-          {/* Card de Metas & Progresso por Período (Semana / Mês / Ano / Total) */}
-          <PlanningGoalsProgressCard
-            blocks={blocks}
-            onStartSession={(id) => {
-              setActiveBlockId(id)
-              setIsRegisterModalOpen(true)
-            }}
-          />
         </div>
       )}
       </div>

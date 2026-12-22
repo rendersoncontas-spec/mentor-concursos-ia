@@ -48,6 +48,7 @@ import {
   type ParseReport,
 } from "@/features/importacao/lib/types"
 import { formatDuration } from "@/features/importacao/lib/value-parsers"
+import { pluralize, pluralWord } from "@/lib/plural"
 
 type Step = "select" | "parsing" | "review" | "confirm" | "importing" | "done"
 
@@ -370,7 +371,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                 Envie o arquivo exportado pela sua conta. O Nomeia analisará o arquivo, identificará
                 as informações disponíveis e mostrará uma prévia antes de importar.
               </p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Formatos aceitos: <span className="font-semibold text-foreground">.xlsx</span>,{" "}
                 <span className="font-semibold text-foreground">.xls</span> ou{" "}
                 <span className="font-semibold text-foreground">.csv</span> — funciona com qualquer
@@ -412,7 +413,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                 )}
 
                 {importOrigin && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Origem registrada:{" "}
                     <span className="font-semibold text-primary">
                       {originDisplayName(importOrigin.source, importOrigin.sourceName)}
@@ -438,7 +439,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={!importOrigin}
-                className="w-full rounded-xl border border-dashed border-primary/40 bg-primary/5 hover:bg-primary/10 hover:border-primary transition-colors py-12 flex flex-col items-center justify-center gap-3 disabled:opacity-50 disabled:pointer-events-none"
+                className="w-full rounded-xl border border-dashed border-primary/40 bg-primary/5 hover:bg-primary/10 hover:border-primary transition-colors py-8 flex flex-col items-center justify-center gap-3 disabled:opacity-50 disabled:pointer-events-none"
               >
                 <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
                   <Upload className="h-6 w-6 text-primary" />
@@ -448,14 +449,14 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
               </button>
 
               {!importOrigin && (
-                <p className="text-[11px] text-amber-600 font-semibold -mt-2">
+                <p className="text-xs text-amber-600 font-semibold -mt-2">
                   Informe o nome da plataforma para continuar.
                 </p>
               )}
 
               <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3">
                 <Info className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                <p className="text-xs text-muted-foreground leading-relaxed">
                   O arquivo é processado no seu navegador. Nada é enviado antes de você confirmar a
                   importação. Registros repetidos são ignorados automaticamente.
                 </p>
@@ -464,7 +465,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
           )}
 
           {step === "parsing" && (
-            <div className="flex flex-col items-center justify-center py-16 gap-4">
+            <div className="flex flex-col items-center justify-center py-10 gap-4">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="text-sm font-semibold text-foreground">Analisando arquivo...</p>
               <p className="text-xs text-muted-foreground">{fileName}</p>
@@ -474,7 +475,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
           {step === "review" && parsedReport && (
             <div className="space-y-5">
               {parsedReport.totalRows === 0 && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
                   Nenhum registro encontrado no arquivo. Verifique se o arquivo contém linhas de
                   dados abaixo do cabeçalho.
                 </div>
@@ -485,14 +486,14 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                 <h3 className="type-label">
                   Análise do arquivo
                 </h3>
-                <ul className="space-y-1.5 text-[11px]">
-                  <CheckRow label={`${parsedReport.totalRows} registros encontrados`} />
-                  <CheckRow label={`${parsedReport.subjects.length} matérias identificadas`} />
+                <ul className="space-y-1.5 text-xs">
+                  <CheckRow label={pluralize(parsedReport.totalRows, "registro encontrado", "registros encontrados")} />
+                  <CheckRow label={pluralize(parsedReport.subjects.length, "matéria identificada", "matérias identificadas")} />
                   <CheckRow
                     label={`${formatDuration(parsedReport.totalDurationSeconds)} de estudo`}
                   />
-                  <CheckRow label={`${parsedReport.withQuestions} registros com questões`} />
-                  <CheckRow label={`${parsedReport.withCorrect} registros com acertos`} />
+                  <CheckRow label={pluralize(parsedReport.withQuestions, "registro com questões", "registros com questões")} />
+                  <CheckRow label={pluralize(parsedReport.withCorrect, "registro com acertos", "registros com acertos")} />
                 </ul>
               </div>
 
@@ -501,7 +502,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                   <h3 className="type-label">
                     Qualidade do arquivo
                   </h3>
-                  <ul className="space-y-1 text-[11px]">
+                  <ul className="space-y-1 text-xs">
                     <QualityRow
                       ok={parsedReport.quality.noDate === 0}
                       label={`Registros sem data: ${parsedReport.quality.noDate}`}
@@ -516,7 +517,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                     />
                     <QualityRow
                       ok={parsedReport.quality.duplicatesInFile === 0}
-                      label={`Duplicados no arquivo: ${parsedReport.quality.duplicatesInFile} (serão ignorados)`}
+                      label={`Duplicados no arquivo: ${parsedReport.quality.duplicatesInFile} (${pluralWord(parsedReport.quality.duplicatesInFile, "será ignorado", "serão ignorados")})`}
                     />
                   </ul>
                 </div>
@@ -526,14 +527,14 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                     Tipos de estudo detectados
                   </h3>
                   {distinctTypes.length === 0 ? (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Nenhum tipo detectado — registros entram como &quot;Outro&quot;.
                     </p>
                   ) : (
-                    <ul className="space-y-1 text-[11px]">
+                    <ul className="space-y-1 text-xs">
                       {distinctTypes.map(([raw, label]) => (
                         <li key={raw} className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground truncate">{raw}</span>
+                          <span className="font-semibold text-foreground truncate" title={raw}>{raw}</span>
                           <span className="text-muted-foreground shrink-0">→ {label}</span>
                         </li>
                       ))}
@@ -552,7 +553,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                 ) && (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3">
                     <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                    <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
                       Precisamos confirmar algumas colunas. Para cada coluna não reconhecida,
                       escolha o que ela representa abaixo antes de importar.
                     </p>
@@ -580,12 +581,12 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                         ) : (
                           <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
                         )}
-                        <span className="text-[11px] font-semibold text-foreground truncate min-w-0 flex-1">
+                        <span className="text-xs font-semibold text-foreground truncate min-w-0 flex-1" title={column.header || `Coluna ${column.index + 1}`}>
                           {column.header || `Coluna ${column.index + 1}`}
                         </span>
                         {isRecognized ? (
                           <span
-                            className="text-[10px] text-muted-foreground shrink-0 max-w-[55%] truncate text-right"
+                            className="text-[11px] text-muted-foreground shrink-0 max-w-[55%] truncate text-right"
                             title={
                               column.sample?.[0] !== undefined
                                 ? `${IMPORT_FIELD_LABELS[field]} · ${column.sample[0]}`
@@ -604,7 +605,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                           <select
                             value=""
                             onChange={(e) => handleColumnChange(column.index, e.target.value)}
-                            className="text-[10px] h-7 border rounded-md bg-background px-2 max-w-[150px]"
+                            className="text-xs h-7 border rounded-md bg-background px-2 max-w-[160px]"
                           >
                             <option value="">Não reconhecida — atribuir...</option>
                             {IMPORT_FIELDS.filter((f) => !usedElsewhere.has(f)).map((f) => (
@@ -618,7 +619,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                     )
                   })}
                 </div>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Colunas não reconhecidas podem ser atribuídas manualmente. Se tudo parecer
                   correto, prossiga.
                 </p>
@@ -630,7 +631,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                   Disciplinas — conferir vínculo ({parsedReport.subjects.length})
                 </h3>
                 {parsedReport.subjects.length === 0 && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Nenhuma disciplina detectada — os registros serão importados como &quot;Estudo
                     Livre&quot; se alguma coluna for atribuída manualmente.
                   </p>
@@ -650,7 +651,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                     )
                     return (
                       <div key={subject.name} className="flex items-center gap-2">
-                        <span className="text-[11px] font-semibold text-foreground truncate min-w-0 flex-1">
+                        <span className="text-xs font-semibold text-foreground truncate min-w-0 flex-1" title={subject.name}>
                           {subject.name}
                           <span className="text-muted-foreground font-normal">
                             {" "}
@@ -660,7 +661,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                         <select
                           value={value}
                           onChange={(e) => handleSubjectChange(subject.name, e.target.value)}
-                          className="text-[11px] h-8 border rounded-md bg-background px-2 max-w-[240px]"
+                          className="text-xs h-8 border rounded-md bg-background px-2 max-w-[240px]"
                         >
                           <optgroup label="Ações">
                             <option value="create">Criar nova disciplina</option>
@@ -698,8 +699,8 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
               {parsedReport.totalRows > LARGE_FILE_WARNING && (
                 <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3">
                   <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                  <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
-                    Arquivo muito grande ({parsedReport.totalRows} registros). A importação pode
+                  <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
+                    Arquivo muito grande ({pluralize(parsedReport.totalRows, "registro", "registros")}). A importação pode
                     demorar alguns minutos — não feche esta janela.
                   </p>
                 </div>
@@ -717,7 +718,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                 ) : (
                   <>
                     <CheckCircle2 className="h-4 w-4" />
-                    Continuar ({importableRecords.length} registros)
+                    Continuar ({pluralize(importableRecords.length, "registro", "registros")})
                   </>
                 )}
               </Button>
@@ -743,19 +744,19 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
 
               {preview.errors.length > 0 && (
                 <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 max-h-32 overflow-y-auto space-y-1">
-                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
                     Avisos
                   </p>
                   {preview.errors.slice(0, 5).map((e, i) => (
                     <p
                       key={i}
-                      className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed"
+                      className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed"
                     >
                       • {e}
                     </p>
                   ))}
                   {preview.errors.length > 5 && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
                       ... e mais {preview.errors.length - 5}
                     </p>
                   )}
@@ -763,22 +764,22 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
               )}
 
               <p className="text-xs text-muted-foreground leading-relaxed">
-                {preview.newCount} registro{preview.newCount !== 1 ? "s" : ""} será
-                {preview.newCount !== 1 ? "o" : ""} adicionado
-                {preview.newCount !== 1 ? "s" : ""} ao seu histórico
+                {pluralize(preview.newCount, "registro", "registros")}{" "}
+                {pluralWord(preview.newCount, "será adicionado", "serão adicionados")} ao seu
+                histórico
                 {preview.duplicateCount > 0 &&
-                  ` e ${preview.duplicateCount} já existente${preview.duplicateCount !== 1 ? "s" : ""} serão ignorado${preview.duplicateCount !== 1 ? "s" : ""}`}
+                  ` e ${pluralize(preview.duplicateCount, "já existente", "já existentes")} ${pluralWord(preview.duplicateCount, "será ignorado", "serão ignorados")}`}
                 {preview.ignoredCount > 0 &&
-                  `; ${preview.ignoredCount} registro${preview.ignoredCount !== 1 ? "s" : ""} de disciplina${preview.ignoredCount !== 1 ? "s" : ""} marcada${preview.ignoredCount !== 1 ? "s" : ""} para ignorar não entram`}
+                  `; ${pluralize(preview.ignoredCount, "registro", "registros")} de ${pluralWord(preview.ignoredCount, "disciplina marcada", "disciplinas marcadas")} para ignorar ${pluralWord(preview.ignoredCount, "não entra", "não entram")}`}
                 .
               </p>
 
               <div className="rounded-xl border bg-primary/5 border-primary/30 p-4 space-y-2">
                 <h3 className="text-sm font-semibold text-primary">Pronto para importar</h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Serão adicionados {preview.newCount} novo{preview.newCount !== 1 ? "s" : ""}{" "}
-                  registro
-                  {preview.newCount !== 1 ? "s" : ""} ao seu histórico.
+                  {pluralWord(preview.newCount, "Será adicionado", "Serão adicionados")}{" "}
+                  {pluralize(preview.newCount, "novo registro", "novos registros")} ao seu
+                  histórico.
                 </p>
                 {importOrigin && (
                   <p className="text-xs text-muted-foreground leading-relaxed">
@@ -834,7 +835,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                   Importação concluída
                 </p>
                 {importOrigin && (
-                  <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[10px] font-semibold text-primary">
+                  <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary">
                     Importado · {originDisplayName(importOrigin.source, importOrigin.sourceName)}
                   </span>
                 )}
@@ -859,7 +860,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                   <p className="type-label">
                     Disciplinas criadas ({finalSummary.createdSubjects.length})
                   </p>
-                  <p className="text-[11px] text-foreground leading-relaxed">
+                  <p className="text-xs text-foreground leading-relaxed">
                     {finalSummary.createdSubjects.slice(0, 8).join(", ")}
                     {finalSummary.createdSubjects.length > 8 &&
                       ` e mais ${finalSummary.createdSubjects.length - 8}`}
@@ -869,10 +870,10 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
 
               {finalSummary.errorDetails.length > 0 && (
                 <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
                     Problemas ({finalSummary.errorDetails.length})
                   </p>
-                  <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                  <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
                     {finalSummary.errorDetails.slice(0, 5).join(" · ")}
                   </p>
                 </div>

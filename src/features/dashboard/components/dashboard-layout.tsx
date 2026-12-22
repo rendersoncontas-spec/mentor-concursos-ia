@@ -63,7 +63,9 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
     <div className="flex flex-col min-h-full bg-background">
       {/* Fase E: mesmo container de todas as páginas (antes: 1440px fixos,
           que deixavam faixas vazias nas laterais em monitores de 1600–1920px). */}
-      <div className="flex-1 page-container pt-4 pb-8 space-y-4">
+      {/* Fase 2 estética (frente A): seção em space-y-5 e sem pb próprio —
+          o respiro inferior é só o do <main> (reserva dos flutuantes). */}
+      <div className="flex-1 page-container pt-4 space-y-5">
         {/* 1. Header: Saudação + Frase Motivacional */}
 {(() => {
             const msg = getDailyMessage(date)
@@ -92,11 +94,14 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
                   <span className="not-italic font-sans text-[12px] ml-1.5">— {msg.author}</span>
                 </p>
               </div>
-              <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-                <TargetSelectorDropdown initialActiveTargetName={examName} className="flex-1 md:flex-initial md:w-[240px] lg:w-[270px] min-w-0" />
+              {/* Fase 1 estética (frente A): no celular seletor e botão empilham
+                  em largura total — lado a lado, o botão fixo truncava o nome
+                  do concurso no seletor. */}
+              <div className="flex flex-col gap-2 w-full sm:flex-row sm:items-center md:w-auto shrink-0">
+                <TargetSelectorDropdown initialActiveTargetName={examName} className="w-full sm:flex-1 md:flex-initial md:w-[240px] lg:w-[270px] min-w-0" />
                 <Button
                   onClick={() => setIsRegisterModalOpen(true)}
-                  className="shrink-0 whitespace-nowrap"
+                  className="shrink-0 whitespace-nowrap max-sm:w-full"
                 >
                   <Plus aria-hidden className="w-4 h-4" />
                   <span>Adicionar estudo</span>

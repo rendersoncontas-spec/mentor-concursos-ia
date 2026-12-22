@@ -4,10 +4,11 @@ import { expect, test } from "../support/test"
 
 // G2.22 — regressão do "flash de 3 colunas" do Dashboard no celular.
 //
-// Causa (G2.21/G2.22): a grade só descobre a largura da tela com JS
-// (matchMedia em dashboard-dnd-context.tsx). O HTML do servidor — e a primeira
-// renderização do cliente — usa a estrutura de desktop (3 colunas), e o
-// celular a pintava assim até a hidratação terminar.
+// Causa original (G2.21/G2.22): a grade descobria a largura da tela com JS
+// e o celular pintava 3 colunas até hidratar. Desde a grade com largura
+// real (22/12/2026) a responsividade é só CSS (grid único, 1 coluna até
+// lg, 2 em lg, 3 em xl) — este spec trava que continua sem troca de
+// layout na hidratação.
 //
 // Como observar o "antes da hidratação" de forma determinística: bloqueamos os
 // bundles JS do Next (/_next/static/**.js). O HTML e os scripts inline do
@@ -27,8 +28,12 @@ async function readLayout(page: Page): Promise<Layout> {
         return { x: Math.round(r.left), y: Math.round(r.top), title: (c.innerText.split("\n")[0] ?? "").trim() }
       })
     const xs = [...new Set(cards.map((c) => c.x))].sort((a, b) => a - b)
+    // Colunas = trilhas computadas da grade (card M/G ocupa 2/todas as
+    // trilhas, então contar X distintos subcontaria).
+    const grid = document.querySelector("[data-dashboard-grid]") as HTMLElement | null
+    const tracks = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length : 0
     return {
-      columns: xs.length,
+      columns: tracks,
       perColumn: xs.map((x) => cards.filter((c) => c.x === x).sort((a, b) => a.y - b.y).map((c) => c.title)),
     }
   })
@@ -37,7 +42,9 @@ async function readLayout(page: Page): Promise<Layout> {
 const SIZES = [
   { width: 320, height: 480, mobile: true, columns: 1 },
   { width: 375, height: 812, mobile: true, columns: 1 },
-  { width: 768, height: 1024, mobile: true, columns: 2 },
+  // Fase 1 estética: 2 colunas só a partir de lg (1024px); 768 é 1 coluna.
+  { width: 768, height: 1024, mobile: true, columns: 1 },
+  { width: 1024, height: 768, mobile: false, columns: 2 },
   { width: 1280, height: 800, mobile: false, columns: 3 },
 ] as const
 

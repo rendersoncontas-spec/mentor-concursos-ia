@@ -44,7 +44,7 @@ export default async function PlanejamentoPage({
         description="Distribuição dos estudos por dia, capacidade e metas"
       />
 
-      <div className="flex-1 page-container py-5 pb-12">
+      <div className="flex-1 page-container py-5">
         <PlanejamentoClient initialData={cycleData} initialOpenCreate={criar === "1"} />
       </div>
     </div>

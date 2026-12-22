@@ -49,6 +49,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { PageHeader } from "@/components/ui/page-header"
 import { Badge } from "@/components/ui/badge"
+import { pluralize, pluralWord } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
 import { useSimuladosActions } from "../simulados-actions"
@@ -245,7 +246,7 @@ export function SimuladosView() {
     return (
       <>
         <PageHeader icon={ListCheck} title="Simulados" description="Desempenho, evolução e pontos fortes e fracos" />
-        <div className="flex flex-col items-center justify-center py-32 text-muted-foreground gap-2">
+        <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
           <Loader2 aria-hidden className="h-5 w-5 animate-spin" />
           <p className="text-[13px]">Carregando seus simulados…</p>
         </div>
@@ -331,7 +332,7 @@ export function SimuladosView() {
                 <Badge
                   variant="outline"
                   className={cn(
-                    "border-transparent bg-transparent px-0 text-[10px] font-medium gap-1",
+                    "border-transparent bg-transparent px-0 text-[11px] font-medium gap-1",
                     stats.trend === "UP" && "text-primary",
                     stats.trend === "DOWN" && "text-rose-700 dark:text-rose-400",
                     stats.trend === "STABLE" && "text-muted-foreground"
@@ -356,7 +357,7 @@ export function SimuladosView() {
               <EvolutionStat label="Últimos 5" value={pct(stats.last5AverageAccuracy)} />
             </dl>
             {stats.trend === null && evolution.length === 2 && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Com 2 simulados já dá para ver a variação, mas a tendência só aparece a partir do 3º.
               </p>
             )}
@@ -463,8 +464,8 @@ export function SimuladosView() {
               <h3 className="text-[13px] font-semibold text-foreground">
                 Simulados recentes
               </h3>
-              <Badge variant="outline" className="text-[10px] font-semibold">
-                {filteredRecords.length} registro{filteredRecords.length !== 1 ? "s" : ""}
+              <Badge variant="outline" className="text-[11px] font-semibold">
+                {pluralize(filteredRecords.length, "registro", "registros")}
               </Badge>
             </div>
 
@@ -499,7 +500,7 @@ export function SimuladosView() {
                       className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/20 transition-colors"
                     >
                       <div className="space-y-1 min-w-0">
-                        <h4 className="font-semibold text-sm text-foreground truncate">{r.name}</h4>
+                        <h4 className="font-semibold text-sm text-foreground truncate" title={r.name}>{r.name}</h4>
                         <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-semibold flex-wrap">
                           <span>{formatDateBR(r.simuladoDate)}</span>
                           <span>• {sourceLabel(r.source, r.sourceCustom)}</span>
@@ -507,7 +508,7 @@ export function SimuladosView() {
                           {r.roleName && <span>• {r.roleName}</span>}
                         </div>
                         {r.timeSpentSeconds !== null && (
-                          <p className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1">
+                          <p className="text-[11px] text-muted-foreground font-semibold flex items-center gap-1">
                             <Timer className="h-3 w-3" /> {formatDuration(r.timeSpentSeconds)}
                           </p>
                         )}
@@ -516,21 +517,21 @@ export function SimuladosView() {
                       <div className="flex items-center gap-4 sm:gap-6 shrink-0">
                         <div className="text-right text-xs tabular-nums">
                           <div className="flex gap-2 justify-end font-semibold text-[11px]">
-                            <span className="text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-0.5">{r.totalCorrect}<Check aria-hidden className="h-3 w-3" /><span className="sr-only"> acertos,</span></span>
+                            <span className="text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-0.5">{r.totalCorrect}<Check aria-hidden className="h-3 w-3" /><span className="sr-only"> {pluralWord(r.totalCorrect, "acerto", "acertos")},</span></span>
                             <span className="text-muted-foreground">{r.totalBlank}<span aria-hidden>—</span><span className="sr-only"> em branco,</span></span>
-                            <span className="text-rose-600 dark:text-rose-400 inline-flex items-center gap-0.5">{r.totalWrong}<X aria-hidden className="h-3 w-3" /><span className="sr-only"> erros</span></span>
+                            <span className="text-rose-600 dark:text-rose-400 inline-flex items-center gap-0.5">{r.totalWrong}<X aria-hidden className="h-3 w-3" /><span className="sr-only"> {pluralWord(r.totalWrong, "erro", "erros")}</span></span>
                           </div>
                           <span className={cn("block font-semibold text-sm", accuracyColor(r.accuracy))}>
                             {r.accuracy !== null ? `${Math.round(r.accuracy)}%` : "—"}
                           </span>
-                          <span className={cn("text-[10px] font-semibold", bandMeta.color)}>{bandMeta.label}</span>
+                          <span className={cn("text-[11px] font-semibold", bandMeta.color)}>{bandMeta.label}</span>
                         </div>
 
                         <div className="flex items-center gap-1.5">
                           <Button
                             size="sm"
                             variant="outline"
-                            className="rounded-lg text-[11px] font-semibold"
+                            className="rounded-lg text-xs font-semibold"
                             onClick={() => setDetail(r)}
                             aria-label={`Análise de ${r.name}`}
                           >
@@ -539,7 +540,7 @@ export function SimuladosView() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                            className="rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground"
                             onClick={() => {
                               setEditing(r)
                               setModalOpen(true)
@@ -551,7 +552,7 @@ export function SimuladosView() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-rose-500"
+                            className="rounded-lg text-xs font-semibold text-muted-foreground hover:text-rose-500"
                             disabled={deletingId === r.id}
                             onClick={() => handleDelete(r.id)}
                             title="Excluir"
@@ -580,7 +581,7 @@ export function SimuladosView() {
             <div className="rounded-xl border bg-card overflow-hidden">
               <div className="p-4 border-b bg-card">
                 <h3 className="text-[13px] font-semibold text-foreground">Desempenho por matéria</h3>
-                <p className="text-[11px] text-muted-foreground mt-0.5">Da pior para a melhor média. Toque para ver a evolução.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Da pior para a melhor média. Toque para ver a evolução.</p>
               </div>
               <ul className="divide-y divide-border">
                 {subjectAnalysis.map((s) => (
@@ -614,12 +615,12 @@ function MetricStat({
 }) {
   return (
     <div className="p-4 min-w-0">
-      <span className="type-label truncate block">
+      <span className="type-label truncate block" title={label}>
         {label}
       </span>
       {/* V2.5: o valor não muda mais de cor conforme a nota (laranja/verde nas
           métricas de topo) — a faixa de acerto já aparece, com texto, abaixo. */}
-      <span className="mt-1 metric-value text-2xl truncate block text-foreground">
+      <span className="mt-1 metric-value text-2xl truncate block text-foreground" title={value}>
         {value}
       </span>
     </div>
@@ -690,7 +691,7 @@ function EvolutionChart({ points }: { points: { simuladoId: string; name: string
               strokeWidth={1}
               strokeDasharray={v === 0 ? "0" : "3 4"}
             />
-            <text x={4} y={y(v) + 3} className="fill-muted-foreground text-[10px] tabular-nums">
+            <text x={4} y={y(v) + 3} className="fill-muted-foreground text-[11px] tabular-nums">
               {v}
             </text>
           </g>
@@ -706,11 +707,11 @@ function EvolutionChart({ points }: { points: { simuladoId: string; name: string
             r={5}
             className="fill-primary"
           >
-            <title>{`${p.name}: ${p.accuracy}% (${p.date})`}</title>
+            <title>{`${p.name}: ${p.accuracy === null ? "—" : `${p.accuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} (${p.date})`}</title>
           </circle>
         ))}
       </svg>
-      <div className="flex justify-between text-[10px] font-semibold text-muted-foreground px-2 mt-1">
+      <div className="flex justify-between text-[11px] font-semibold text-muted-foreground px-2 mt-1">
         {points.map((p, i) => (
           <span key={p.simuladoId} className="truncate max-w-[80px] text-center" title={`${p.name} — ${formatDateBR(p.date)}`}>
             S{i + 1}
@@ -724,7 +725,7 @@ function EvolutionChart({ points }: { points: { simuladoId: string; name: string
 function EvolutionStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-muted-foreground truncate">{label}</dt>
+      <dt className="text-muted-foreground truncate" title={label}>{label}</dt>
       <dd className="font-semibold tabular-nums text-foreground">{value}</dd>
     </div>
   )
@@ -760,9 +761,9 @@ function SubjectEvolutionRow({ subject: s }: { subject: SimuladoSubjectAnalysis 
         className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-muted/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="min-w-0">
-          <span className="block text-xs font-semibold text-foreground truncate">{s.disciplineName}</span>
+          <span className="block text-xs font-semibold text-foreground truncate" title={s.disciplineName}>{s.disciplineName}</span>
           <span className="block text-[11px] text-muted-foreground">
-            {s.totalCorrect}/{s.totalQuestions} questões · {s.simuladosCount} simulado{s.simuladosCount !== 1 ? "s" : ""}
+            {s.totalCorrect}/{s.totalQuestions} {pluralWord(s.totalQuestions, "questão", "questões")} · {pluralize(s.simuladosCount, "simulado", "simulados")}
           </span>
         </span>
         <span className="flex items-center gap-2.5 shrink-0">
@@ -785,7 +786,7 @@ function SubjectEvolutionRow({ subject: s }: { subject: SimuladoSubjectAnalysis 
           <ol className="space-y-1.5">
             {s.history.map((h) => (
               <li key={h.simuladoId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-xs">
-                <span className="min-w-0 truncate text-muted-foreground">
+                <span className="min-w-0 truncate text-muted-foreground" title={`${formatDateBR(h.date)} · ${h.name}`}>
                   <span className="tabular-nums">{formatDateBR(h.date)}</span> · {h.name}
                 </span>
                 <span className="flex items-center gap-2">
@@ -798,7 +799,7 @@ function SubjectEvolutionRow({ subject: s }: { subject: SimuladoSubjectAnalysis 
             ))}
           </ol>
           {s.trend === null && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               A tendência aparece quando a matéria estiver em pelo menos 3 simulados.
             </p>
           )}
@@ -857,7 +858,7 @@ function SimuladoDetailModal({ record, onClose }: { record: SimuladoRecord; onCl
                   .sort((a, b) => (b.accuracy ?? 0) - (a.accuracy ?? 0) || a.disciplineName.localeCompare(b.disciplineName, "pt-BR"))
                   .map((s) => (
                     <li key={s.disciplineId ?? s.disciplineName} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-2 text-xs">
-                      <span className="font-semibold text-foreground truncate">{s.disciplineName}</span>
+                      <span className="font-semibold text-foreground truncate" title={s.disciplineName}>{s.disciplineName}</span>
                       <span className="tabular-nums text-muted-foreground">
                         {s.correctCount}/{s.questionsCount}
                       </span>

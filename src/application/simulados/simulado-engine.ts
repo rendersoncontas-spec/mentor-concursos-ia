@@ -566,7 +566,7 @@ export function analyzeResult(
   if (totals.timeStats.avgPerQuestionSeconds !== null && totals.timeStats.avgPerQuestionSeconds > 180) {
     insights.push({
       severity: "warning",
-      message: `Você gastou em média ${Math.round(totals.timeStats.avgPerQuestionSeconds / 60)}min por questão — acima dos 3min recomendados por questão.`,
+      message: `Você gastou em média ${Math.round(totals.timeStats.avgPerQuestionSeconds / 60)} min por questão — acima dos 3 min recomendados por questão.`,
     })
   }
   if (totals.timeStats.avgPerWrongSeconds !== null && totals.timeStats.avgPerCorrectSeconds !== null) {
@@ -574,7 +574,7 @@ export function analyzeResult(
     if (ratio >= 1.5) {
       insights.push({
         severity: "info",
-        message: `Você gastou ${Math.round(ratio * 10) / 10}x mais tempo nas questões erradas — provavelmente houve dúvida na resolução.`,
+        message: `Você gastou ${(Math.round(ratio * 10) / 10).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x mais tempo nas questões erradas — provavelmente houve dúvida na resolução.`,
       })
     }
   }

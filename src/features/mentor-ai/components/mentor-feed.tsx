@@ -23,9 +23,9 @@ export function MentorFeed({ response }: MentorFeedProps) {
     feed.longTerm.length === 0
 
   return (
-    <div className="max-w-4xl mx-auto py-8 px-4 sm:px-6">
+    <div className="max-w-4xl mx-auto py-6 px-4 sm:px-6">
       {/* Header Estilo Documento */}
-      <div className="flex items-center gap-4 mb-10">
+      <div className="flex items-center gap-4 mb-6">
         <div>
           <h1 className="type-h1 text-foreground">
             Análise de desempenho
@@ -36,7 +36,7 @@ export function MentorFeed({ response }: MentorFeedProps) {
         </div>
       </div>
 
-      <div className="space-y-12">
+      <div className="space-y-8">
         {isEmpty && (
           <p className="text-muted-foreground">
             Nenhuma observação no momento. Elas aparecem quando os seus registros indicam algo
@@ -60,7 +60,7 @@ export function MentorFeed({ response }: MentorFeedProps) {
                 </div>
               ))}
             </div>
-            <hr className="mt-8 border-muted" />
+            <hr className="mt-6 border-muted" />
           </section>
         )}
 
@@ -80,7 +80,7 @@ export function MentorFeed({ response }: MentorFeedProps) {
                 </div>
               ))}
             </div>
-            <hr className="mt-8 border-muted" />
+            <hr className="mt-6 border-muted" />
           </section>
         )}
 
@@ -97,7 +97,7 @@ export function MentorFeed({ response }: MentorFeedProps) {
                 </li>
               ))}
             </ul>
-            <hr className="mt-8 border-muted" />
+            <hr className="mt-6 border-muted" />
           </section>
         )}
 

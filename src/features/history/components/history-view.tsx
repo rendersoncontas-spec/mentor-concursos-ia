@@ -21,6 +21,7 @@ import { toast } from "sonner"
 
 import { unpackHistoryList } from "@/application/study-history/history-list-payload"
 import { Button } from "@/components/ui/button"
+import { Metric, MetricStrip } from "@/components/ui/metric"
 import {
   Dialog,
   DialogContent,
@@ -43,7 +44,7 @@ import { originDisplayName } from "@/features/importacao/lib/origin"
 import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
 import { useHistoryActions } from "@/features/history/history-actions"
 import { handleTabListKeyDown } from "@/lib/a11y/tab-keyboard"
-import { pluralize } from "@/lib/plural"
+import { pluralize, pluralWord } from "@/lib/plural"
 import {
   STUDY_SESSION_OFFLINE_RESOLVED_EVENT,
   STUDY_SESSION_QUEUED_EVENT,
@@ -710,7 +711,7 @@ export function HistoryView() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Top Header Actions */}
       <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -753,10 +754,6 @@ export function HistoryView() {
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:justify-end flex-wrap">
-          <Button onClick={() => setIsRegisterOpen(true)}>
-            Adicionar estudo
-          </Button>
-
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -791,13 +788,17 @@ export function HistoryView() {
           {/* Fase E: removido o botão "Cargo alvo" — ele nunca teve ação (entrou
               sem onClick no commit 5acd970) e o Histórico não tem filtro nem
               vínculo por cargo/concurso para ele acionar. */}
-          <div className="relative">
+          <div className="relative max-sm:ml-auto">
             <Button
               ref={filterButtonRef}
               variant="outline"
               onClick={() => setShowFilters(!showFilters)}
               aria-expanded={showFilters}
-              aria-label={activeFilterCount > 0 ? `Filtros (${activeFilterCount} ativos)` : "Filtros"}
+              aria-label={
+                activeFilterCount > 0
+                  ? `Filtros (${activeFilterCount} ${pluralWord(activeFilterCount, "ativo", "ativos")})`
+                  : "Filtros"
+              }
               className={`gap-2 max-sm:px-3 ${activeFilterCount > 0 ? "border-primary/40 text-primary" : ""}`}
             >
               <Filter aria-hidden className="h-3.5 w-3.5" />
@@ -808,7 +809,7 @@ export function HistoryView() {
             {showFilters && (
               <div
                 ref={filterPanelRef}
-                className="absolute right-0 top-full mt-2 z-50 bg-popover border border-border rounded-lg shadow-lg p-4 w-[min(360px,calc(100vw-2rem))] space-y-3"
+                className="absolute right-0 top-full z-50 mt-2 max-h-[70dvh] w-[min(360px,calc(100vw-2rem))] space-y-3 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-4 shadow-lg"
               >
                 {/* Date Start */}
                 <div className="space-y-1">
@@ -970,72 +971,46 @@ export function HistoryView() {
               </div>
             )}
           </div>
+          <Button onClick={() => setIsRegisterOpen(true)}>
+            Adicionar estudo
+          </Button>
         </div>
       </div>
 
       {/* Resumo do período: uma única superfície com hierarquia (não 4 cards repetidos) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-y border-border [&>*]:border-border max-lg:[&>*:nth-child(even)]:border-l max-lg:[&>*:nth-child(n+3)]:border-t lg:divide-x lg:divide-border">
-        <div className="px-4 py-3 space-y-0.5">
-          <span className="text-xs text-muted-foreground">
-            Tempo de estudo
-          </span>
-          <p className="text-xl font-semibold text-foreground tabular-nums">
-            {formatDurationMinutes(totalMinutes)}
-          </p>
-        </div>
-
-        <div className="px-4 py-3 space-y-0.5">
-          <span className="text-xs text-muted-foreground">
-            Desempenho
-          </span>
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <p className="text-xl font-semibold text-foreground tabular-nums">{accuracy === null ? "—" : `${accuracy}%`}</p>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {pluralize(totalCorrect, "acerto", "acertos")} ·{" "}
-              {pluralize(totalWrong > 0 ? totalWrong : 0, "erro", "erros")}
-            </span>
-          </div>
-        </div>
-
-        <div className="px-4 py-3 space-y-0.5">
-          <span className="text-xs text-muted-foreground">
-            Sessões
-          </span>
-          {viewMode === "list" ? (
-            <p className="text-xl font-semibold text-foreground tabular-nums">
-              {filteredSessions.length.toLocaleString("pt-BR")}
-              {activeFilterCount > 0 && (
-                <span className="text-xs font-normal text-muted-foreground ml-2 align-middle">
-                  com filtros
-                </span>
-              )}
-            </p>
-          ) : (
-            <p className="text-xl font-semibold text-foreground tabular-nums">
-              {monthlyUnavailable ? "—" : filteredMonthlySessions.length}
-              <span className="text-xs font-normal text-muted-foreground ml-2 align-middle">
-                {monthlyUnavailable
-                  ? "indisponível neste mês"
-                  : `neste mês${activeFilterCount > 0 ? " · com filtros" : ""}`}
-              </span>
-            </p>
-          )}
-        </div>
-
-        <div className="px-4 py-3 space-y-0.5">
-          <span className="text-xs text-muted-foreground">
-            Páginas lidas
-          </span>
-          <p className="text-xl font-semibold text-foreground tabular-nums">{totalPagesRead}</p>
-        </div>
-      </div>
+      <MetricStrip>
+        <Metric label="Tempo de estudo" value={formatDurationMinutes(totalMinutes)} />
+        <Metric
+          label="Desempenho"
+          value={accuracy === null ? "—" : `${accuracy}%`}
+          hint={`${pluralize(totalCorrect, "acerto", "acertos")} · ${pluralize(totalWrong > 0 ? totalWrong : 0, "erro", "erros")}`}
+        />
+        {viewMode === "list" ? (
+          <Metric
+            label="Sessões"
+            value={filteredSessions.length.toLocaleString("pt-BR")}
+            hint={activeFilterCount > 0 ? "com filtros" : undefined}
+          />
+        ) : (
+          <Metric
+            label="Sessões"
+            value={monthlyUnavailable ? "—" : filteredMonthlySessions.length}
+            hint={
+              monthlyUnavailable
+                ? "indisponível neste mês"
+                : `neste mês${activeFilterCount > 0 ? " · com filtros" : ""}`
+            }
+          />
+        )}
+        <Metric label="Páginas lidas" value={totalPagesRead} />
+      </MetricStrip>
 
       {/* Registros */}
       {importFilterId && (
         <div className="flex items-center justify-between gap-3 border-l-2 border-primary bg-primary/5 px-4 py-2.5">
           <div className="space-y-0.5 min-w-0">
             <p className="text-[13px] font-medium text-foreground">Filtrando uma importação</p>
-            <p className="text-[11px] text-muted-foreground truncate">
+            <p className="text-xs text-muted-foreground truncate">
               {filteredSessions.length} sessão{filteredSessions.length !== 1 ? "es" : ""} desta
               importação.
             </p>
@@ -1080,13 +1055,34 @@ export function HistoryView() {
 
           if (loading)
             return (
-              <div className="flex items-center justify-center p-12">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <div aria-hidden className="space-y-5">
+                {[1, 2].map((section) => (
+                  <div key={section} className="space-y-2">
+                    <div className="h-4 w-40 rounded bg-muted animate-skeleton" />
+                    <div className="divide-y divide-border rounded-lg border border-border bg-card">
+                      {[1, 2, 3].map((row) => (
+                        <div
+                          key={row}
+                          className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 sm:grid-cols-[3.5rem_minmax(0,1fr)_5.5rem_4.5rem_4.5rem]"
+                        >
+                          <div className="h-3 w-10 rounded bg-muted animate-skeleton" />
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-3.5 w-56 max-w-full rounded bg-muted animate-skeleton" />
+                            <div className="h-3 w-40 max-w-full rounded bg-muted animate-skeleton" />
+                          </div>
+                          <div className="h-3.5 w-12 rounded bg-muted animate-skeleton" />
+                          <div className="hidden h-3 w-12 rounded bg-muted animate-skeleton sm:block" />
+                          <div className="hidden h-8 w-16 rounded bg-muted animate-skeleton sm:block" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             )
           if (queryError)
             return (
-              <div className="flex flex-col items-center justify-center py-12 text-center space-y-2 border border-border rounded-lg bg-card">
+              <div className="flex flex-col items-center justify-center py-8 text-center space-y-2 border border-border rounded-lg bg-card">
                 <AlertTriangle aria-hidden className="h-5 w-5 text-destructive" />
                 <h3 className="text-sm font-medium text-foreground">
                   Não foi possível carregar seu histórico
@@ -1105,7 +1101,7 @@ export function HistoryView() {
             )
           if (filteredSessions.length === 0)
             return (
-              <div className="flex flex-col items-center justify-center py-12 text-center space-y-2 border border-border rounded-lg bg-card">
+              <div className="flex flex-col items-center justify-center py-8 text-center space-y-2 border border-border rounded-lg bg-card">
                 <HistoryIcon aria-hidden className="h-5 w-5 text-muted-foreground/70" />
                 <h3 className="text-sm font-medium text-foreground">
                   {activeFilterCount > 0
@@ -1147,7 +1143,7 @@ export function HistoryView() {
           // dia, linhas compactas separadas por divisórias (sem um card por
           // registro). Pendência offline é informação funcional discreta.
           return (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {activeFilterCount > 0 && (
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {filteredSessions.length} resultado{filteredSessions.length !== 1 ? "s" : ""} com os filtros atuais
@@ -1202,7 +1198,10 @@ export function HistoryView() {
                                 {disc?.name || "Estudo livre"}
                               </span>
                             </p>
-                            <p className="pl-4 text-xs text-muted-foreground truncate">
+                            <p
+                              className="pl-4 text-xs text-muted-foreground truncate"
+                              title={disc?.name || "Estudo livre"}
+                            >
                               {[
                                 studyTypeLabel,
                                 session.origin_source
@@ -1236,7 +1235,7 @@ export function HistoryView() {
                           <span className="hidden sm:block text-xs tabular-nums text-muted-foreground text-right">
                             {session.metadata?.["focus_percentage"] !== null &&
                             session.metadata?.["focus_percentage"] !== undefined
-                              ? `Foco ${String(session.metadata["focus_percentage"])}%`
+                              ? `Foco ${String(session.metadata["focus_percentage"]).replace(".", ",")}%`
                               : "—"}
                           </span>
 
@@ -1280,7 +1279,11 @@ export function HistoryView() {
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {visibleDays.visibleSessionCount.toLocaleString("pt-BR")} de{" "}
                     {(visibleDays.visibleSessionCount + visibleDays.hiddenSessionCount).toLocaleString("pt-BR")}{" "}
-                    registros exibidos
+                    {pluralWord(
+                      visibleDays.visibleSessionCount + visibleDays.hiddenSessionCount,
+                      "registro exibido",
+                      "registros exibidos",
+                    )}
                   </p>
                 </div>
               )}

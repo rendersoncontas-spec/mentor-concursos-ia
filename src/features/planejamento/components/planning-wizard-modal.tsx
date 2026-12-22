@@ -57,6 +57,7 @@ import {
   planningReason,
   validatePlanningForm,
 } from "@/features/planejamento/lib/planning-form"
+import { pluralize } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
 import { type StudyCycleBlock } from "./planning-view"
@@ -706,7 +707,7 @@ export function PlanningWizardModal({
               <DialogTitle className="text-lg sm:text-xl font-semibold tracking-tight text-foreground">
                 {modalTitle}
               </DialogTitle>
-              <DialogDescription className="text-[11px] sm:text-xs text-muted-foreground font-medium mt-0.5">
+              <DialogDescription className="text-xs text-muted-foreground font-medium mt-0.5">
                 Vamos ajustar sua rotina para criar um cronograma que realmente caiba no seu dia.
               </DialogDescription>
             </div>
@@ -728,7 +729,7 @@ export function PlanningWizardModal({
                 <div key={label} className="flex flex-col items-center gap-1 relative z-10">
                   <div
                     className={cn(
-                      "w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-semibold transition-all",
+                      "w-7 h-7 rounded-full border-2 flex items-center justify-center text-[11px] font-semibold transition-all",
                       done || active
                         ? "bg-primary border-primary text-primary-foreground"
                         : "bg-card border-muted text-muted-foreground",
@@ -739,7 +740,7 @@ export function PlanningWizardModal({
                   </div>
                   <span
                     className={cn(
-                      "text-[11px] font-semibold",
+                      "text-xs font-semibold",
                       active ? "text-primary" : "text-muted-foreground",
                     )}
                   >
@@ -822,7 +823,7 @@ export function PlanningWizardModal({
                               <h3 className="font-semibold text-xs text-foreground">
                                 {opt.title}
                               </h3>
-                              <p className="text-[10px] text-muted-foreground font-medium mt-0.5 hidden sm:block">
+                              <p className="text-xs text-muted-foreground font-medium mt-0.5 hidden sm:block">
                                 {opt.desc}
                               </p>
                             </div>
@@ -837,7 +838,7 @@ export function PlanningWizardModal({
                         <label className="text-xs font-semibold text-foreground block">
                           Quanto tempo você consegue estudar por semana?
                         </label>
-                        <p className="text-[11px] text-muted-foreground font-medium mt-0.5">
+                        <p className="text-xs text-muted-foreground font-medium mt-0.5">
                           Deslize ou use os botões para definir sua carga ideal.
                         </p>
                       </div>
@@ -867,7 +868,7 @@ export function PlanningWizardModal({
                           </div>
                           {/* P1.5: valor sem meta no banco = sugestão, não escolha. */}
                           {weeklySuggested && (
-                            <div className="text-[10px] font-semibold text-muted-foreground mt-0.5">
+                            <div className="text-[11px] font-semibold text-muted-foreground mt-0.5">
                               Valor sugerido
                             </div>
                           )}
@@ -899,7 +900,7 @@ export function PlanningWizardModal({
                             aria-label="Horas semanais"
                           />
                           <div className="flex items-center justify-between mt-1.5">
-                            <span className="text-[10px] font-semibold text-muted-foreground">
+                            <span className="text-[11px] font-semibold text-muted-foreground">
                               {MIN_WEEKLY_HOURS}h
                             </span>
                             <Input
@@ -916,7 +917,7 @@ export function PlanningWizardModal({
                               className="w-16 h-7 text-center tabular-nums font-semibold text-xs rounded-lg"
                               aria-label="Horas semanais (valor numérico)"
                             />
-                            <span className="text-[10px] font-semibold text-muted-foreground">
+                            <span className="text-[11px] font-semibold text-muted-foreground">
                               {MAX_WEEKLY_HOURS}h
                             </span>
                           </div>
@@ -940,7 +941,7 @@ export function PlanningWizardModal({
                       </span>
                       <span
                         className={cn(
-                          "flex items-center gap-1 text-[11px] font-semibold",
+                          "flex items-center gap-1 text-xs font-semibold",
                           loadOk ? "text-emerald-600" : "text-amber-600",
                         )}
                       >
@@ -978,12 +979,12 @@ export function PlanningWizardModal({
 
                     <div className="border-t pt-2">
                       {loadOk ? (
-                        <p className="text-[11px] font-semibold text-emerald-700">
+                        <p className="text-xs font-semibold text-emerald-700">
                           Sua carga cabe na estimativa (cerca de 3h por dia de estudo).
                         </p>
                       ) : (
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <p className="text-[11px] font-semibold text-amber-700">
+                          <p className="text-xs font-semibold text-amber-700">
                             Desejada ultrapassa a estimativa em {loadDiff}h.
                           </p>
                           <Button
@@ -992,7 +993,7 @@ export function PlanningWizardModal({
                             onClick={() =>
                               setWeeklyHoursInput(String(Math.max(MIN_WEEKLY_HOURS, capacityHours)))
                             }
-                            className="border-amber-300 text-amber-700 hover:bg-amber-500/10 font-semibold text-[11px] h-8 rounded-lg cursor-pointer"
+                            className="border-amber-300 text-amber-700 hover:bg-amber-500/10 font-semibold text-xs h-8 rounded-lg cursor-pointer"
                           >
                             Reduzir para {Math.max(MIN_WEEKLY_HOURS, capacityHours)}h
                           </Button>
@@ -1009,7 +1010,7 @@ export function PlanningWizardModal({
                       <label className="text-xs font-semibold text-foreground block">
                         Como você organiza seus dias de estudo?
                       </label>
-                      <p className="text-[11px] text-muted-foreground font-medium mt-0.5">
+                      <p className="text-xs text-muted-foreground font-medium mt-0.5">
                         Isso ajuda o Nomeia a calcular seus dias disponíveis.
                       </p>
                     </div>
@@ -1089,7 +1090,7 @@ export function PlanningWizardModal({
                               <div className="font-semibold text-xs text-foreground">
                                 {esc.label}
                               </div>
-                              <div className="text-[10px] text-muted-foreground font-medium mt-0.5">
+                              <div className="text-xs text-muted-foreground font-medium mt-0.5">
                                 {esc.desc}
                               </div>
                             </button>
@@ -1118,7 +1119,7 @@ export function PlanningWizardModal({
                           <div className="font-semibold text-xs text-foreground">
                             Personalizada
                           </div>
-                          <div className="text-[10px] text-muted-foreground font-medium mt-0.5">
+                          <div className="text-xs text-muted-foreground font-medium mt-0.5">
                             Defina seu próprio ciclo
                           </div>
                         </button>
@@ -1128,7 +1129,7 @@ export function PlanningWizardModal({
                         <div className="rounded-lg border border-amber-300/40 bg-amber-500/5 p-2.5 space-y-2">
                           <div className="grid grid-cols-2 gap-2.5">
                             <div className="space-y-1">
-                              <label className="text-[10px] font-semibold text-muted-foreground">
+                              <label className="text-[11px] font-semibold text-muted-foreground">
                                 Trabalha (dias)
                               </label>
                               <Input
@@ -1146,7 +1147,7 @@ export function PlanningWizardModal({
                               />
                             </div>
                             <div className="space-y-1">
-                              <label className="text-[10px] font-semibold text-muted-foreground">
+                              <label className="text-[11px] font-semibold text-muted-foreground">
                                 Folga (dias)
                               </label>
                               <Input
@@ -1164,9 +1165,9 @@ export function PlanningWizardModal({
                               />
                             </div>
                           </div>
-                          <p className="text-[11px] font-semibold text-amber-700">
+                          <p className="text-xs font-semibold text-amber-700">
                             Padrão: {customWorkDays}d de trabalho · {customOffDays}d de folga ·
-                            ciclo de {customWorkDays + customOffDays} dias.
+                            ciclo de {pluralize(customWorkDays + customOffDays, "dia", "dias")}.
                           </p>
                         </div>
                       )}
@@ -1174,10 +1175,10 @@ export function PlanningWizardModal({
                       {/* Data de referência do plantão */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-muted/40 rounded-xl border">
                         <div>
-                          <label className="text-[11px] font-semibold text-foreground block">
+                          <label className="text-xs font-semibold text-foreground block">
                             Data de um plantão de referência
                           </label>
-                          <span className="text-[10px] text-muted-foreground font-medium">
+                          <span className="text-xs text-muted-foreground font-medium">
                             O sistema calcula a escala contínua automaticamente para todos os meses.
                           </span>
                         </div>
@@ -1208,13 +1209,13 @@ export function PlanningWizardModal({
                     <strong className="text-foreground">suas disciplinas</strong> você deseja
                     colocar no seu <strong className="text-foreground">planejamento</strong>.
                   </p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Você poderá adicionar outras disciplinas a qualquer momento.
                   </p>
                 </div>
 
                 <div className="p-3 rounded-xl border border-primary/25 bg-card space-y-2 shadow-2xs">
-                  <label className="text-[10px] font-semibold text-primary tracking-wider flex items-center gap-1.5">
+                  <label className="text-[11px] font-semibold text-primary tracking-wider flex items-center gap-1.5">
                     <Plus className="h-3.5 w-3.5" />
                     Adicionar nova matéria personalizada
                   </label>
@@ -1222,12 +1223,12 @@ export function PlanningWizardModal({
                   {/* P1.1: estado discreto de erro (lista local continua válida). */}
                   {disciplinesLoadError && (
                     <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5">
-                      <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                      <p className="text-xs text-amber-700 dark:text-amber-300">
                         Não foi possível sincronizar as matérias do banco. A lista local continua disponível.
                       </p>
                       <button
                         type="button"
-                        className="shrink-0 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                        className="shrink-0 text-xs font-semibold text-primary hover:underline cursor-pointer"
                         onClick={() => {
                           setDisciplinesLoadError(false)
                           getDisciplinesForAutocomplete()
@@ -1337,13 +1338,15 @@ export function PlanningWizardModal({
                                     : "hover:bg-muted/80 text-foreground"
                                 }`}
                               >
-                                <span className="truncate">{item}</span>
+                                <span className="truncate" title={item}>
+                                  {item}
+                                </span>
                                 {isAlreadySelected ? (
                                   <span className="text-[11px] font-semibold text-primary bg-primary/15 px-2 py-0.5 rounded-full">
                                     Já Adicionada
                                   </span>
                                 ) : (
-                                  <span className="text-[10px] font-semibold text-primary">
+                                  <span className="text-xs font-semibold text-primary">
                                     + Selecionar
                                   </span>
                                 )}
@@ -1396,19 +1399,25 @@ export function PlanningWizardModal({
                     return (
                       <div key={disc} className="rounded-lg border p-2.5 space-y-2 bg-card">
                         <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-semibold text-xs text-foreground truncate">
+                          <h4
+                            className="font-semibold text-xs text-foreground truncate"
+                            title={disc}
+                          >
                             {disc}
                           </h4>
-                          <span className="shrink-0 text-[10px] font-semibold tabular-nums text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">
+                          <span className="shrink-0 text-[11px] font-semibold tabular-nums text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">
                             {pct}%
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-3 text-[10px] font-semibold">
+                        <div className="grid grid-cols-2 gap-3 text-xs font-semibold">
                           <div className="space-y-1">
                             <div className="flex justify-between text-muted-foreground">
                               <span>Importância</span>
-                              <span className="text-foreground font-semibold">
-                                {importanceMap[disc] ?? 2.5}
+                              <span className="text-foreground font-semibold tabular-nums">
+                                {(importanceMap[disc] ?? 2.5).toLocaleString("pt-BR", {
+                                  minimumFractionDigits: 1,
+                                  maximumFractionDigits: 1,
+                                })}
                               </span>
                             </div>
                             <input
@@ -1430,8 +1439,11 @@ export function PlanningWizardModal({
                           <div className="space-y-1">
                             <div className="flex justify-between text-muted-foreground">
                               <span>Conhecimento</span>
-                              <span className="text-foreground font-semibold">
-                                {knowledgeMap[disc] ?? 2.5}
+                              <span className="text-foreground font-semibold tabular-nums">
+                                {(knowledgeMap[disc] ?? 2.5).toLocaleString("pt-BR", {
+                                  minimumFractionDigits: 1,
+                                  maximumFractionDigits: 1,
+                                })}
                               </span>
                             </div>
                             <input
@@ -1465,7 +1477,7 @@ export function PlanningWizardModal({
                   <label className="text-xs font-semibold text-foreground block">
                     Como você prefere estudar?
                   </label>
-                  <p className="text-[11px] text-muted-foreground font-medium mt-0.5">
+                  <p className="text-xs text-muted-foreground font-medium mt-0.5">
                     Escolha um estilo de sessão — você pode ajustar os valores depois.
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
@@ -1494,7 +1506,7 @@ export function PlanningWizardModal({
                           )}
                         >
                           <div className="text-xs font-semibold">{preset.label}</div>
-                          <div className="text-[10px] tabular-nums font-semibold mt-0.5 opacity-80">
+                          <div className="text-[11px] tabular-nums font-semibold mt-0.5 opacity-80">
                             {preset.range}
                           </div>
                         </button>
@@ -1515,7 +1527,7 @@ export function PlanningWizardModal({
 
                     <div className="flex items-center gap-2.5">
                       <div className="flex-1 space-y-1">
-                        <label className="text-[10px] font-semibold text-muted-foreground">
+                        <label className="text-[11px] font-semibold text-muted-foreground">
                           Duração mínima
                         </label>
                         <Select
@@ -1544,7 +1556,7 @@ export function PlanningWizardModal({
                       <span className="text-muted-foreground font-semibold text-sm mt-6">—</span>
 
                       <div className="flex-1 space-y-1">
-                        <label className="text-[10px] font-semibold text-muted-foreground">
+                        <label className="text-[11px] font-semibold text-muted-foreground">
                           Duração máxima
                         </label>
                         <Select
@@ -1572,13 +1584,13 @@ export function PlanningWizardModal({
                     </div>
 
                     {durationInvalid && (
-                      <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                      <p className="text-xs font-semibold text-rose-600 flex items-center gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5" />A duração mínima não pode ser maior
                         que a máxima.
                       </p>
                     )}
                     {!durationInvalid && sessionStyle === "personalizado" && (
-                      <p className="text-[11px] font-semibold text-muted-foreground">
+                      <p className="text-xs font-semibold text-muted-foreground">
                         Sessões de {formatMinutesLabel(minMinutes)} a{" "}
                         {formatMinutesLabel(maxMinutes)}.
                       </p>
@@ -1587,7 +1599,7 @@ export function PlanningWizardModal({
                         blocos gerados (fatiamento 30–60/45–90/60–120 ou
                         personalizado). Dias/escala continuam definindo
                         disponibilidade, não tamanho de bloco. */}
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       O ritmo escolhido define o tamanho dos blocos do cronograma gerado.
                     </p>
                   </div>
@@ -1622,15 +1634,15 @@ export function PlanningWizardModal({
                         </div>
                       ))}
                     </div>
-                    <p className="text-[11px] font-semibold text-muted-foreground border-t pt-2">
+                    <p className="text-xs font-semibold text-muted-foreground border-t pt-2">
                       {scalePhrase}
                     </p>
                   </div>
                 </div>
 
                 {/* Resumo */}
-                <div className="rounded-xl border border-primary/25 bg-card p-3 space-y-2.5">
-                  <span className="text-[11px] font-semibold text-primary">
+                <div className="space-y-2.5 rounded-lg border border-primary/25 bg-card p-4">
+                  <span className="text-xs font-semibold text-primary">
                     Seu planejamento
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-x-4 gap-y-1.5 text-xs">
@@ -1650,14 +1662,14 @@ export function PlanningWizardModal({
                       <span className="text-muted-foreground font-medium">Disciplinas</span>
                       <span className="font-semibold tabular-nums">{selectedDisciplines.length}</span>
                     </div>
-                    <div className="flex items-center justify-between sm:flex-col sm:items-start sm:justify-start gap-0.5">
+                    <div className="col-span-2 flex items-center justify-between gap-0.5 sm:col-span-1 sm:flex-col sm:items-start sm:justify-start">
                       <span className="text-muted-foreground font-medium">Sessões</span>
                       <span className="font-semibold">
                         {formatMinutesLabel(minMinutes)} – {formatMinutesLabel(maxMinutes)}
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 border-t border-primary/15 pt-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 border-t border-primary/15 pt-2">
                     <CheckCircle2 className="w-3.5 h-3.5" /> Configuração válida
                   </div>
                 </div>
@@ -1671,7 +1683,7 @@ export function PlanningWizardModal({
             tentar de novo após corrigir o pré-requisito. */}
         {saveError && (
           <div className="mx-4 sm:mx-6 mb-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+            <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
               Não foi possível gerar o planejamento. {saveError} Selecione um concurso
               ativo e tenha disciplinas cadastradas para continuar.
             </p>
@@ -1679,19 +1691,19 @@ export function PlanningWizardModal({
               type="button"
               disabled={isSaving}
               onClick={() => void handleSave()}
-              className="shrink-0 text-[11px] font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
+              className="shrink-0 text-xs font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
             >
               {isSaving ? "Salvando…" : "Tentar novamente"}
             </button>
           </div>
         )}
         {/* ─────────────── FOOTER (sempre visível) ─────────────── */}
-        <div className="shrink-0 px-4 sm:px-6 py-3 border-t bg-card flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 sticky bottom-0">          {currentStep > 1 ? (
+        <div className="shrink-0 px-4 sm:px-6 py-3 border-t bg-card flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 sticky bottom-0">          {currentStep > 1 ? (
             <Button
               variant="outline"
               onClick={handlePrevStep}
               disabled={isSaving}
-              className="border-primary text-primary font-semibold text-xs px-4 h-9 rounded-xl cursor-pointer w-full sm:w-auto"
+              className="border-primary text-primary font-semibold text-xs px-4 h-9 cursor-pointer w-full sm:w-auto"
             >
               Voltar
             </Button>
@@ -1700,7 +1712,7 @@ export function PlanningWizardModal({
               variant="outline"
               onClick={() => handleOpenChange(false)}
               disabled={isSaving}
-              className="font-semibold text-xs px-4 h-9 rounded-xl cursor-pointer w-full sm:w-auto"
+              className="font-semibold text-xs px-4 h-9 cursor-pointer w-full sm:w-auto"
             >
               Cancelar
             </Button>

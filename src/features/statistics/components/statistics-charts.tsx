@@ -11,6 +11,7 @@ import {
   formatSmartDate,
   weekdayOfKey,
 } from "@/application/study-analytics/engine/stats-engine"
+import { pluralize, pluralWord } from "@/lib/plural"
 
 // ─── Card de seção ──────────────────────────────────────────────────────────
 
@@ -28,7 +29,7 @@ export function SectionCard({
   className?: string
 }) {
   return (
-    <section className={`rounded-lg border border-border bg-card p-3.5 sm:p-4 space-y-3 ${className}`}>
+    <section className={`rounded-lg border border-border bg-card p-4 space-y-3 ${className}`}>
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h3 className="text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">{title}</h3>
@@ -253,9 +254,9 @@ export function HeatmapCalendar({
         <span className="text-xs text-muted-foreground">
           {hover
             ? `${formatBRDate(hover.date)} — ${hover.minutes > 0 ? `${Math.round(hover.minutes)}min de estudo` : "sem sessões"}`
-            : `${activeDays} de ${cells.length} dias com estudo`}
+            : `${activeDays} de ${pluralize(cells.length, "dia", "dias")} com estudo`}
         </span>
-        <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+        <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
           Menos
           {[0, 1, 2, 3, 4].map((l) => (
             <span key={l} className={`w-3 h-3 rounded-sm ${HEAT_LEVELS[l]}`} />
@@ -269,14 +270,14 @@ export function HeatmapCalendar({
           <div className="flex gap-[3px]">
             <div className="flex flex-col gap-[3px] pr-0.5">
               {["Dom", "Seg", "", "Qua", "", "Sex", ""].map((label, r) => (
-                <span key={r} className="h-[13px] text-[10px] leading-[13px] text-muted-foreground">
+                <span key={r} className="h-[13px] text-[11px] leading-[13px] text-muted-foreground">
                   {label}
                 </span>
               ))}
             </div>
             {grid.map((col, wi) => (
               <div key={wi} className="flex flex-col gap-[3px]">
-                <span className="h-[13px] text-[10px] leading-[13px] text-muted-foreground whitespace-nowrap">
+                <span className="h-[13px] text-[11px] leading-[13px] text-muted-foreground">
                   {colLabels[wi] ? (MONTH_NAMES[Number(colLabels[wi].slice(5, 7))] ?? "") : ""}
                 </span>
                 {[0, 1, 2, 3, 4, 5, 6].map((di) => {
@@ -291,7 +292,7 @@ export function HeatmapCalendar({
                       className={`h-[13px] w-[13px] rounded-[3px] ${HEAT_LEVELS[level]}`}
                       onMouseEnter={() => setHover({ date: d, minutes })}
                       onMouseLeave={() => setHover(null)}
-                      title={`${formatBRDate(d)} — ${minutes > 0 ? `${minutes}min` : "sem estudo"}`}
+                      title={`${formatBRDate(d)} — ${minutes > 0 ? `${Math.round(minutes)}min` : "sem estudo"}`}
                     />
                   )
                 })}
@@ -301,7 +302,7 @@ export function HeatmapCalendar({
         </div>
       </div>
 
-      <p className="text-[10px] text-muted-foreground">
+      <p className="type-caption">
         {lastDate && `Período até ${formatSmartDate(lastDate, now, timezone)}`}
       </p>
     </div>
@@ -314,9 +315,10 @@ export function bucketTooltipText(b: DailyBucket | undefined): string {
   if (!b) return ""
   const parts: string[] = []
   if (b.minutes > 0) parts.push(`${Math.round(b.minutes)}min`)
-  if (b.questions > 0) parts.push(`${b.correct}/${b.questions} questões`)
-  if (b.pages > 0) parts.push(`${b.pages} páginas`)
-  if (b.sessions > 0) parts.push(`${b.sessions} sessões`)
+  if (b.questions > 0)
+    parts.push(`${b.correct}/${b.questions} ${pluralWord(b.questions, "questão", "questões")}`)
+  if (b.pages > 0) parts.push(pluralize(b.pages, "página", "páginas"))
+  if (b.sessions > 0) parts.push(pluralize(b.sessions, "sessão", "sessões"))
   return parts.join(" · ")
 }
 

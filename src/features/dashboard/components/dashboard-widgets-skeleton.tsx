@@ -17,13 +17,15 @@ export function DashboardWidgetsSkeleton() {
 
       <div className="space-y-2.5">
         <Skeleton className="h-4 w-24" />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2].map((col) => (
-            <div key={col} className="space-y-3">
-              <Skeleton className="h-52 w-full rounded-lg" />
-              <Skeleton className="h-40 w-full rounded-lg" />
-            </div>
-          ))}
+        {/* Grade única com col-span real (22/12/2026): itens planos na
+            ordem de leitura, com um M (2 colunas) para espelhar a grade
+            real — sem pilhas de coluna do round-robin antigo. */}
+        <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2 xl:grid-cols-3">
+          <Skeleton className="h-52 w-full rounded-lg lg:col-span-2 xl:col-span-2" />
+          <Skeleton className="h-52 w-full rounded-lg" />
+          <Skeleton className="h-40 w-full rounded-lg" />
+          <Skeleton className="h-40 w-full rounded-lg" />
+          <Skeleton className="h-40 w-full rounded-lg" />
         </div>
       </div>
     </div>

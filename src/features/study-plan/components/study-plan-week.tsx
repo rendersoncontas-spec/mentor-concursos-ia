@@ -53,7 +53,7 @@ export function StudyPlanWeekView({ week }: { week: StudyPlanWeek }) {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <BookOpen className="h-3 w-3 shrink-0 text-muted-foreground" />
-                        <span className="text-xs font-medium truncate">{item.discipline.name}</span>
+                        <span className="text-xs font-medium truncate" title={item.discipline.name}>{item.discipline.name}</span>
                         <Tooltip>
                           <TooltipTrigger>
                             <Brain className="h-3 w-3 text-primary/50 cursor-help" />

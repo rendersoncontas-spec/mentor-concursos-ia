@@ -8,6 +8,7 @@
  * (cronômetro livre/Pomodoro/manual) e ActiveSessionRunner (cronograma)
  * consomem o mesmo resumo, então os dois caminhos confirmam igual.
  */
+import { pluralize } from "@/lib/plural"
 export interface SavedSessionSummary {
   disciplineName: string
   /** Tempo ativo registrado, em segundos (descanso/pausa fora). */
@@ -59,7 +60,9 @@ export function formatSavedDuration(totalSeconds: number): string {
 export function describeSavedSession(summary: SavedSessionSummary): string {
   const parts = [summary.disciplineName, formatSavedDuration(summary.durationSeconds)]
   if (summary.questionsAnswered > 0) {
-    parts.push(`${summary.questionsAnswered} questões · ${summary.questionsCorrect} acertos`)
+    parts.push(
+      `${pluralize(summary.questionsAnswered, "questão", "questões")} · ${pluralize(summary.questionsCorrect, "acerto", "acertos")}`
+    )
   }
   const base = parts.join(" · ")
   return summary.pending

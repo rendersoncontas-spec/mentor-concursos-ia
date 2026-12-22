@@ -470,10 +470,10 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
         title="Clique para restaurar o Bloco de Notas"
       >
         <SquarePen className="h-4 w-4" />
-        <span className="text-xs font-semibold truncate max-w-[160px]">
+        <span className="text-xs font-semibold truncate max-w-[160px]" title={noteTitle || "Nota Rápida"}>
           {noteTitle || "Nota Rápida"}
         </span>
-        <span className="text-[10px] opacity-70 font-semibold">• {lastSavedText}</span>
+        <span className="text-[11px] opacity-70 font-semibold">• {lastSavedText}</span>
         <button
           onClick={(e) => {
             e.stopPropagation()
@@ -672,18 +672,18 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="font-semibold text-xs truncate flex-1 flex items-center gap-1.5">
+                      <h4 className="font-semibold text-xs truncate flex-1 flex items-center gap-1.5" title={note.title || "Sem título"}>
                         {note.is_pinned && <Pin className="h-3 w-3 fill-current text-primary shrink-0" />}
                         <span>{note.title || "Sem título"}</span>
                       </h4>
                       {note.discipline_name && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-black/10 truncate max-w-[120px]">
+                        <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-black/10 truncate max-w-[120px]" title={note.discipline_name}>
                           {note.discipline_name}
                         </span>
                       )}
                     </div>
 
-                    <p className="text-[11px] opacity-75 line-clamp-2 leading-relaxed">
+                    <p className="text-xs opacity-75 line-clamp-2 leading-relaxed">
                       {cleanContent || "Nota vazia..."}
                     </p>
 
@@ -692,7 +692,7 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
                         {note.tags.slice(0, 3).map((tag, idx) => (
                           <span
                             key={idx}
-                            className="text-[10px] font-semibold opacity-70 bg-black/5 px-1 py-0.2 rounded"
+                            className="text-[11px] font-semibold opacity-70 bg-black/5 px-1 py-0.2 rounded"
                           >
                             {tag}
                           </span>
@@ -877,7 +877,7 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
             </div>
 
             {/* Status Discreto de Salvamento */}
-            <div className="flex items-center gap-1 text-[10px] font-semibold opacity-70 shrink-0 pl-2">
+            <div className="flex items-center gap-1 text-[11px] font-semibold opacity-70 shrink-0 pl-2">
               {saveStatus === "saving" && (
                 <>
                   <Loader2 className="h-3 w-3 animate-spin text-primary" />

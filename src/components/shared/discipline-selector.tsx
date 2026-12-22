@@ -71,7 +71,7 @@ export function DisciplineSelector({
           // botão ficava sem nome acessível para leitores de tela.
           aria-label={buttonLabel}
           className={cn(
-            "w-full justify-between font-normal h-9 text-xs sm:text-sm rounded-xl border-border/70 hover:border-primary/40",
+            "w-full justify-between font-normal h-9 text-xs sm:text-sm rounded-lg border-border/70 hover:border-primary/40",
             buttonClassName,
           )}
         >
@@ -80,7 +80,7 @@ export function DisciplineSelector({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-[min(380px,calc(100vw-2rem))] p-0 z-[200] rounded-xl shadow-xl border-border/80"
+        className="w-[min(380px,calc(100vw-2rem))] p-0 z-[200] rounded-lg shadow-xl border-border/80"
         align="start"
         sideOffset={4}
         onWheel={(e) => e.stopPropagation()}

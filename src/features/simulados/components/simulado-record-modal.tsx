@@ -36,8 +36,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { cn } from "@/lib/utils"
+import { pluralize, pluralWord } from "@/lib/plural"
 import { todayKeyInSaoPaulo } from "@/lib/sao-paulo"
+import { cn } from "@/lib/utils"
 
 type EntryMode = "GERAL" | "DETALHADO"
 
@@ -580,7 +581,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                 <span className="text-xs font-semibold flex items-center gap-1.5">
                   <Calculator className="h-3.5 w-3.5" /> Resultado geral
                 </span>
-                <span className="text-[10px] text-muted-foreground block mt-0.5">
+                <span className="text-xs text-muted-foreground block mt-0.5">
                   Lance apenas os números finais da prova.
                 </span>
               </button>
@@ -598,7 +599,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                 <span className="text-xs font-semibold flex items-center gap-1.5">
                   <ClipboardList className="h-3.5 w-3.5" /> Detalhar por matéria
                 </span>
-                <span className="text-[10px] text-muted-foreground block mt-0.5">
+                <span className="text-xs text-muted-foreground block mt-0.5">
                   Estatísticas mais completas por matéria.
                 </span>
               </button>
@@ -658,7 +659,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                     </output>
                   </div>
                 </div>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Erros são calculados automaticamente: questões − acertos − em branco.
                 </p>
               </div>
@@ -699,14 +700,14 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                             className="grid grid-cols-2 sm:grid-cols-[1fr_repeat(3,90px)_40px] gap-2 items-center p-2 rounded-lg border bg-card/60"
                           >
                             <div className="col-span-2 sm:col-span-1 min-w-0 flex items-center gap-2">
-                              <span className="text-xs font-semibold truncate">{s.disciplineName}</span>
+                              <span className="text-xs font-semibold truncate" title={s.disciplineName}>{s.disciplineName}</span>
                               {!s.disciplineId && (
-                                <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full shrink-0">
+                                <span className="text-[11px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full shrink-0">
                                   Personalizada
                                 </span>
                               )}
-                              <span className="text-[10px] font-semibold text-muted-foreground ml-auto shrink-0 hidden sm:block">
-                                {subAcc === null ? "—" : `${subAcc}% · ${subWrong} erros`}
+                              <span className="text-[11px] font-semibold text-muted-foreground ml-auto shrink-0 hidden sm:block">
+                                {subAcc === null ? "—" : `${subAcc.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% · ${pluralize(subWrong, "erro", "erros")}`}
                               </span>
                             </div>
                             <Input
@@ -826,7 +827,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                   >
                     <span className="text-xs font-semibold block">{opt.label}</span>
                     <span className={cn(
-                      "text-[10px] block",
+                      "text-[11px] block",
                       scoringRule === opt.value ? "text-primary-foreground/80" : "text-muted-foreground"
                     )}>
                       {opt.hint}
@@ -838,7 +839,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
               {/* Configuração CEBRASPE: penalização por erro */}
               {scoringRule === "CEBRASPE" && (
                 <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
-                  <p className="text-[11px] font-semibold text-muted-foreground">
+                  <p className="text-xs font-semibold text-muted-foreground">
                     Questões erradas descontam pontos das questões certas. Em branco não alteram a pontuação.
                   </p>
                   <div className="flex items-center gap-2">
@@ -866,7 +867,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                       </span>
                       <span className="text-muted-foreground">
                         Pontuação líquida:{" "}
-                        <span className="text-primary">{computed.netScore} pontos</span>
+                        <span className="text-primary">{computed.netScore === null ? "—" : `${computed.netScore.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${pluralWord(Math.abs(computed.netScore), "ponto", "pontos")}`}</span>
                       </span>
                       <span className="text-muted-foreground">
                         Aproveitamento líquido:{" "}
@@ -892,10 +893,10 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                     max={100}
                     value={penaltyScore}
                     onChange={(e) => setPenaltyScore(e.target.value)}
-                    placeholder="Ex: 72.5"
+                    placeholder="Ex: 72,5"
                     className="mt-1 tabular-nums max-w-[200px]"
                   />
-                  <p className="text-[10px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     O percentual bruto de acertos ({computed.accuracy === null ? "—" : `${Math.round(computed.accuracy)}%`}) continua salvo.
                   </p>
                 </div>
@@ -920,11 +921,11 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
 
         {/* RODAPÉ */}
         <div className="p-4 border-t bg-muted/20 flex items-center justify-between gap-3">
-          <div className="text-[10px] text-muted-foreground font-semibold truncate">
+          <div className="text-[11px] text-muted-foreground font-semibold">
             {entryMode === "DETALHADO" && subjects.length > 0
-              ? `${subjects.length} matérias • ${computed.totalQuestions} questões • ${computed.totalCorrect} acertos`
+              ? `${pluralize(subjects.length, "matéria", "matérias")} • ${pluralize(computed.totalQuestions, "questão", "questões")} • ${pluralize(computed.totalCorrect, "acerto", "acertos")}`
               : computed.totalQuestions > 0
-                ? `${computed.totalQuestions} questões • ${computed.totalCorrect} acertos`
+                ? `${pluralize(computed.totalQuestions, "questão", "questões")} • ${pluralize(computed.totalCorrect, "acerto", "acertos")}`
                 : "Nenhum resultado informado"}
           </div>
           <div className="flex items-center gap-2 shrink-0">

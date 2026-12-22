@@ -15,7 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import { Metric } from "@/components/ui/metric"
+import { Metric, MetricStrip } from "@/components/ui/metric"
 import { SectionHeader } from "@/components/ui/section-header"
 import {
   REVIEW_SOURCE_LABEL,
@@ -77,10 +77,15 @@ function ItemRow({
   actions?: React.ReactNode
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-      <div className="min-w-0">
-        <p className="truncate text-[13px] font-medium text-foreground">{reviewItemLabel(item)}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+    <li className="flex items-center justify-between gap-2 px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <p
+          className="truncate text-[13px] font-medium text-foreground"
+          title={reviewItemLabel(item)}
+        >
+          {reviewItemLabel(item)}
+        </p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground" title={item.disciplineName}>
           {item.disciplineName} · {REVIEW_SOURCE_LABEL[item.sourceType]} · {REVIEW_STATE_LABEL[item.state]}
           {item.reps > 0 ? ` · ${item.reps} ${item.reps === 1 ? "revisão" : "revisões"}` : ""}
         </p>
@@ -154,10 +159,10 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
   // de carregamento, com a opção de tentar de novo.
   if (counts === null) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <section
           aria-label="Erro ao carregar as revisões"
-          className="rounded-lg border border-border bg-card p-6"
+          className="rounded-lg border border-border bg-card p-4"
         >
           <EmptyState
             title="Não foi possível carregar suas revisões"
@@ -212,7 +217,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
   const globallyEmpty = due.length === 0 && upcoming.length === 0
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Resumo: só números medidos. Sem revisões respondidas, a retenção é "—". */}
       <section
         ref={summaryRef}
@@ -220,33 +225,29 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
         aria-label="Resumo das revisões"
         className="rounded-lg border border-border bg-card focus:outline-none"
       >
-        <div className="grid grid-cols-2 divide-border md:grid-cols-4 md:divide-x">
-          <div className="p-4">
-            <Metric label="Para revisar agora" value={dueTotal} hint={`${counts.overdue} atrasadas`} />
-          </div>
-          <div className="p-4">
-            <Metric label="Novas" value={counts.newItems} hint="nunca revisadas" />
-          </div>
-          <div className="p-4">
-            <Metric label="Próximas" value={counts.upcoming} hint="já agendadas" />
-          </div>
-          <div className="p-4">
-            <Metric
-              label="Retenção"
-              value={retention.rate === null ? "—" : `${Math.round(retention.rate * 100)}%`}
-              hint={
-                retention.answered === 0
-                  ? "sem respostas ainda"
-                  : `${retention.answered} ${retention.answered === 1 ? "resposta" : "respostas"} (12 meses)`
-              }
-            />
-          </div>
-        </div>
+        <MetricStrip className="border-y-0">
+          <Metric
+            label="Para revisar agora"
+            value={dueTotal}
+            hint={`${counts.overdue} ${pluralWord(counts.overdue, "atrasada", "atrasadas")}`}
+          />
+          <Metric label="Novas" value={counts.newItems} hint="nunca revisadas" />
+          <Metric label="Próximas" value={counts.upcoming} hint="já agendadas" />
+          <Metric
+            label="Retenção"
+            value={retention.rate === null ? "—" : `${Math.round(retention.rate * 100)}%`}
+            hint={
+              retention.answered === 0
+                ? "sem respostas ainda"
+                : `${retention.answered} ${retention.answered === 1 ? "resposta" : "respostas"} (12 meses)`
+            }
+          />
+        </MetricStrip>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4">
           <p className="text-[13px] text-muted-foreground">
             {queueSummary(dueTotal, nextDueAt)}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
               <Plus aria-hidden className="mr-1.5 h-3.5 w-3.5" />
               Adicionar tópico

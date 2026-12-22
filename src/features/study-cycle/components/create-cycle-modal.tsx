@@ -31,6 +31,7 @@ import {
 } from "@/domain/study-cycle/study-cycle.types"
 import { cn } from "@/lib/utils"
 import { formatDurationMinutes } from "@/lib/format-duration"
+import { pluralWord } from "@/lib/plural"
 
 const DEFAULT_CONCURSO_DISCIPLINES = [
   "Língua Portuguesa",
@@ -346,7 +347,7 @@ export function CreateCycleModal({
         </div>
 
         {/* CORPO DO MODAL */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
           {/* ETAPA 1: IDENTIFICAÇÃO */}
           {step === "identification" && (
             <div className="space-y-4 max-w-md mx-auto py-2">
@@ -359,7 +360,7 @@ export function CreateCycleModal({
                   className="mt-1"
                   autoFocus
                 />
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Dê um nome para identificar a preparação (ex: Ciclo Básico, Polícia Federal, etc).
                 </p>
               </div>
@@ -390,7 +391,7 @@ export function CreateCycleModal({
           {step === "selection" && (
             <div className="space-y-4">
               <div className="flex gap-2">
-                <div className="relative flex-1">
+                <div className="relative min-w-0 flex-1">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     value={searchTerm}
@@ -416,7 +417,7 @@ export function CreateCycleModal({
                 <p className="type-label">
                   Catálogo de disciplinas para concurso (clique para incluir)
                 </p>
-                <div className="max-h-48 overflow-y-auto border rounded-xl p-1 bg-background divide-y">
+                <div className="divide-y rounded-lg border bg-background p-1 sm:max-h-48 sm:overflow-y-auto">
                   {filteredDisciplines.map((d) => (
                     <button
                       key={d.name}
@@ -425,7 +426,7 @@ export function CreateCycleModal({
                       className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-muted/80 font-medium flex items-center justify-between transition-colors"
                     >
                       <span className="font-semibold text-foreground">{d.name}</span>
-                      <span className="text-[10px] text-muted-foreground">{d.area || "Geral"}</span>
+                      <span className="text-[11px] text-muted-foreground">{d.area || "Geral"}</span>
                     </button>
                   ))}
                 </div>
@@ -447,7 +448,7 @@ export function CreateCycleModal({
                     Nenhuma matéria adicionada ainda. Selecione disciplinas acima.
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1">
+                  <div className="flex flex-wrap gap-1.5 p-1 sm:max-h-36 sm:overflow-y-auto">
                     {selectedItems.map((item, index) => (
                       <span
                         key={item.disciplineName}
@@ -473,7 +474,7 @@ export function CreateCycleModal({
           {step === "configuration" && (
             <div className="space-y-5">
               {/* RESUMO DO CICLO */}
-              <div className="p-4 rounded-xl bg-muted/30 border space-y-1">
+              <div className="rounded-lg border bg-muted/30 p-4 space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-foreground">
                     Ciclo: {cycleName}
@@ -483,7 +484,9 @@ export function CreateCycleModal({
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {selectedItems.length} matérias organizadas em sequência rotativa contínua.
+                  {selectedItems.length}{" "}
+                  {pluralWord(selectedItems.length, "matéria organizada", "matérias organizadas")}{" "}
+                  em sequência rotativa contínua.
                 </p>
               </div>
 
@@ -493,21 +496,24 @@ export function CreateCycleModal({
                   Sequência do Ciclo (Ajuste tempo, dificuldade e ordem)
                 </span>
 
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                <div className="space-y-2 pr-1 sm:max-h-72 sm:overflow-y-auto">
                   {selectedItems.map((item, index) => (
                     <div
                       key={item.disciplineName}
-                      className="p-3 rounded-xl border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+                      className="flex rounded-lg border bg-card p-4 flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="text-xs font-semibold text-muted-foreground w-6 text-center">
                           #{index + 1}
                         </span>
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-foreground truncate">
+                          <p
+                            className="text-xs font-semibold text-foreground truncate"
+                            title={item.disciplineName}
+                          >
                             {item.disciplineName}
                           </p>
-                          <p className="text-[10px] text-muted-foreground">{item.disciplineArea || "Geral"}</p>
+                          <p className="text-[11px] text-muted-foreground">{item.disciplineArea || "Geral"}</p>
                         </div>
                       </div>
 

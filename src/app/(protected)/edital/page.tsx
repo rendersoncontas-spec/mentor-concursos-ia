@@ -44,6 +44,10 @@ async function getActiveConcursoData() {
       name: data.target?.name || "Concurso Alvo",
       role: data.target?.role || null,
       disciplines: editalData.length > 0 ? editalData : undefined,
+      // Mesma leitura de progresso que alimenta a cobertura do Dashboard e
+      // do Mentor (getEditalTopicsForUser): a tela já nasce com a marcação
+      // certa, sem depender de uma segunda leitura no cliente.
+      completedTopics: data.completedTopics,
     }
   } catch {
     return null
@@ -100,6 +104,7 @@ export default async function EditalPage() {
         ) : (
           <EditalAccordion
             initialDisciplines={active.disciplines}
+            initialCompletedTopics={active.completedTopics}
             activeTargetName={active.name}
             activeTargetId={active.id ?? undefined}
           />

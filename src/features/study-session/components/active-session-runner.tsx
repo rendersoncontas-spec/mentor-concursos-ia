@@ -440,7 +440,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
   if (!hasPlanContext && !(session && session.isActive) && phase !== "SUMMARY") {
     return (
       <div className="max-w-md mx-auto text-center space-y-6">
-        <div className="py-10 space-y-2">
+        <div className="py-6 space-y-2">
           <Minimize2 aria-hidden className="w-5 h-5 mx-auto text-muted-foreground/70" />
           <h2 className="text-sm font-medium text-foreground">Nenhum estudo iniciado</h2>
           <p className="text-[13px] text-muted-foreground leading-relaxed">
@@ -509,7 +509,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
   // cor (teal estudando / âmbar pausado), sem glow nem número gigante.
   if (phase === "ACTIVE" && session) {
     return (
-      <div className="max-w-xl mx-auto space-y-8">
+      <div className="max-w-xl mx-auto space-y-6">
         {/* Barra superior: voltar/minimizar */}
         <div className="flex items-center justify-between w-full">
           <Button

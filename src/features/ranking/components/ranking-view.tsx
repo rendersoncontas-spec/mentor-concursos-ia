@@ -60,7 +60,7 @@ import {
   averageMultiplierLabel,
   participationNotice,
 } from "@/features/ranking/lib/ranking-participation"
-import { pluralize } from "@/lib/plural"
+import { pluralize, pluralWord } from "@/lib/plural"
 
 export interface RankingStudent {
   rank: number
@@ -182,6 +182,16 @@ function metricValueFor(student: RankingStudent, metric: RankingMetric): string 
   if (metric === "TEMPO") return student.hours
   if (metric === "QUESTOES") return pluralize(student.questions, "questão", "questões")
   return pluralize(student.pages, "página", "páginas")
+}
+
+/** "1 questão acumulada" / "2 páginas acumuladas" (gênero e número da métrica). */
+function accumulatedLabel(student: RankingStudent | null | undefined, metric: RankingMetric): string {
+  if (!student) return "0 acumulados"
+  if (metric === "QUESTOES")
+    return `${pluralize(student.questions, "questão", "questões")} ${pluralWord(student.questions, "acumulada", "acumuladas")}`
+  if (metric === "PAGINAS")
+    return `${pluralize(student.pages, "página", "páginas")} ${pluralWord(student.pages, "acumulada", "acumuladas")}`
+  return `${student.hours} acumulados`
 }
 
 // Valor numérico da métrica (para cálculos de distância/progresso)
@@ -478,7 +488,7 @@ export function RankingView() {
   }
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-5">
       {/* ── FILTROS ──────────────────────────────────────────────────────────
           Fase E: o título fica no cabeçalho fixo da página. Aqui, uma única
           barra com período, participantes e métrica (antes: um cartão de
@@ -525,7 +535,7 @@ export function RankingView() {
         <div
           role="group"
           aria-label="Métrica do ranking"
-          className="inline-flex items-center rounded-md bg-muted p-0.5 self-start"
+          className="flex max-w-full items-center self-start overflow-x-auto rounded-md bg-muted p-0.5"
         >
           {METRICS.map(({ id, label, icon: MetricIcon }) => {
             const selected = activeTab === id
@@ -553,7 +563,7 @@ export function RankingView() {
              cards idênticos repetindo ícone + título + número ────────────── */}
       <section
         key={`band-${activeTab}`}
-        className="rounded-xl border bg-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 lg:divide-x divide-border animate-fade-in"
+        className="grid grid-cols-2 overflow-hidden rounded-lg border bg-card [&>*]:border-border max-lg:[&>*:nth-child(even)]:border-l max-lg:[&>*:nth-child(n+3)]:border-t lg:grid-cols-4 lg:divide-x lg:divide-border animate-fade-in"
         aria-label="Resumo das suas métricas"
       >
         <MetricSummaryCard
@@ -567,14 +577,14 @@ export function RankingView() {
           icon={ListChecks}
           label="Questões Feitas"
           value={data?.userStats.tempo?.questions ?? 0}
-          caption="questões resolvidas"
+          caption={pluralWord(data?.userStats.tempo?.questions ?? 0, "questão resolvida", "questões resolvidas")}
           highlight={activeTab === "QUESTOES"}
         />
         <MetricSummaryCard
           icon={BookOpen}
           label="Páginas Lidas"
           value={data?.userStats.tempo?.pages ?? 0}
-          caption="páginas concluídas"
+          caption={pluralWord(data?.userStats.tempo?.pages ?? 0, "página concluída", "páginas concluídas")}
           highlight={activeTab === "PAGINAS"}
         />
         <MetricSummaryCard
@@ -648,22 +658,22 @@ export function RankingView() {
             </span>
           </div>
 
-          <div className="bg-card border rounded-xl p-4 sm:p-6">
-            <div className="grid grid-cols-3 gap-2 sm:gap-6 items-end max-w-3xl mx-auto pt-4 pb-2">
-              {/* 2º Lugar */}
-              <PodiumPedestal
-                rank={2}
-                student={top3[1] ?? null}
-                metric={activeTab}
-                isYou={top3[1] ? isCurrentUserStudent(top3[1], isCurrentUserId) : false}
-                onSelect={handleOpenProfile}
-              />
-              {/* 1º Lugar (Centro, mais alto) */}
+          <div className="bg-card border rounded-lg p-4">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 items-end max-w-3xl mx-auto pt-2">
+              {/* DOM em ordem 1-2-3 (leitura/teclado); o visual 2-1-3 vem
+                  das classes order-* do pedestal. */}
               <PodiumPedestal
                 rank={1}
                 student={top3[0] ?? null}
                 metric={activeTab}
                 isYou={top3[0] ? isCurrentUserStudent(top3[0], isCurrentUserId) : false}
+                onSelect={handleOpenProfile}
+              />
+              <PodiumPedestal
+                rank={2}
+                student={top3[1] ?? null}
+                metric={activeTab}
+                isYou={top3[1] ? isCurrentUserStudent(top3[1], isCurrentUserId) : false}
                 onSelect={handleOpenProfile}
               />
               {/* 3º Lugar */}
@@ -680,10 +690,10 @@ export function RankingView() {
       )}
 
       {/* ── GRID PRINCIPAL: LISTA GERAL + SIDEBAR ──────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* COLUNA ESQUERDA: LISTA COMPLETA DE PARTICIPANTES (8 cols) */}
-        <section className="lg:col-span-8 rounded-xl border bg-card overflow-hidden min-w-0">
-          <div className="px-5 py-4 border-b bg-muted/20 flex flex-wrap items-center justify-between gap-3">
+        <section className="lg:col-span-8 rounded-lg border bg-card overflow-hidden min-w-0">
+          <div className="px-4 py-3 border-b bg-muted/20 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-primary" /> Classificação Geral
@@ -702,7 +712,7 @@ export function RankingView() {
               {myIndex >= 0 && (
                 <button
                   onClick={scrollToMyRow}
-                  className={`inline-flex items-center gap-1.5 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING}`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING}`}
                   aria-label="Ir para a minha posição na lista"
                 >
                   <Crosshair className="h-3.5 w-3.5" /> Minha posição
@@ -711,10 +721,10 @@ export function RankingView() {
             </div>
           </div>
 
-          <div className="p-4 sm:p-5 space-y-2">
+          <div>
             {rankedStudents.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
-                <div className="w-12 h-12 rounded-xl bg-muted flex items-center justify-center">
+              <div className="flex flex-col items-center justify-center px-4 py-8 text-center space-y-3">
+                <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center">
                   <Users className="h-6 w-6 text-muted-foreground/40" />
                 </div>
                 <div className="space-y-1">
@@ -726,7 +736,7 @@ export function RankingView() {
               </div>
             )}
 
-            <div key={`list-${activeTab}`} className="space-y-2 animate-fade-in">
+            <div key={`list-${activeTab}`} className="divide-y divide-border animate-fade-in">
               {rankedStudents.map((student, idx) => {
                 const isYou = isCurrentUserStudent(student, isCurrentUserId)
                 const prevStudent = idx > 0 ? (rankedStudents[idx - 1] ?? null) : null
@@ -781,9 +791,9 @@ export function RankingView() {
             {currentUserStats && myIndex < 0 && (
               <div
                 id="minha-posicao-ranking"
-                className="pt-4 mt-4 border-t border-dashed border-border space-y-2 scroll-mt-8"
+                className="space-y-2 border-t border-dashed border-border py-3 scroll-mt-8"
               >
-                <p className="type-label px-1">
+                <p className="type-label px-4">
                   Sua posição atual (sem atividade no período)
                 </p>
                 <RankRankingRow
@@ -844,12 +854,15 @@ function MetricSummaryCard({
     >
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Icon aria-hidden className="h-3.5 w-3.5" />
-        <span className="truncate">{label}</span>
+        <span className="truncate" title={label}>{label}</span>
       </span>
-      <span className="mt-0.5 block text-lg font-semibold text-foreground tabular-nums truncate">
+      <span
+        className="mt-0.5 block text-lg font-semibold text-foreground tabular-nums truncate"
+        title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}
+      >
         {value}
       </span>
-      <p className="text-[11px] text-muted-foreground truncate">{caption}</p>
+      <p className="text-[11px] text-muted-foreground truncate" title={caption}>{caption}</p>
     </div>
   )
 }
@@ -974,7 +987,7 @@ function SuaPosicaoCard({
   }
 
   return (
-    <div className="relative rounded-lg border border-border bg-card p-5 flex flex-col justify-between gap-4">
+    <div className="relative flex h-full flex-col gap-4 rounded-lg border border-border bg-card p-4">
 
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
@@ -991,7 +1004,7 @@ function SuaPosicaoCard({
                 {isMedalRank(rank) && <Medal className="h-4 w-4" style={medalStyleFor(rank)} />}
               </p>
               <p className="text-xs font-semibold text-muted-foreground mt-0.5 tabular-nums">
-                {student ? metricValueFor(student, metric) : "0"} acumulados
+                {accumulatedLabel(student, metric)}
               </p>
             </div>
           </div>
@@ -1000,7 +1013,7 @@ function SuaPosicaoCard({
             // DIAS e quantas SEMANAS o aluno fechou em 1º no ranking de tempo.
             // "40 dias e 7 semanas em 1º lugar" parecia uma duração somada;
             // agora cada contador aparece como "N vezes" no seu período.
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400 pt-1">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 pt-1">
               <Crown aria-hidden className="h-3.5 w-3.5 shrink-0" />
               <span>{top1CountsLabel(top1Counts)}</span>
             </p>
@@ -1010,7 +1023,7 @@ function SuaPosicaoCard({
         {positionCaption && <div className="shrink-0">{positionCaption}</div>}
       </div>
 
-      <div className="space-y-2.5 pt-2 border-t border-border/60">
+      <div className="mt-auto space-y-2.5 border-t border-border/60 pt-3">
         <p className="text-xs sm:text-sm font-semibold text-foreground leading-snug">{message}</p>
 
         {comparisonLabel && (
@@ -1069,7 +1082,7 @@ function renderAboveTargetBanner(
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-primary">#{above.rank}</span>
-            <p className="text-sm font-semibold text-foreground truncate">
+            <p className="text-sm font-semibold text-foreground truncate" title={cleanStudentName(above.name)}>
               {cleanStudentName(above.name)}
             </p>
           </div>
@@ -1130,7 +1143,10 @@ function renderBelowDefenseBanner(
     return (
       <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
         <Eye aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <p className="text-xs font-semibold text-foreground leading-snug truncate">
+        <p
+          className="text-xs font-semibold text-foreground leading-snug truncate"
+          title={`Atenção: ${cleanStudentName(below.name)} (#${below.rank}) está a apenas ${advantageFormatted} de você.`}
+        >
           Atenção:{" "}
           <span className="font-medium text-foreground">{cleanStudentName(below.name)}</span>{" "}
           (#{below.rank}) está a apenas{" "}
@@ -1184,7 +1200,7 @@ function ProximoAlvoCard({
   }
 
   return (
-    <div className="relative rounded-lg border border-border bg-card p-5 flex flex-col justify-between gap-4">
+    <div className="relative flex h-full flex-col gap-4 rounded-lg border border-border bg-card p-4">
 
       <div>
         <span className="type-label flex items-center gap-1.5">
@@ -1195,7 +1211,9 @@ function ProximoAlvoCard({
         {renderAboveTargetBanner(above, metric, userValue, isTop1, isOnlyParticipant)}
       </div>
 
-      {renderBelowDefenseBanner(below, belowValue, userValue, metric, isOnlyParticipant)}
+      <div className="mt-auto">
+        {renderBelowDefenseBanner(below, belowValue, userValue, metric, isOnlyParticipant)}
+      </div>
     </div>
   )
 }
@@ -1290,7 +1308,7 @@ function PodiumPedestal({
 
   if (!student) {
     return (
-      <div className="flex flex-col items-center justify-end text-center">
+      <div className={`flex flex-col items-center justify-end text-center ${getPedestalOrderClass(rank)}`}>
         <div className="w-12 h-12 rounded-full border border-dashed border-muted-foreground/30 flex items-center justify-center text-muted-foreground/40 mb-3">
           <span className="text-xs font-semibold">{rank}º</span>
         </div>
@@ -1315,7 +1333,7 @@ function PodiumPedestal({
           onSelect?.(student)
         }
       }}
-      className={`flex flex-col items-center justify-end text-center transition-transform duration-200 cursor-pointer group focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded-xl ${getPedestalOrderClass(
+      className={`flex flex-col items-center justify-end text-center transition-transform duration-200 cursor-pointer group focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded-lg ${getPedestalOrderClass(
         rank,
       )}`}
     >
@@ -1349,11 +1367,12 @@ function PodiumPedestal({
       <div className="mb-2 max-w-full px-1">
         <p
           className={`font-semibold text-foreground truncate ${isFirst ? "text-sm sm:text-base" : "text-xs sm:text-sm"}`}
+          title={cleanStudentName(student.name)}
         >
           {cleanStudentName(student.name)}
         </p>
         <span
-          className={`inline-block font-semibold tabular-nums mt-0.5 rounded-full px-2.5 py-0.5 text-[11px] sm:text-xs ${
+          className={`inline-block font-semibold tabular-nums mt-0.5 rounded-full px-2.5 py-0.5 text-xs ${
             isFirst ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
           }`}
         >
@@ -1400,10 +1419,10 @@ function RankRankingRow({
           onSelect?.(student)
         }
       }}
-      className={`flex items-center gap-3 sm:gap-4 px-4 py-3 rounded-xl border transition-all duration-150 cursor-pointer group select-none focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 ${
+      className={`flex items-center gap-3 sm:gap-4 px-4 py-3 transition-colors duration-150 cursor-pointer group select-none focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset ${
         isYou
-          ? "bg-primary/[0.08] border-primary/40 shadow-xs ring-1 ring-primary/20 hover:bg-primary/[0.14]"
-          : "bg-card/70 border-border/70 hover:bg-muted/60 hover:border-border/90 hover:shadow-xs"
+          ? "bg-primary/[0.08] shadow-[inset_2px_0_0_hsl(var(--primary))] hover:bg-primary/[0.14]"
+          : "hover:bg-muted/40"
       }`}
     >
       {/* Posição */}
@@ -1424,11 +1443,12 @@ function RankRankingRow({
             className={`text-sm truncate ${
               isYou ? "font-semibold text-primary" : "font-semibold text-foreground"
             }`}
+            title={cleanStudentName(student.name)}
           >
             {cleanStudentName(student.name)}
           </p>
           {isYou && (
-            <Badge className="bg-primary text-primary-foreground text-[10px] font-semibold px-1.5 py-0 rounded-md">
+            <Badge className="bg-primary text-primary-foreground text-[11px] font-semibold px-1.5 py-0 rounded-md">
               VOCÊ
             </Badge>
           )}
@@ -1441,7 +1461,7 @@ function RankRankingRow({
       {/* Valor da Métrica */}
       <div className="text-right shrink-0">
         <span
-          className={`text-xs sm:text-sm font-semibold tabular-nums px-2.5 py-1 rounded-xl ${getMetricValueClass(
+          className={`text-xs sm:text-sm font-semibold tabular-nums px-2.5 py-1 rounded-lg ${getMetricValueClass(
             isYou,
             inMedal,
           )}`}
@@ -1458,7 +1478,7 @@ function RankRankingRow({
 ──────────────────────────────────────────────────────────────────────────────*/
 function GapLine({ icon, text }: { icon: ReactNode; text: string }) {
   return (
-    <div className="flex items-center justify-center gap-1.5 py-1.5 px-3 text-[11px] font-semibold text-primary bg-primary/[0.04] rounded-xl border border-dashed border-primary/20 my-1">
+    <div className="mx-4 my-2 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/20 bg-primary/[0.04] px-3 py-1.5 text-xs font-semibold text-primary">
       {icon}
       <span>{text}</span>
     </div>
@@ -1484,7 +1504,7 @@ function WeeklyGoalCard({ personal }: { personal: RankingPersonalContext | null 
   else if (done) goalStatusText = "Meta semanal atingida!"
 
   return (
-    <section className="rounded-xl border bg-card p-5 space-y-4">
+    <section className="rounded-lg border bg-card p-4 space-y-4">
       <div className="flex items-center justify-between">
         <span className="type-label flex items-center gap-1.5">
           <Target className="h-4 w-4 text-primary" /> Meta de Estudo
@@ -1496,7 +1516,7 @@ function WeeklyGoalCard({ personal }: { personal: RankingPersonalContext | null 
               : "bg-primary/10 text-primary border border-primary/20"
           }`}
         >
-          {hasGoal ? `${percentage}%` : "—"}
+          {hasGoal ? `${percentage.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "—"}
         </span>
       </div>
 
@@ -1508,7 +1528,7 @@ function WeeklyGoalCard({ personal }: { personal: RankingPersonalContext | null 
               <span className="text-xs text-muted-foreground font-semibold ml-1">/ {target}</span>
             )}
           </p>
-          <p className="text-[11px] text-muted-foreground font-medium mt-1">
+          <p className="text-xs text-muted-foreground font-medium mt-1">
             {goalStatusText}
           </p>
         </div>
@@ -1527,13 +1547,13 @@ function ConsistencyCard({ personal }: { personal: RankingPersonalContext | null
   const days = streak?.consecutiveDays ?? 0
 
   return (
-    <section className="rounded-xl border bg-card p-5 space-y-4">
+    <section className="rounded-lg border bg-card p-4 space-y-4">
       <span className="type-label flex items-center gap-1.5">
         <Flame className="h-4 w-4 text-amber-500" /> Fogo da Constância
       </span>
 
       <div className="flex items-center gap-3.5">
-        <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-500 shrink-0">
+        <div className="w-12 h-12 rounded-lg bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-500 shrink-0">
           <Flame aria-hidden className="h-6 w-6" />
         </div>
         <div className="min-w-0 flex-1">
@@ -1543,13 +1563,16 @@ function ConsistencyCard({ personal }: { personal: RankingPersonalContext | null
               {days === 1 ? "dia" : "dias"}
             </span>
           </p>
-          <p className="text-xs font-semibold text-muted-foreground mt-1 truncate">
+          <p
+            className="text-xs font-semibold text-muted-foreground mt-1 truncate"
+            title={days > 0 ? "Estudando consecutivamente" : "Estude hoje para começar"}
+          >
             {days > 0 ? "Estudando consecutivamente" : "Estude hoje para começar"}
           </p>
         </div>
       </div>
 
-      <div className="flex items-center justify-between p-3 rounded-xl bg-muted/30 border text-xs font-semibold text-muted-foreground">
+      <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border text-xs font-semibold text-muted-foreground">
         <span>Melhor sequência:</span>
         <span className="text-foreground font-semibold tabular-nums">
           {pluralize(streak?.longestDays ?? 0, "dia", "dias")}
@@ -1650,7 +1673,7 @@ function WeeklyWinnersCard({
   }
 
   return (
-    <section className="rounded-xl border bg-card p-5 space-y-4">
+    <section className="rounded-lg border bg-card p-4 space-y-4">
       <div className="flex items-center justify-between">
         <span className="type-label flex items-center gap-1.5">
           <Crown className="h-4 w-4 text-amber-500" /> Histórico de Campeões
@@ -1681,8 +1704,11 @@ function WeeklyWinnersCard({
       </div>
 
       {loading && !current && (
-        <div className="space-y-2 py-4">
-          <div className="skeleton h-14 rounded-xl" />
+        <div className="space-y-2" aria-busy="true" role="status">
+          <span className="sr-only">Carregando campeões das semanas anteriores…</span>
+          <div className="skeleton h-[68px] rounded-lg" />
+          <div className="skeleton h-9 rounded-lg" />
+          <div className="skeleton h-9 rounded-lg" />
         </div>
       )}
 
@@ -1708,7 +1734,7 @@ function WeeklyWinnersCard({
                     onSelectStudent?.(champion)
                   }
                 }}
-                className="flex items-center gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 cursor-pointer group hover:bg-amber-500/20 transition-all focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 cursor-pointer group hover:bg-amber-500/20 transition-all focus:outline-none focus:ring-2 focus:ring-amber-500"
               >
                 <div className="relative">
                   <Avatar
@@ -1722,7 +1748,7 @@ function WeeklyWinnersCard({
                   <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 block">
                     1º Lugar da Semana
                   </span>
-                  <p className="text-sm font-semibold text-foreground truncate group-hover:text-amber-600 transition-colors">
+                  <p className="text-sm font-semibold text-foreground truncate group-hover:text-amber-600 transition-colors" title={cleanStudentName(champion.name)}>
                     {cleanStudentName(champion.name)}
                   </p>
                 </div>
@@ -1747,11 +1773,11 @@ function WeeklyWinnersCard({
                   onSelectStudent?.(student)
                 }
               }}
-              className="flex items-center justify-between px-3 py-2 rounded-xl bg-muted/20 text-xs cursor-pointer group hover:bg-muted/40 transition-all focus:outline-none focus:ring-1 focus:ring-primary"
+              className="flex items-center justify-between px-3 py-2 rounded-lg bg-muted/20 text-xs cursor-pointer group hover:bg-muted/40 transition-all focus:outline-none focus:ring-1 focus:ring-primary"
             >
               <div className="flex items-center gap-2 truncate">
                 <span className="font-semibold text-muted-foreground">{student.rank}º</span>
-                <span className="font-semibold text-foreground truncate group-hover:text-primary transition-colors">
+                <span className="font-semibold text-foreground truncate group-hover:text-primary transition-colors" title={cleanStudentName(student.name)}>
                   {cleanStudentName(student.name)}
                 </span>
               </div>
@@ -1780,23 +1806,42 @@ function ordinalLabelFor(rank: number): string {
    SKELETON / ERRO
 ──────────────────────────────────────────────────────────────────────────────*/
 function RankingSkeleton() {
+  // Espelha o layout real: barra de filtros, faixa de métricas dividida,
+  // duelo (2 cartões), pódio e lista + widgets.
   return (
-    <div className="space-y-6 pb-16" aria-busy="true" role="status">
-      <div className="skeleton h-24 rounded-xl w-full" />
-      <div className="skeleton h-14 rounded-xl w-full" />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="space-y-5" aria-busy="true" role="status">
+      <span className="sr-only">Carregando ranking…</span>
+      <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="skeleton h-8 w-40 rounded-md" />
+          <div className="skeleton h-4 w-44 rounded-md" />
+        </div>
+        <div className="skeleton h-8 w-72 max-w-full rounded-md" />
+      </div>
+      <div className="grid grid-cols-2 overflow-hidden rounded-lg border bg-card [&>*]:border-border max-lg:[&>*:nth-child(even)]:border-l max-lg:[&>*:nth-child(n+3)]:border-t lg:grid-cols-4 lg:divide-x lg:divide-border">
         {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="skeleton h-28 rounded-xl" />
+          <div key={item} className="space-y-1.5 px-4 py-3">
+            <div className="skeleton h-3 w-24 rounded-md" />
+            <div className="skeleton h-6 w-16 rounded-md" />
+            <div className="skeleton h-3 w-28 rounded-md" />
+          </div>
         ))}
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="skeleton h-48 rounded-xl" />
-        <div className="skeleton h-48 rounded-xl" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="skeleton h-44 rounded-lg" />
+        <div className="skeleton h-44 rounded-lg" />
       </div>
-      <div className="skeleton h-64 rounded-xl" />
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-8 skeleton h-96 rounded-xl" />
-        <div className="lg:col-span-4 skeleton h-96 rounded-xl" />
+      <div className="space-y-3">
+        <div className="skeleton h-4 w-24 rounded-md" />
+        <div className="skeleton h-56 rounded-lg" />
+      </div>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        <div className="skeleton h-96 rounded-lg lg:col-span-8" />
+        <div className="space-y-5 lg:col-span-4">
+          <div className="skeleton h-36 rounded-lg" />
+          <div className="skeleton h-36 rounded-lg" />
+          <div className="skeleton h-48 rounded-lg" />
+        </div>
       </div>
     </div>
   )
@@ -1804,8 +1849,8 @@ function RankingSkeleton() {
 
 function RankingErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="flex flex-col items-center justify-center py-24 text-center space-y-5 animate-fade-in">
-      <div className="w-16 h-16 rounded-xl bg-destructive/10 flex items-center justify-center text-destructive">
+    <div className="flex flex-col items-center justify-center px-4 py-8 text-center space-y-4 animate-fade-in">
+      <div className="w-16 h-16 rounded-lg bg-destructive/10 flex items-center justify-center text-destructive">
         <AlertCircle className="h-8 w-8" />
       </div>
       <div className="space-y-1">
@@ -1814,7 +1859,7 @@ function RankingErrorState({ message, onRetry }: { message: string; onRetry: () 
       </div>
       <button
         onClick={onRetry}
-        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors shadow-sm ${FOCUS_RING}`}
+        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors shadow-sm ${FOCUS_RING}`}
       >
         <RotateCw className="h-4 w-4" /> Tentar novamente
       </button>

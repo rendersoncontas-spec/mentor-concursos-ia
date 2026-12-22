@@ -30,6 +30,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { pluralize, pluralWord } from "@/lib/plural"
 
 interface PublicStudyProfileModalProps {
   userId: string | null
@@ -40,6 +41,11 @@ interface PublicStudyProfileModalProps {
   initialRank?: number | undefined
   open: boolean
   onOpenChange: (open: boolean) => void
+}
+
+/** Percentual em pt-BR (vírgula decimal), sem mudar o valor. */
+function formatPercent(value: number): string {
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
 }
 
 function formatMinutes(minutes: number): string {
@@ -130,9 +136,9 @@ export function PublicStudyProfileModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-lg md:max-w-2xl p-0 gap-0 overflow-hidden rounded-xl border-border bg-card shadow-2xl max-h-[92vh] flex flex-col">
+      <DialogContent className="max-w-lg md:max-w-2xl p-0 gap-0 overflow-hidden rounded-lg border-border bg-card shadow-2xl max-h-[92vh] flex flex-col">
         {/* Header Visual */}
-        <DialogHeader className="p-4 sm:p-5 border-b bg-muted/30 shrink-0 relative">
+        <DialogHeader className="p-4 border-b bg-muted/30 shrink-0 relative">
           <div className="flex items-start justify-between gap-3 pr-6">
             <div className="flex items-center gap-3 min-w-0">
               {/* Avatar ou Inicial */}
@@ -158,7 +164,7 @@ export function PublicStudyProfileModal({
 
                 {initialRank && initialRank <= 3 && (
                   <span
-                    className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-semibold border-2 border-card ${getRankBadgeClass(
+                    className={`absolute -bottom-1 -right-1 min-w-5 h-5 px-0.5 rounded-full flex items-center justify-center text-[11px] font-semibold border-2 border-card ${getRankBadgeClass(
                       initialRank,
                     )}`}
                   >
@@ -170,18 +176,18 @@ export function PublicStudyProfileModal({
               {/* Nome e Cargo */}
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <DialogTitle className="text-base sm:text-lg font-semibold text-foreground truncate">
+                  <DialogTitle className="text-base sm:text-lg font-semibold text-foreground truncate" title={displayName}>
                     {displayName}
                   </DialogTitle>
                   {profile?.isSelf && (
-                    <Badge className="bg-primary text-primary-foreground text-[10px] font-semibold px-1.5 py-0">
+                    <Badge className="bg-primary text-primary-foreground text-[11px] font-semibold px-1.5 py-0">
                       VOCÊ
                     </Badge>
                   )}
                   {initialRank && initialRank > 3 && (
                     <Badge
                       variant="outline"
-                      className="text-[10px] font-semibold px-1.5 py-0 text-muted-foreground"
+                      className="text-[11px] font-semibold px-1.5 py-0 text-muted-foreground"
                     >
                       #{initialRank} no Ranking
                     </Badge>
@@ -198,16 +204,26 @@ export function PublicStudyProfileModal({
         </DialogHeader>
 
         {/* Corpo do Modal */}
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs sm:text-sm">
+        <div className="p-4 overflow-y-auto space-y-4 text-xs sm:text-sm">
           {isLoading && (
-            <div className="space-y-4 py-2">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="space-y-4" aria-busy="true" role="status">
+              <span className="sr-only">Carregando perfil de estudos…</span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
                 {[1, 2, 3, 4].map((i) => (
-                  <Skeleton key={i} className="h-20 rounded-xl" />
+                  <Skeleton key={i} className="h-20 rounded-lg" />
                 ))}
               </div>
-              <Skeleton className="h-32 rounded-xl" />
-              <Skeleton className="h-36 rounded-xl" />
+              <Skeleton className="h-16 rounded-lg" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-40 rounded-md" />
+                <Skeleton className="h-12 rounded-lg" />
+                <Skeleton className="h-12 rounded-lg" />
+              </div>
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-36 rounded-md" />
+                <Skeleton className="h-10 rounded-lg" />
+                <Skeleton className="h-10 rounded-lg" />
+              </div>
             </div>
           )}
 
@@ -223,7 +239,7 @@ export function PublicStudyProfileModal({
           {/* PERFIL PRIVADO */}
           {!isLoading && !error && isPrivate && (
             <div className="py-10 text-center space-y-3 px-4">
-              <div className="w-12 h-12 rounded-xl bg-muted flex items-center justify-center mx-auto text-muted-foreground/70">
+              <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center mx-auto text-muted-foreground/70">
                 <Lock className="h-6 w-6" />
               </div>
               <div className="space-y-1">
@@ -241,7 +257,7 @@ export function PublicStudyProfileModal({
               {/* 1. Cards de Métricas Principais */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
                 {/* Tempo Estudado */}
-                <div className="rounded-xl border bg-muted/15 p-3 space-y-1">
+                <div className="rounded-lg border bg-muted/15 p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-muted-foreground">
                     <Clock className="h-3.5 w-3.5 text-primary" />
                     <span className="text-[11px] font-semibold">
@@ -251,11 +267,11 @@ export function PublicStudyProfileModal({
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums">
                     {profile.stats?.formattedHours || "0min"}
                   </p>
-                  <span className="text-[10px] text-muted-foreground block">registrado</span>
+                  <span className="text-[11px] text-muted-foreground block">registrado</span>
                 </div>
 
                 {/* Constância / Sequência */}
-                <div className="rounded-xl border bg-muted/15 p-3 space-y-1">
+                <div className="rounded-lg border bg-muted/15 p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-muted-foreground">
                     <Flame className="h-3.5 w-3.5 text-amber-500" />
                     <span className="text-[11px] font-semibold">
@@ -264,15 +280,20 @@ export function PublicStudyProfileModal({
                   </div>
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums flex items-baseline gap-1">
                     {profile.stats?.currentStreak ?? 0}
-                    <span className="text-xs font-normal text-muted-foreground">dias</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {pluralWord(profile.stats?.currentStreak ?? 0, "dia", "dias")}
+                    </span>
                   </p>
-                  <span className="text-[10px] text-muted-foreground block truncate">
-                    Recorde: {profile.stats?.longestStreak ?? 0}d
+                  <span
+                    className="text-[11px] text-muted-foreground block truncate"
+                    title={`Recorde: ${pluralize(profile.stats?.longestStreak ?? 0, "dia", "dias")}`}
+                  >
+                    Recorde: {pluralize(profile.stats?.longestStreak ?? 0, "dia", "dias")}
                   </span>
                 </div>
 
                 {/* Questões & Acerto */}
-                <div className="rounded-xl border bg-muted/15 p-3 space-y-1">
+                <div className="rounded-lg border bg-muted/15 p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-muted-foreground">
                     <Target className="h-3.5 w-3.5 text-emerald-500" />
                     <span className="text-[11px] font-semibold">Questões</span>
@@ -280,16 +301,16 @@ export function PublicStudyProfileModal({
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums">
                     {profile.stats?.totalQuestions ?? 0}
                   </p>
-                  <span className="text-[10px] text-muted-foreground block">
+                  <span className="text-[11px] text-muted-foreground block">
                     {profile.stats?.accuracyPercentage !== null &&
                     profile.stats?.accuracyPercentage !== undefined
-                      ? `${profile.stats.accuracyPercentage}% acerto`
+                      ? `${formatPercent(profile.stats.accuracyPercentage)} de acerto`
                       : "—"}
                   </span>
                 </div>
 
                 {/* Foco Médio */}
-                <div className="rounded-xl border bg-muted/15 p-3 space-y-1">
+                <div className="rounded-lg border bg-muted/15 p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-muted-foreground">
                     <Zap className="h-3.5 w-3.5 text-purple-500" />
                     <span className="text-[11px] font-semibold">
@@ -299,23 +320,23 @@ export function PublicStudyProfileModal({
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums">
                     {profile.stats?.averageFocusPercentage !== null &&
                     profile.stats?.averageFocusPercentage !== undefined
-                      ? `${profile.stats.averageFocusPercentage}%`
+                      ? formatPercent(profile.stats.averageFocusPercentage)
                       : "—"}
                   </p>
-                  <span className="text-[10px] text-muted-foreground block">nível de foco</span>
+                  <span className="text-[11px] text-muted-foreground block">nível de foco</span>
                 </div>
               </div>
 
               {/* 2. Evolução Semanal */}
               {profile.stats && (
-                <div className="rounded-xl border bg-muted/10 p-3 sm:p-3.5 flex items-center justify-between gap-3">
+                <div className="rounded-lg border bg-muted/10 p-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                       <TrendingUp className="h-4 w-4" />
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-foreground">Ritmo de Estudos</p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Esta semana:{" "}
                         <strong className="text-foreground">
                           {formatMinutes(profile.stats.thisWeekMinutes)}
@@ -340,7 +361,7 @@ export function PublicStudyProfileModal({
                   <h4 className="text-[13px] font-semibold text-foreground flex items-center gap-1.5">
                     <BookOpen className="h-3.5 w-3.5 text-primary" /> Principais Disciplinas
                   </h4>
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-[11px] text-muted-foreground">
                     Top {profile.topDisciplines.length}
                   </span>
                 </div>
@@ -357,12 +378,12 @@ export function PublicStudyProfileModal({
                         className="p-2.5 rounded-lg border bg-muted/10 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-foreground truncate">
+                          <p className="text-xs font-semibold text-foreground truncate" title={d.disciplineName}>
                             {d.disciplineName}
                           </p>
                           <div className="flex items-center gap-2 mt-0.5 text-[11px] text-muted-foreground">
                             <span className="flex items-center gap-1"><Timer className="h-3 w-3" /> {d.formattedDuration}</span>
-                            {d.totalQuestions > 0 && <span>• {d.totalQuestions} questões</span>}
+                            {d.totalQuestions > 0 && <span>• {pluralize(d.totalQuestions, "questão", "questões")}</span>}
                           </div>
                         </div>
                         {d.accuracyPercentage !== null ? (
@@ -372,7 +393,7 @@ export function PublicStudyProfileModal({
                               d.accuracyPercentage,
                             )}`}
                           >
-                            {d.accuracyPercentage}% acerto
+                            {formatPercent(d.accuracyPercentage)} de acerto
                           </Badge>
                         ) : (
                           <span className="text-[11px] text-muted-foreground font-semibold shrink-0">
@@ -403,10 +424,10 @@ export function PublicStudyProfileModal({
                         className="px-3 py-2 rounded-lg border bg-muted/5 flex items-center justify-between gap-3 text-xs"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground shrink-0">
+                          <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground shrink-0">
                             {act.relativeDateLabel}
                           </span>
-                          <span className="font-semibold text-foreground truncate">
+                          <span className="font-semibold text-foreground truncate" title={act.disciplineName}>
                             {act.disciplineName}
                           </span>
                         </div>

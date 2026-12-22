@@ -17,6 +17,7 @@ import { formatDurationRaw } from "@/application/study-analytics/engine/stats-en
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useSimuladosActions, type SimuladosActions } from "@/features/simulados/simulados-actions"
+import { pluralize, pluralWord } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
 /**
@@ -97,7 +98,7 @@ export function StudyPerformanceSection({ refreshKey }: { refreshKey: number }) 
           <h2 id="estudo-desempenho" className="text-[13px] font-semibold text-foreground">
             Estudo × desempenho por matéria
           </h2>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Horas registradas no histórico de estudo e resultados dos simulados no mesmo período.
           </p>
         </div>
@@ -120,7 +121,7 @@ export function StudyPerformanceSection({ refreshKey }: { refreshKey: number }) 
       </div>
 
       {loading && !report && (
-        <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-muted-foreground" role="status">
+        <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-muted-foreground" role="status">
           <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> Calculando…
         </div>
       )}
@@ -140,10 +141,10 @@ export function StudyPerformanceSection({ refreshKey }: { refreshKey: number }) 
               {report.simuladosInPeriod} simulado{report.simuladosInPeriod !== 1 ? "s" : ""}.
             </p>
             {report.unassignedStudyMinutes > 0 && (
-              <p>{formatDurationRaw(report.unassignedStudyMinutes)} de estudo sem matéria não foram atribuídos a nenhuma disciplina.</p>
+              <p>{formatDurationRaw(report.unassignedStudyMinutes)} de estudo sem matéria não foi atribuído a nenhuma disciplina.</p>
             )}
             {report.invalidSessions > 0 && (
-              <p>{report.invalidSessions} sessão(ões) com duração inválida ficaram fora da soma.</p>
+              <p>{pluralize(report.invalidSessions, "sessão", "sessões")} com duração inválida {pluralWord(report.invalidSessions, "ficou", "ficaram")} fora da soma.</p>
             )}
           </div>
 
@@ -204,7 +205,7 @@ export function StudyPerformanceSection({ refreshKey }: { refreshKey: number }) 
                       className="w-full min-h-11 px-4 py-3 text-left space-y-1 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                       <span className="flex items-center justify-between gap-3">
-                        <span className="text-xs font-semibold text-foreground truncate">{r.disciplineName}</span>
+                        <span className="text-xs font-semibold text-foreground truncate" title={r.disciplineName}>{r.disciplineName}</span>
                         <StatusText status={r.status} />
                       </span>
                       <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
@@ -219,7 +220,7 @@ export function StudyPerformanceSection({ refreshKey }: { refreshKey: number }) 
             </>
           )}
 
-          <p className="px-4 py-3 border-t border-border text-[11px] text-muted-foreground">
+          <p className="px-4 py-3 border-t border-border text-xs text-muted-foreground">
             Os números mostram estudo e resultados do mesmo período, lado a lado. Eles não indicam que um causou o outro.
           </p>
         </div>
@@ -233,7 +234,7 @@ export function StudyPerformanceSection({ refreshKey }: { refreshKey: number }) 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-muted-foreground truncate">{label}</dt>
+      <dt className="text-muted-foreground truncate" title={label}>{label}</dt>
       <dd className="font-semibold tabular-nums text-foreground">{value}</dd>
     </div>
   )
@@ -263,7 +264,7 @@ function SubjectDetailDialog({
             {STUDY_PERFORMANCE_STATUS_LABEL[row.status]}
           </DialogDescription>
           {row.mergedNames.length > 0 && (
-            <p className="text-[11px] text-muted-foreground mt-1.5">
+            <p className="text-xs text-muted-foreground mt-1.5">
               Inclui também: {row.mergedNames.join(", ")} (mesma matéria no catálogo).
             </p>
           )}
@@ -296,7 +297,7 @@ function SubjectDetailDialog({
               <ol className="space-y-1.5">
                 {row.history.map((h) => (
                   <li key={h.simuladoId} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs">
-                    <span className="truncate text-muted-foreground">
+                    <span className="truncate text-muted-foreground" title={`${formatDateBR(h.date)} · ${h.name}`}>
                       <span className="tabular-nums">{formatDateBR(h.date)}</span> · {h.name}
                     </span>
                     <span className="font-semibold tabular-nums">{pct(h.accuracy)}</span>
@@ -323,7 +324,7 @@ function SubjectDetailDialog({
                   </li>
                 ))}
               </ol>
-              <p className="text-[11px] text-muted-foreground">Semana 1 é a mais antiga do período.</p>
+              <p className="text-xs text-muted-foreground">Semana 1 é a mais antiga do período.</p>
             </div>
           )}
 

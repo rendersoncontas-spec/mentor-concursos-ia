@@ -85,7 +85,7 @@ type PlannedBlockForView = StudyCycleBlock & {
 function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  if (h === 0) return `${m}min`
+  if (h === 0) return `${m} min`
   if (m === 0) return `${h}h`
   return `${h}h${m}min`
 }
@@ -624,9 +624,11 @@ export function DailyPlanningView({
     _manuallyClosed: boolean,
     _manualPendingMinutes: number,
   ) => {
-    if (completed) return `${studied || 0} min estudados`
-    if (studied > 0) return `${studied} de ${duration} min estudados`
-    return `${duration} min planejados`
+    if (completed)
+      return `${studied || 0} min ${pluralWord(studied || 0, "estudado", "estudados")}`
+    if (studied > 0)
+      return `${studied} de ${duration} min ${pluralWord(duration, "estudado", "estudados")}`
+    return `${duration} min ${pluralWord(duration, "planejado", "planejados")}`
   }
 
   const scheduledTasks: DayTask[] = dayBlocks.map((block, idx) => {
@@ -757,7 +759,7 @@ export function DailyPlanningView({
   return (
     <div
       className={cn(
-        "p-3 space-y-2.5 w-full",
+        "w-full space-y-4 p-4",
         !embedded && "bg-card border border-border rounded-lg",
         className,
       )}
@@ -769,7 +771,7 @@ export function DailyPlanningView({
         </div>
       )}
       {/* Linha 1: Controles de Data e Navegação */}
-      <div className="flex items-start justify-between gap-3 border-b pb-2">
+      <div className="flex min-h-8 items-start justify-between gap-3 border-b pb-2">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -784,7 +786,7 @@ export function DailyPlanningView({
             </div>
             <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
               {scheduledTasks.length > 0
-                ? `${scheduledTasks.length} matéria${scheduledTasks.length !== 1 ? "s" : ""} programada${scheduledTasks.length !== 1 ? "s" : ""} • Total de ${Math.floor(totalMinutes / 60)}h${totalMinutes % 60}min`
+                ? `${scheduledTasks.length} ${pluralWord(scheduledTasks.length, "matéria programada", "matérias programadas")} • Total de ${formatMinutes(totalMinutes)}`
                 : "Nenhum planejamento ativo para esta data"}
             </p>
             {hasAdjustments && (
@@ -850,7 +852,7 @@ export function DailyPlanningView({
               variant="ghost"
               size="sm"
               onClick={() => setShowPendencies((v) => !v)}
-              className="h-7 px-2.5 text-[11px] font-semibold text-primary rounded-lg cursor-pointer"
+              className="h-7 px-2.5 text-xs font-semibold text-primary rounded-lg cursor-pointer"
             >
               {showPendencies ? "Ocultar alterações" : "Ver alterações"}
             </Button>
@@ -860,7 +862,7 @@ export function DailyPlanningView({
                 size="sm"
                 onClick={() => handleUndo(lastEvent.id)}
                 disabled={busy}
-                className="h-7 px-2.5 text-[11px] font-semibold text-muted-foreground rounded-lg cursor-pointer"
+                className="h-7 px-2.5 text-xs font-semibold text-muted-foreground rounded-lg cursor-pointer"
               >
                 <Undo2 className="w-3 h-3 mr-1" /> Desfazer
               </Button>
@@ -900,7 +902,7 @@ export function DailyPlanningView({
                     variant="outline"
                     size="sm"
                     onClick={() => handleKeepInPlan(p)}
-                    className="h-7 px-2 text-[11px] font-semibold text-muted-foreground border-border/60 hover:bg-muted/50 rounded-lg cursor-pointer"
+                    className="h-7 px-2 text-xs font-semibold text-muted-foreground border-border/60 hover:bg-muted/50 rounded-lg cursor-pointer"
                   >
                     Manter no planejamento
                   </Button>
@@ -919,7 +921,7 @@ export function DailyPlanningView({
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1">
-            <label className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground cursor-pointer">
+            <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground cursor-pointer">
               <input
                 type="checkbox"
                 checked={replanInfo?.enabled ?? true}
@@ -933,7 +935,7 @@ export function DailyPlanningView({
                 size="sm"
                 onClick={() => void handleManualReplan()}
                 disabled={busy || replanInfo?.replanPaused}
-                className="h-8 px-3 text-[11px] rounded-lg cursor-pointer"
+                className="h-8 px-3 text-xs rounded-lg cursor-pointer"
               >
                 <RefreshCw className={`w-3 h-3 mr-1 ${busy ? "animate-spin" : ""}`} />
                 {replanInfo?.replanPaused ? "Pausado" : "Recalcular cronograma"}
@@ -945,27 +947,25 @@ export function DailyPlanningView({
 
       {/* Linha 2: métricas em uma única faixa com divisórias (Redesign 2.0 —
           antes eram 5 "pílulas" coloridas, uma cor por métrica). */}
-      <div className="grid grid-cols-3 sm:grid-cols-5 divide-x divide-border border-y border-border [&>*]:border-border max-sm:[&>*:nth-child(4)]:border-l-0 max-sm:[&>*:nth-child(n+4)]:border-t">
+      <div className="grid grid-cols-2 border-y border-border sm:grid-cols-5 sm:divide-x sm:divide-border [&>*]:border-border max-sm:[&>*:nth-child(even)]:border-l max-sm:[&>*:nth-child(n+3)]:border-t">
         {/* Meta (semanal) */}
-        <div className="px-3 py-1.5 flex flex-col min-w-0">
+        <div className="flex min-w-0 flex-col px-4 py-3">
           <span className="text-xs text-muted-foreground truncate">
             {periodGoal?.goalSource === "suggested" ? "Meta sugerida" : "Meta"}
           </span>
-          <span className="text-sm font-semibold text-foreground tabular-nums truncate mt-0.5">
-            {periodGoal
-              ? `${Math.floor(periodGoal.goalMinutes / 60)}h${periodGoal.goalMinutes % 60 > 0 ? `${periodGoal.goalMinutes % 60}min` : ""}`
-              : "—"}
+          <span className="text-lg font-semibold text-foreground tabular-nums truncate mt-0.5">
+            {periodGoal ? formatMinutes(periodGoal.goalMinutes) : "—"}
           </span>
         </div>
 
         {/* Estudado (período) */}
-        <div className="px-3 py-1.5 flex flex-col min-w-0">
+        <div className="flex min-w-0 flex-col px-4 py-3">
           <span className="text-xs text-muted-foreground truncate">
             Estudado
           </span>
-          <span className="text-sm font-semibold text-primary tabular-nums truncate mt-0.5">
+          <span className="text-lg font-semibold text-primary tabular-nums truncate mt-0.5">
             {periodGoal
-              ? `${Math.floor(periodGoal.studiedMinutes / 60)}h${periodGoal.studiedMinutes % 60 > 0 ? `${periodGoal.studiedMinutes % 60}min` : ""}`
+              ? formatMinutes(periodGoal.studiedMinutes)
               : loadingGoal
                 ? "..."
                 : "—"}
@@ -973,15 +973,15 @@ export function DailyPlanningView({
         </div>
 
         {/* Falta (meta - estudado) */}
-        <div className="px-3 py-1.5 flex flex-col min-w-0">
+        <div className="flex min-w-0 flex-col px-4 py-3">
           <span className="text-xs text-muted-foreground truncate">
             Falta
           </span>
-          <span className="text-sm font-semibold text-foreground tabular-nums truncate mt-0.5">
+          <span className="text-lg font-semibold text-foreground tabular-nums truncate mt-0.5">
             {periodGoal
               ? periodGoal.remainingMinutes <= 0
                 ? "Meta cumprida"
-                : `${Math.floor(periodGoal.remainingMinutes / 60)}h${periodGoal.remainingMinutes % 60 > 0 ? `${periodGoal.remainingMinutes % 60}min` : ""}`
+                : formatMinutes(periodGoal.remainingMinutes)
               : loadingGoal
                 ? "..."
                 : "—"}
@@ -989,12 +989,12 @@ export function DailyPlanningView({
         </div>
 
         {/* Planejado para hoje */}
-        <div className="px-3 py-1.5 flex flex-col min-w-0">
+        <div className="flex min-w-0 flex-col px-4 py-3">
           <span className="text-xs text-muted-foreground truncate">
             Hoje
           </span>
-          <span className="text-sm font-semibold text-foreground tabular-nums truncate mt-0.5">
-            {Math.floor(totalMinutes / 60)}h{totalMinutes % 60 > 0 ? `${totalMinutes % 60}min` : ""}
+          <span className="text-lg font-semibold text-foreground tabular-nums truncate mt-0.5">
+            {formatMinutes(totalMinutes)}
           </span>
         </div>
 
@@ -1007,7 +1007,7 @@ export function DailyPlanningView({
             }
           }}
           className={cn(
-            "px-3 py-1.5 flex flex-col min-w-0 transition-colors",
+            "col-span-2 flex min-w-0 flex-col px-4 py-3 transition-colors sm:col-span-1",
             (replanInfo?.totalPendingMinutes ?? 0) > 0 &&
               "cursor-pointer hover:bg-muted/60",
           )}
@@ -1028,7 +1028,7 @@ export function DailyPlanningView({
             )}
           </div>
           <span className={cn(
-            "text-sm font-semibold tabular-nums truncate mt-0.5",
+            "text-lg font-semibold tabular-nums truncate mt-0.5",
             (replanInfo?.totalPendingMinutes ?? 0) > 0 ? "text-destructive" : "text-foreground",
           )}>
             {pendingLabel}
@@ -1043,15 +1043,23 @@ export function DailyPlanningView({
             Cronograma do dia
           </h3>
           <span className="text-xs text-muted-foreground tabular-nums">
-            {scheduledTasks.length} matéria{scheduledTasks.length !== 1 ? "s" : ""} programada
-            {scheduledTasks.length !== 1 ? "s" : ""}
+            {scheduledTasks.length}{" "}
+            {pluralWord(scheduledTasks.length, "matéria programada", "matérias programadas")}
           </span>
         </div>
 
         {loadingReplan && !replanInfo ? (
-          <div className="space-y-2.5">
+          <div aria-hidden className="divide-y divide-border border-y border-border">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 rounded-lg bg-muted animate-skeleton" />
+              <div key={i} className="flex items-center gap-3 px-1 py-2">
+                <div className="w-1 self-stretch rounded-full bg-muted animate-skeleton" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-3 w-32 rounded bg-muted animate-skeleton" />
+                  <div className="h-3.5 w-48 max-w-full rounded bg-muted animate-skeleton" />
+                  <div className="h-1 w-full rounded-full bg-muted animate-skeleton" />
+                </div>
+                <div className="h-8 w-24 shrink-0 rounded-lg bg-muted animate-skeleton sm:w-[110px]" />
+              </div>
             ))}
           </div>
         ) : scheduledTasks.length === 0 ? (
@@ -1120,7 +1128,12 @@ export function DailyPlanningView({
 
                           {/* Linhas 2-4 (V2.5 compacto): nome da disciplina + progresso + "faltam" na mesma linha */}
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
-                            <h4 className="text-sm font-semibold text-foreground truncate max-w-full">{task.disciplineName}</h4>
+                            <h4
+                              className="text-sm font-semibold text-foreground truncate max-w-full"
+                              title={task.disciplineName}
+                            >
+                              {task.disciplineName}
+                            </h4>
                             <p className="text-xs text-muted-foreground">
                               {getTaskProgressText(
                                 task.completed,
@@ -1129,7 +1142,9 @@ export function DailyPlanningView({
                                 task.manuallyClosed,
                                 task.manualPendingMinutes,
                               )}
-                              {status === "EM_ANDAMENTO" && remaining > 0 ? ` · Faltam ${remaining} min` : ""}
+                              {status === "EM_ANDAMENTO" && remaining > 0
+                                ? ` · ${pluralWord(remaining, "Falta", "Faltam")} ${remaining} min`
+                                : ""}
                             </p>
                           </div>
 
@@ -1149,17 +1164,6 @@ export function DailyPlanningView({
                         {/* Buttons — inline with content */}
                         {!task.completed && (
                           <div className="flex flex-col items-end gap-1.5 shrink-0">
-                            {!task.manuallyClosed && task.studiedMinutes > 0 && isToday && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setBlockToClose(task)}
-                                className="h-8 w-[110px] px-0 text-xs cursor-pointer justify-center"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                                Concluir
-                              </Button>
-                            )}
                             <Button
                               onClick={() => {
                                 // G1.16: sem toast prematuro — a navegação é o feedback.
@@ -1172,11 +1176,22 @@ export function DailyPlanningView({
                                 )
                               }}
                               size="sm"
-                              className="h-8 w-[110px] px-0 text-xs cursor-pointer justify-center"
+                              className="h-8 w-24 px-0 text-xs cursor-pointer justify-center sm:w-[110px]"
                             >
                               <PlayCircle className="w-3.5 h-3.5 mr-1" />
                               {task.studiedMinutes > 0 ? "Continuar" : "Iniciar"}
                             </Button>
+                            {!task.manuallyClosed && task.studiedMinutes > 0 && isToday && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setBlockToClose(task)}
+                                className="h-8 w-24 sm:w-[110px] px-0 text-xs cursor-pointer justify-center"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                                Concluir
+                              </Button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1212,18 +1227,18 @@ export function DailyPlanningView({
               })()}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button
               variant="outline"
               onClick={() => setBlockToClose(null)}
-              className="rounded-xl cursor-pointer"
+              className="cursor-pointer"
             >
               Cancelar
             </Button>
             <Button
               onClick={() => void handleConfirmCloseBlock()}
               disabled={closingBlock}
-              className="bg-primary hover:bg-primary/90 rounded-xl cursor-pointer"
+              className="cursor-pointer"
             >
               {closingBlock ? "Concluindo..." : "Concluir hoje"}
             </Button>
@@ -1251,13 +1266,13 @@ export function DailyPlanningView({
               para hoje, o cronograma dos próximos dias será recalculado respeitando a sua capacidade diária e o saldo restante da meta semanal. Deseja continuar?
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0 pt-2">
+          <DialogFooter className="gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setPendingToPull(null)}
               disabled={pullingPending}
-              className="text-xs font-semibold rounded-xl cursor-pointer"
+              className="cursor-pointer"
             >
               Cancelar
             </Button>

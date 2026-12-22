@@ -122,6 +122,7 @@ export function DisciplinePopover({
           type="button"
           id={id}
           aria-labelledby={ariaLabelledBy}
+          title={value || placeholder}
           className={cn(
             "flex items-center justify-between gap-2 h-9 px-3 rounded-lg border text-sm font-bold transition-colors",
             "bg-background hover:bg-accent/50",
@@ -194,12 +195,12 @@ export function DisciplinePopover({
                         {sug.metadata?.isCurrentInCycle && (
                           <Play className="h-3 w-3 fill-current text-primary shrink-0" />
                         )}
-                        <span className="truncate">{sug.name}</span>
+                        <span className="truncate" title={sug.name}>{sug.name}</span>
                       </span>
                       {sug.from === "CYCLE" && sug.metadata?.plannedMinutes !== null && sug.metadata?.plannedMinutes !== undefined && (
                         <span
                           className={cn(
-                            "text-[10px] shrink-0 tabular-nums font-bold",
+                            "text-[11px] shrink-0 tabular-nums font-bold",
                             sug.metadata.isCurrentInCycle
                               ? "text-primary"
                               : "text-muted-foreground",
@@ -210,7 +211,7 @@ export function DisciplinePopover({
                       )}
                     </div>
                     {sug.metadata?.difficulty && (
-                      <span className="text-[10px] text-muted-foreground ml-auto pl-2 shrink-0">
+                      <span className="text-[11px] text-muted-foreground ml-auto pl-2 shrink-0">
                         {difficultyLabel(sug.metadata.difficulty)}
                       </span>
                     )}
@@ -245,10 +246,10 @@ export function DisciplinePopover({
                           backgroundColor: disciplineColorHex(disc.id, disc.color_hex),
                         }}
                       />
-                      <span className="truncate">{disc.name}</span>
+                      <span className="truncate" title={disc.name}>{disc.name}</span>
                     </div>
                     {disc.area && (
-                      <span className="text-[10px] text-muted-foreground ml-auto pl-2 truncate max-w-[120px]">
+                      <span className="text-[11px] text-muted-foreground ml-auto pl-2 truncate max-w-[120px]" title={disc.area}>
                         {disc.area}
                       </span>
                     )}

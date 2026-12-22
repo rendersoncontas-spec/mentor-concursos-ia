@@ -8,6 +8,7 @@ import { Check, ChevronDown, ChevronUp, ExternalLink, Plus } from "lucide-react"
 import { Loader2, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { computeTopicCoverage } from "@/application/edital/edital-topics"
 import { isSafeHref } from "@/domain/library/library-url"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -20,6 +21,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useEditalActionsRef } from "@/features/edital/edital-actions"
+import { pluralize, pluralWord } from "@/lib/plural"
 import { TargetSelectorDropdown } from "@/features/dashboard/components/target-selector-dropdown"
 import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
 import {
@@ -51,17 +53,27 @@ const DEFAULT_EDITAL_DATA: DisciplineData[] = []
 
 export function EditalAccordion({
   initialDisciplines,
+  initialCompletedTopics,
   activeTargetName,
   activeTargetId,
 }: {
   initialDisciplines?: DisciplineData[]
+  /**
+   * Progresso já lido no servidor pela página (mesma fonte do Dashboard e
+   * do Mentor: `getEditalTopicsForUser`). Sem isto o primeiro paint era
+   * sempre "0 de N / 0%" e uma falha na releitura no cliente apagava a
+   * marcação que o servidor já conhecia.
+   */
+  initialCompletedTopics?: Record<string, boolean>
   activeTargetName?: string
   activeTargetId?: string | undefined
 }) {
   const router = useRouter()
   const editalRef = useEditalActionsRef()
   const [data, setData] = useState<DisciplineData[]>(initialDisciplines || DEFAULT_EDITAL_DATA)
-  const [completedTopics, setCompletedTopics] = useState<Record<string, boolean>>({})
+  const [completedTopics, setCompletedTopics] = useState<Record<string, boolean>>(
+    initialCompletedTopics ?? {},
+  )
   const [openDisciplineId, setOpenDisciplineId] = useState<string | null>(
     data.length > 0 ? (data[0]?.id ?? null) : null,
   )
@@ -141,7 +153,10 @@ export function EditalAccordion({
 
     if (!activeTargetId) {
       const savedChecked = readLegacyChecked(undefined)
-      setTimeout(() => !cancelled && setCompletedTopics(savedChecked ?? {}), 0)
+      setTimeout(
+        () => !cancelled && setCompletedTopics(savedChecked ?? initialCompletedTopics ?? {}),
+        0,
+      )
       return
     }
 
@@ -150,12 +165,21 @@ export function EditalAccordion({
       if (cancelled) return
       if (!res.success && res.storageUnavailable) {
         // Banco sem a tabela G1.1: comportamento legado até a migration.
+        // Legado vazio não apaga o progresso que o servidor já entregou
+        // na renderização da página (initialCompletedTopics).
         setServerUnavailable(true)
         const savedChecked = readLegacyChecked(activeTargetId)
-        setTimeout(() => !cancelled && setCompletedTopics(savedChecked ?? {}), 0)
+        const fallback =
+          savedChecked && Object.keys(savedChecked).length > 0
+            ? savedChecked
+            : (initialCompletedTopics ?? savedChecked ?? {})
+        setTimeout(() => !cancelled && setCompletedTopics(fallback), 0)
         return
       }
       if (!res.success) {
+        // Falha na releitura não é "nenhum tópico concluído": mantém a
+        // verdade do servidor já exibida e só avisa quando não há nenhuma.
+        if (initialCompletedTopics && Object.keys(initialCompletedTopics).length > 0) return
         setTimeout(() => {
           if (cancelled) return
           setCompletedTopics({})
@@ -186,7 +210,7 @@ export function EditalAccordion({
     return () => {
       cancelled = true
     }
-  }, [activeTargetId, editalRef])
+  }, [activeTargetId, editalRef, initialCompletedTopics])
 
   const toggleCheck = (topicId: string) => {
     const updated = { ...completedTopics, [topicId]: !completedTopics[topicId] }
@@ -262,15 +286,13 @@ export function EditalAccordion({
     })()
   }
 
-  const totalTopicsCount = data.reduce((acc, d) => acc + d.topics.length, 0) || 0
-  // P0: conta somente tópicos que ainda existem. Chaves antigas em
-  // edital_topic_progress de tópicos removidos não inflam mais o progresso.
-  const existingTopicIds = new Set(data.flatMap((d) => d.topics.map((t) => t.id)))
-  const completedTopicsCount = Array.from(existingTopicIds).filter(
-    (id) => completedTopics[id] === true,
-  ).length
-  const overallProgressPercentage =
-    totalTopicsCount > 0 ? Math.round((completedTopicsCount / totalTopicsCount) * 100) : 0
+  // P0: MESMA cobertura do Dashboard/Mentor (computeTopicCoverage sobre os
+  // tópicos existentes + edital_topic_progress do concurso ativo). Chaves
+  // antigas de tópicos removidos não inflam numerador nem denominador.
+  const coverage = computeTopicCoverage(data, completedTopics)
+  const totalTopicsCount = coverage.topicsTotal
+  const completedTopicsCount = coverage.topicsCompleted
+  const overallProgressPercentage = coverage.percentage
 
   const handleAddDiscipline = async () => {
     if (!newDisciplineName.trim()) return
@@ -393,7 +415,7 @@ export function EditalAccordion({
       if (res.activeCyclesWithDiscipline && res.activeCyclesWithDiscipline > 0) {
         const count = res.activeCyclesWithDiscipline
         toast.warning(
-          `Esta disciplina também está presente em ${count} ciclo${count > 1 ? "s" : ""} ativo${count > 1 ? "s" : ""}. Removê-la do Edital não a removerá dos seus Ciclos.`,
+          `Esta disciplina também está presente em ${pluralize(count, "ciclo ativo", "ciclos ativos")}. Removê-la do Edital não a removerá dos seus Ciclos.`,
         )
       }
       router.refresh()
@@ -456,7 +478,7 @@ export function EditalAccordion({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Barra de ações + progresso — Fase E: o título fica no cabeçalho fixo
           da página (antes havia um segundo H1 "Edital Verticalizado" aqui). */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -479,15 +501,16 @@ export function EditalAccordion({
         </div>
       )}
 
-      <div className="rounded-lg border border-border bg-card px-4 py-3 space-y-2">
+      <div className="rounded-lg border border-border bg-card p-4 space-y-2">
         <div className="flex items-baseline justify-between gap-3">
           <div className="min-w-0">
             <span className="text-[13px] font-semibold text-foreground">Progresso no edital</span>
             <span className="ml-2 text-xs text-muted-foreground tabular-nums">
-              {completedTopicsCount} de {totalTopicsCount} tópicos concluídos
+              {completedTopicsCount} de {totalTopicsCount}{" "}
+              {pluralWord(completedTopicsCount, "tópico concluído", "tópicos concluídos")}
             </span>
           </div>
-          <span className="text-lg font-semibold tabular-nums text-foreground">{overallProgressPercentage}%</span>
+          <span className="text-lg font-semibold tabular-nums text-foreground">{overallProgressPercentage.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>
         </div>
         <Progress value={overallProgressPercentage} aria-label="Progresso no edital" />
       </div>
@@ -515,31 +538,31 @@ export function EditalAccordion({
               {/* Cabeçalho da Disciplina */}
               <div
                 onClick={() => setOpenDisciplineId(isOpen ? null : disc.id)}
-                className="group flex items-center justify-between gap-3 px-4 py-3 bg-card hover:bg-muted/20 cursor-pointer border-b border-border transition-colors"
+                className="group flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 bg-card hover:bg-muted/20 cursor-pointer border-b border-border transition-colors md:flex-nowrap"
               >
                 {/* Esquerda: Barra de Cor + Nome da Disciplina */}
                 <div className="flex min-w-0 items-center gap-3">
                   <div aria-hidden className="w-1 h-5 shrink-0 rounded-full" style={{ backgroundColor: disc.color }} />
-                  <h3 className="truncate text-sm font-semibold text-foreground">{disc.name}</h3>
+                  <h3 className="truncate text-sm font-semibold text-foreground" title={disc.name}>{disc.name}</h3>
                 </div>
 
                 {/* Direita: Pílula de Métricas + Barra de Progresso da Matéria + Lápis Editar + Setinha */}
-                <div className="flex items-center gap-4">
+                <div className="contents md:flex md:items-center md:gap-4">
                   {/* Pílula de Métricas das Questões (Verde/Red/Gray/%) */}
                   {/* Fase E: os 4 números agora têm rótulo (antes eram números soltos) */}
-                  <div className="hidden md:flex items-center gap-3 tabular-nums text-xs text-muted-foreground">
-                    <span title="Acertos"><span className="font-medium text-success">{totalCorrect}</span> acertos</span>
-                    <span title="Erros"><span className="font-medium text-destructive">{totalWrong}</span> erros</span>
-                    <span title="Questões"><span className="font-medium text-foreground">{totalQuestions}</span> questões</span>
+                  <div className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 tabular-nums text-xs text-muted-foreground md:order-none md:w-auto md:flex-nowrap md:gap-3">
+                    <span title="Acertos"><span className="font-medium text-success">{totalCorrect}</span> {pluralWord(totalCorrect, "acerto", "acertos")}</span>
+                    <span title="Erros"><span className="font-medium text-destructive">{totalWrong}</span> {pluralWord(totalWrong, "erro", "erros")}</span>
+                    <span title="Questões"><span className="font-medium text-foreground">{totalQuestions}</span> {pluralWord(totalQuestions, "questão", "questões")}</span>
                     <span title="Aproveitamento" className="font-medium text-foreground">{avgAccuracy}%</span>
                   </div>
 
                   {/* Barra de Progresso da Matéria (ex: 3% + Barra Verde-Água) */}
-                  <div className="flex items-center gap-2">
+                  <div className="order-2 flex items-center gap-2 md:order-none">
                     <span className="text-xs font-semibold tabular-nums text-foreground">
                       {progressPercentage}%
                     </span>
-                    <Progress value={progressPercentage} className="w-24 lg:w-32" aria-label={`Progresso em ${disc.name}`} />
+                    <Progress value={progressPercentage} className="w-14 sm:w-24 lg:w-32" aria-label={`Progresso em ${disc.name}`} />
                   </div>
 
                   {/* Ícone de Expansão — G1.16: o lápis "Editar disciplina"
@@ -547,14 +570,14 @@ export function EditalAccordion({
                       persistência neste contexto (abrir, editar e "salvar"
                       perdia tudo no refresh com toast de sucesso falso).
                       Reintroduzir somente com action real de persistência. */}
-                  <div className="flex items-center gap-0.5">
+                  <div className="order-2 flex items-center gap-0.5 md:order-none">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation()
                         handleDeleteDiscipline(disc.id)
                       }}
-                      className="inline-flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors"
+                      className="inline-flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors max-md:h-10 max-md:w-10"
                       title="Excluir disciplina"
                       aria-label={`Excluir ${disc.name}`}
                     >
@@ -570,7 +593,7 @@ export function EditalAccordion({
                     }}
                     aria-expanded={isOpen}
                     aria-label={isOpen ? `Recolher ${disc.name}` : `Expandir ${disc.name}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="order-2 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-10 max-md:w-10 md:order-none"
                   >
                     {isOpen ? (
                       <ChevronUp className="h-4 w-4" />
@@ -585,7 +608,7 @@ export function EditalAccordion({
               {isOpen && (
                 <div className="p-4 space-y-4">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left">
+                    <table className="w-full min-w-[720px] text-left text-xs">
                       <thead>
                         <tr className="type-label border-b">
                           <th className="py-2.5 px-3 font-semibold">Tópicos</th>
@@ -636,7 +659,7 @@ export function EditalAccordion({
                                     onClick={() => toggleCheck(topic.id)}
                                     aria-pressed={isChecked}
                                     aria-label={`Tópico concluído: ${topic.title}`}
-                                    className={`w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center transition-all ${
+                                    className={`relative w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center transition-all max-md:after:absolute max-md:after:-inset-3 max-md:after:content-[''] ${
                                       isChecked
                                         ? "bg-primary border-primary text-primary-foreground"
                                         : "border-muted-foreground/40 hover:border-primary bg-background"
@@ -655,8 +678,11 @@ export function EditalAccordion({
                                     {topic.number}. {topic.title}
                                   </span>
 
+                                  {/* Fase 1 estética (frente A): no toque as ações ficam
+                                      visíveis e no fluxo (sem hover, sem flutuar sobre
+                                      as colunas de números). */}
                                   {!topic.id.startsWith("subject-") && (
-                                    <div className="opacity-0 group-hover/topic:opacity-100 focus-within:opacity-100 absolute -right-14 top-0 flex items-center gap-0.5 transition-opacity">
+                                    <div className="opacity-0 group-hover/topic:opacity-100 focus-within:opacity-100 absolute -right-14 top-0 flex items-center gap-0.5 transition-opacity max-md:static max-md:shrink-0 max-md:opacity-100 max-md:[&_button]:flex max-md:[&_button]:h-10 max-md:[&_button]:w-10 max-md:[&_button]:items-center max-md:[&_button]:justify-center">
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -696,9 +722,9 @@ export function EditalAccordion({
                                 {topic.questions}
                               </td>
                               <td className="py-2.5 px-3 text-center tabular-nums font-semibold text-foreground">
-                                {topic.accuracy > 0 ? `${topic.accuracy}%` : "0"}
+                                {topic.accuracy > 0 ? `${topic.accuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "0"}
                               </td>
-                              <td className="py-2.5 px-3 text-center tabular-nums text-muted-foreground">
+                              <td className="whitespace-nowrap px-3 py-2.5 text-center tabular-nums text-muted-foreground">
                                 {topic.lastStudy || "-"}
                               </td>
                               <td className="py-2.5 px-3 text-center tabular-nums text-muted-foreground">
@@ -713,7 +739,7 @@ export function EditalAccordion({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     aria-label={`Abrir caderno de questões: ${topic.title} (abre em nova aba)`}
-                                    className="text-xs font-semibold text-primary hover:underline flex items-center justify-center gap-1"
+                                    className="text-xs font-semibold text-primary hover:underline flex items-center justify-center gap-1 max-md:min-h-10 max-md:px-2"
                                   >
                                     <span>Abrir</span>
                                     <ExternalLink aria-hidden className="h-3 w-3" />
@@ -727,7 +753,7 @@ export function EditalAccordion({
                                       setLinkModalDiscId(disc.id)
                                       setInputUrl("")
                                     }}
-                                    className="text-xs font-semibold text-muted-foreground hover:text-primary transition-colors"
+                                    className="text-xs font-semibold text-muted-foreground hover:text-primary transition-colors max-md:inline-flex max-md:min-h-10 max-md:items-center max-md:px-2"
                                   >
                                     Adicionar
                                   </button>
@@ -757,6 +783,14 @@ export function EditalAccordion({
                                   onEscapeFallback={() => setAddingTopicDiscId(null)}
                                 />
                                 <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 text-xs px-3 text-muted-foreground"
+                                  onClick={() => setAddingTopicDiscId(null)}
+                                >
+                                  Cancelar
+                                </Button>
+                                <Button
                                   size="sm"
                                   className="h-8 px-3"
                                   onClick={() => handleAddTopic(disc.id)}
@@ -767,14 +801,6 @@ export function EditalAccordion({
                                   ) : (
                                     "Salvar"
                                   )}
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-8 text-xs px-3 text-muted-foreground"
-                                  onClick={() => setAddingTopicDiscId(null)}
-                                >
-                                  Cancelar
                                 </Button>
                               </div>
                             </td>
@@ -811,29 +837,22 @@ export function EditalAccordion({
       </div>
 
       {/* Adicionar Disciplina Section */}
-      <div className="pt-2">
+      <div>
         {isAddingDiscipline ? (
-          <div className="rounded-xl border bg-card p-4 flex flex-col gap-2 relative">
-            <div className="flex items-center gap-3">
+          <div className="rounded-lg border bg-card p-4 flex flex-col gap-2 relative">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <input
                 type="text"
                 autoFocus
                 value={newDisciplineName}
                 onChange={(e) => setNewDisciplineName(e.target.value)}
                 placeholder="Nome da matéria (ex: Direito Penal)..."
-                className="flex-1 bg-background border rounded-md px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-base sm:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 max-sm:basis-full max-md:min-h-10"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleAddDiscipline()
                   if (e.key === "Escape") setIsAddingDiscipline(false)
                 }}
               />
-              <Button
-                onClick={handleAddDiscipline}
-                disabled={isSaving}
-              >
-                {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                Salvar Matéria
-              </Button>
               <Button
                 variant="ghost"
                 className="text-muted-foreground"
@@ -841,13 +860,20 @@ export function EditalAccordion({
               >
                 Cancelar
               </Button>
+              <Button
+                onClick={handleAddDiscipline}
+                disabled={isSaving}
+              >
+                {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                Salvar Matéria
+              </Button>
             </div>
             {disciplineSuggestions.length > 0 && (
               <div className="absolute left-4 top-14 mt-1 w-[min(400px,calc(100vw-2rem))] bg-popover border rounded-md shadow-lg z-50 py-1">
                 {disciplineSuggestions.map((s, idx) => (
                   <button
                     key={idx}
-                    className="w-full text-left px-4 py-2 text-sm text-popover-foreground hover:bg-muted/50 transition-colors"
+                    className="w-full text-left px-4 py-2 text-sm text-popover-foreground hover:bg-muted/50 transition-colors max-md:min-h-10"
                     onClick={() => {
                       setNewDisciplineName(s)
                       setDisciplineSuggestions([])
@@ -862,7 +888,7 @@ export function EditalAccordion({
         ) : (
           <Button
             variant="outline"
-            className="w-full border-dashed border-2 py-6 text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors gap-2"
+            className="h-auto w-full border-dashed border-2 py-4 text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors gap-2"
             onClick={() => setIsAddingDiscipline(true)}
           >
             <Plus className="h-5 w-5" />

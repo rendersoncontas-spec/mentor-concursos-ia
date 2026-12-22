@@ -118,24 +118,24 @@ describe("formatTimerClock (relogio digital do timer ao vivo, extraida de StudyD
   })
 })
 
-describe("formatPlanMinutes (Xh Ymin, extraida de study-plan/page.tsx e study-plan-week.tsx)", () => {
-  it("0 minutos -> 0min", () => {
-    assert.equal(formatPlanMinutes(0), "0min")
+describe("formatPlanMinutes (Xh Y min, extraida de study-plan/page.tsx e study-plan-week.tsx)", () => {
+  it("0 minutos -> 0 min", () => {
+    assert.equal(formatPlanMinutes(0), "0 min")
   })
 
-  it("45 minutos -> 45min", () => {
-    assert.equal(formatPlanMinutes(45), "45min")
+  it("45 minutos -> 45 min", () => {
+    assert.equal(formatPlanMinutes(45), "45 min")
   })
 
   it("60 minutos -> 1h", () => {
     assert.equal(formatPlanMinutes(60), "1h")
   })
 
-  it("90 minutos -> 1h 30min", () => {
-    assert.equal(formatPlanMinutes(90), "1h 30min")
+  it("90 minutos -> 1h 30 min", () => {
+    assert.equal(formatPlanMinutes(90), "1h 30 min")
   })
 
-  it("125 minutos -> 2h 5min (sem padding do minuto, ao contrario de formatDurationMinutes)", () => {
-    assert.equal(formatPlanMinutes(125), "2h 5min")
+  it("125 minutos -> 2h 5 min (sem padding do minuto, ao contrario de formatDurationMinutes)", () => {
+    assert.equal(formatPlanMinutes(125), "2h 5 min")
   })
 })

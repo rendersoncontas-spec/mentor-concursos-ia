@@ -154,7 +154,7 @@ export function AddToReviewModal({
               />
             </div>
 
-            <div className="max-h-[50vh] overflow-y-auto rounded-lg border border-border">
+            <div className="max-h-[50dvh] overflow-y-auto rounded-lg border border-border">
               {topics.length === 0 ? (
                 <EmptyState
                   compact
@@ -166,7 +166,10 @@ export function AddToReviewModal({
                   {topics.map((topic) => (
                     <li key={topic.id} className="px-3 py-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="min-w-0 truncate text-[13px] font-medium text-foreground">
+                        <p
+                          className="min-w-0 truncate text-[13px] font-medium text-foreground"
+                          title={topic.name}
+                        >
                           {topic.name}
                         </p>
                         {topic.inReview ? (
@@ -194,7 +197,12 @@ export function AddToReviewModal({
                             .filter((sub) => !query || sub.name.toLowerCase().includes(query) || topic.name.toLowerCase().includes(query))
                             .map((sub) => (
                               <li key={sub.id} className="flex items-center justify-between gap-2">
-                                <p className="min-w-0 truncate text-xs text-muted-foreground">{sub.name}</p>
+                                <p
+                                  className="min-w-0 truncate text-xs text-muted-foreground"
+                                  title={sub.name}
+                                >
+                                  {sub.name}
+                                </p>
                                 {sub.inReview ? (
                                   <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
                                     <Check aria-hidden className="h-3 w-3" />

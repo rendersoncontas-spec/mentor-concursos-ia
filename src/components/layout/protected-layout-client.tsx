@@ -40,7 +40,7 @@ export function ProtectedLayoutClient({
   }, [])
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background relative w-full max-w-full">
+    <div className="flex flex-col h-dvh overflow-hidden bg-background relative w-full max-w-full">
       {/* Banner de Modo de Suporte Ativo (se houver sessão em andamento) */}
       {supportSession && (
         <SupportModeBanner
@@ -78,11 +78,14 @@ export function ProtectedLayoutClient({
             onOpenMenu={() => setIsSidebarOpen(true)}
           />
 
-          {/* Fase E: espaço inferior reservado para os botões flutuantes
-              (Bloco de notas / Registrar estudo) não cobrirem o fim das páginas. */}
+          {/* Fase E + Fase 1 estética (frente A): reserva ÚNICA para os botões
+              flutuantes (Bloco de notas / Registrar estudo) não cobrirem o fim
+              das páginas. Eles ocupam até 128px (24 de margem + 44 + 12 de
+              respiro + 48); a reserva anterior (104px no mobile, 80px no md+)
+              era menor que isso. 8.5rem = 136px + safe-area, em toda largura. */}
           <main
             id="app-main"
-            className="flex-1 overflow-y-auto overflow-x-hidden w-full max-w-full pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-20"
+            className="flex-1 overflow-y-auto overflow-x-hidden w-full max-w-full pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))]"
           >
             {children}
           </main>

@@ -251,15 +251,30 @@ describe("I.7 — a action admite a falha e não a guarda no cache", () => {
 describe("I.7 — a tela diz \"não deu para carregar\", não \"você não tem registros\"", () => {
   const view = read_(VIEW)
 
+  // Fim do bloco de erro = o return da tela com dados, logo depois dele.
+  // Marcador robusto a mudança de classe de respiro (Fase 2 pôs space-y-5
+  // pb-8, Fase 3 tirou o pb-8 duplicado): casa só o início da raiz
+  // space-y-5, sem depender das classes que vêm depois. O marcador precisa
+  // existir — sem ele, o slice vazaria para o resto do arquivo e as
+  // asserções abaixo perderiam o sentido.
+  const inicioDoErro = view.indexOf("if (error && !payload)")
+  const marcadorRaiz = /return \(\s+<div className="space-y-5/.exec(
+    view.slice(inicioDoErro),
+  )
+  const fimDoBlocoDeErro =
+    marcadorRaiz === null ? -1 : inicioDoErro + marcadorRaiz.index
+
   it("existe o estado de erro da página, com opção de tentar de novo", () => {
     assert.match(view, /if \(error && !payload\)/)
-    const bloco = view.slice(view.indexOf("if (error && !payload)"), view.indexOf("return (\n    <div className=\"space-y-4 pb-8"))
+    assert.ok(fimDoBlocoDeErro > view.indexOf("if (error && !payload)"))
+    const bloco = view.slice(view.indexOf("if (error && !payload)"), fimDoBlocoDeErro)
     assert.match(bloco, /Não foi possível carregar suas estatísticas/)
     assert.match(bloco, /Tentar novamente/)
   })
 
   it("o estado de erro não exibe nenhum número nem texto de ausência de registro", () => {
-    const bloco = view.slice(view.indexOf("if (error && !payload)"), view.indexOf("return (\n    <div className=\"space-y-4 pb-8"))
+    assert.ok(fimDoBlocoDeErro > view.indexOf("if (error && !payload)"))
+    const bloco = view.slice(view.indexOf("if (error && !payload)"), fimDoBlocoDeErro)
     assert.equal(bloco.includes("Nenhum estudo registrado"), false)
     assert.equal(bloco.includes("sessions"), false)
     assert.equal(bloco.includes("Metric"), false)

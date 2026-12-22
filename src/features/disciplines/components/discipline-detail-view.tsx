@@ -2,11 +2,14 @@
 
 import { Fragment, useState } from "react"
 
-import { ArrowLeft, ChevronDown, GraduationCap, MessageSquare, Plus } from "lucide-react"
+import Link from "next/link"
+
+import { ArrowLeft, GraduationCap, MessageSquare, Plus } from "lucide-react"
 import { toast } from "sonner"
 
 import { type DisciplineDetailStats } from "@/application/disciplines/discipline-actions"
 import { Button } from "@/components/ui/button"
+import { Metric, MetricStrip } from "@/components/ui/metric"
 import { type CatalogTopicWithSubTopics } from "@/domain/topic-catalog/topic-catalog.types"
 import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
 import { pluralize, pluralWord } from "@/lib/plural"
@@ -70,7 +73,7 @@ export function DisciplineDetailView({
   const progressPercent = totalTopics > 0 ? Math.round((doneTopics / totalTopics) * 100) : 0
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-5">
       {/* Top Header Actions */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -89,103 +92,90 @@ export function DisciplineDetailView({
         </div>
 
         <div className="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
+          {targetName && (
+            // Fase 2 estética (fechamento): era um botão com chevron e sem
+            // ação. Agora leva ao gerenciador de concursos existente
+            // (/concursos, mesma rota do seletor do Dashboard), sem chevron
+            // de dropdown — trocar de concurso continua no Dashboard.
+            <Button
+              asChild
+              variant="outline"
+              className="flex-1 sm:flex-initial bg-card/90 hover:bg-accent/70 dark:bg-card/70 border border-border/80 text-foreground font-semibold text-xs sm:text-[13px] gap-2 rounded-lg h-9 sm:h-10 px-3 shadow-xs"
+            >
+              <Link href="/concursos" title="Gerenciar concursos">
+                <span className="w-6 h-6 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <GraduationCap aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                </span>
+                <span className="truncate max-w-[160px] sm:max-w-[220px]" title={targetName}>
+                  {targetName}
+                </span>
+              </Link>
+            </Button>
+          )}
           <Button
             onClick={() => setIsRegisterModalOpen(true)}
-            className="flex-1 sm:flex-initial bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs sm:text-sm px-3.5 sm:px-4 h-9 sm:h-10 rounded-xl shadow-sm hover:shadow-md transition-all cursor-pointer whitespace-nowrap min-w-0"
+            className="flex-1 sm:flex-initial bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs sm:text-sm px-3.5 sm:px-4 h-9 sm:h-10 rounded-lg shadow-sm hover:shadow-md transition-all cursor-pointer min-w-0"
           >
             <Plus className="w-4 h-4 mr-1.5 shrink-0 stroke-[2.5]" />
             Adicionar Estudo
           </Button>
-
-          {targetName && (
-            <Button
-              variant="outline"
-              className="flex-1 sm:flex-initial bg-card/90 hover:bg-accent/70 dark:bg-card/70 border border-border/80 text-foreground font-semibold text-xs sm:text-[13px] gap-2 rounded-xl h-9 sm:h-10 px-3 shadow-xs"
-            >
-              <div className="w-6 h-6 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-              </div>
-              <span className="truncate max-w-[160px] sm:max-w-[220px]">{targetName}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground ml-1 shrink-0" />
-            </Button>
-          )}
         </div>
       </div>
 
       {/* Resumo da disciplina: uma única superfície com hierarquia (não 4 cards repetidos) */}
-      <div className="rounded-xl border bg-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 lg:divide-x divide-border">
-        <div className="p-5 space-y-1">
-          <span className="type-label">
-            Tempo de estudo
-          </span>
-          <p className="text-2xl font-semibold text-primary tabular-nums">
-            {formatMinutesLabel(statsMinutes)}
-          </p>
-        </div>
-
-        <div className="p-5 space-y-1">
-          <span className="type-label">
-            Desempenho
-          </span>
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <p className="text-2xl font-semibold text-foreground tabular-nums">
-              {accuracyPct === null ? "–" : `${accuracyPct}%`}
-            </p>
-            <span className="text-[11px] font-semibold">
+      <MetricStrip>
+        <Metric label="Tempo de estudo" value={formatMinutesLabel(statsMinutes)} tone="primary" />
+        <Metric
+          label="Desempenho"
+          value={accuracyPct === null ? "–" : `${accuracyPct}%`}
+          hint={
+            <>
               <span className="text-emerald-600">
                 {stats ? pluralize(statsCorrect, "acerto", "acertos") : "–"}
               </span>
-              <span className="text-muted-foreground"> · </span>
+              <span> · </span>
               <span className="text-rose-500">
                 {stats ? pluralize(statsWrong, "erro", "erros") : "–"}
               </span>
-            </span>
-          </div>
-        </div>
-
-        <div className="p-5 space-y-1">
-          <span className="type-label">
-            Progresso no edital
-          </span>
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <p className="text-2xl font-semibold text-foreground tabular-nums">{progressPercent}%</p>
-            <span className="text-[11px] font-semibold">
+            </>
+          }
+        />
+        <Metric
+          label="Progresso no edital"
+          value={`${progressPercent}%`}
+          hint={
+            <>
               <span className="text-emerald-600">
                 {doneTopics} {pluralWord(doneTopics, "concluído", "concluídos")}
               </span>
-              <span className="text-muted-foreground"> · </span>
+              <span> · </span>
               <span className="text-rose-500">
                 {totalTopics - doneTopics}{" "}
                 {pluralWord(totalTopics - doneTopics, "pendente", "pendentes")}
               </span>
-            </span>
-          </div>
-        </div>
-
-        <div className="p-5 space-y-1">
-          <span className="type-label">
-            Páginas lidas
-          </span>
-          <p className="text-2xl font-semibold text-foreground tabular-nums">
-            {statsPages === null ? "–" : statsPages}
-          </p>
-          <p className="text-[11px] text-muted-foreground font-semibold">
-            {statsPages === null || statsMinutes === null || statsMinutes <= 0
-              ? ""
-              : `${((statsPages / statsMinutes) * 60).toFixed(1)} páginas por hora`}
-          </p>
-        </div>
-      </div>
+            </>
+          }
+        />
+        <Metric
+          label="Páginas lidas"
+          value={statsPages === null ? "–" : statsPages}
+          hint={
+            statsPages === null || statsMinutes === null || statsMinutes <= 0
+              ? undefined
+              : formatPagesPerHour(statsPages, statsMinutes)
+          }
+        />
+      </MetricStrip>
 
       {/* Card Central: HISTÓRICO DE REGISTROS (Estado Vazio ou Populado - Fotos 2 e 5) */}
-      <div className="rounded-xl border bg-card p-6 space-y-4">
-        <span className="text-[13px] font-semibold text-foreground block border-b pb-3">
+      <div className="space-y-4 rounded-lg border bg-card p-4">
+        <span className="block border-b pb-3 text-[13px] font-semibold text-foreground">
           HISTÓRICO DE REGISTROS
         </span>
 
         {!hasHistory ? (
           /* Estado Vazio (Sua Foto 2) */
-          <div className="flex flex-col items-center justify-center text-center space-y-4 py-8">
+          <div className="flex flex-col items-center justify-center text-center space-y-4 py-4">
             <div className="relative w-28 h-28 flex items-center justify-center">
               <div className="w-20 h-24 bg-muted/60 border border-muted rounded-lg transform -rotate-6 flex flex-col p-2 space-y-1">
                 <div className="w-8 h-2 bg-primary rounded-xs mx-auto mb-1" />
@@ -217,7 +207,7 @@ export function DisciplineDetailView({
         ) : (
           /* Estado Populado com Tabela de Registros (Sua Foto 5) */
           <div className="overflow-x-auto">
-            <table className="w-full text-[11px] text-left">
+            <table className="w-full min-w-[720px] text-left text-[11px]">
               <thead>
                 <tr className="type-label border-b">
                   <th className="px-2 py-2">Data</th>
@@ -235,7 +225,7 @@ export function DisciplineDetailView({
               </thead>
               <tbody className="divide-y divide-border font-semibold">
                 <tr className="hover:bg-muted/20 transition-colors">
-                  <td className="px-2 py-2 tabular-nums text-muted-foreground">06/08/26</td>
+                  <td className="whitespace-nowrap px-2 py-2 tabular-nums text-muted-foreground">06/08/26</td>
                   <td className="px-2 py-2">
                     <span className="px-3 py-0.5 rounded bg-[#f87171] text-white font-semibold text-[11px]">
                       REVISÃO
@@ -246,7 +236,10 @@ export function DisciplineDetailView({
                   <td className="px-2 py-2 text-center tabular-nums text-rose-500">0</td>
                   <td className="px-2 py-2 text-center tabular-nums">0</td>
                   <td className="px-2 py-2 text-center tabular-nums text-muted-foreground">-</td>
-                  <td className="px-2 py-2 text-foreground font-semibold max-w-[200px] truncate">
+                  <td
+                    className="px-2 py-2 text-foreground font-semibold max-w-[200px] truncate"
+                    title="1. Teoria da administração e das organizações."
+                  >
                     1. Teoria da administração e das organizações.
                   </td>
                   <td className="px-2 py-2 text-center tabular-nums text-muted-foreground">-</td>
@@ -267,13 +260,13 @@ export function DisciplineDetailView({
       </div>
 
       {/* Seção Inferior: EDITAL VERTICALIZADO da Disciplina */}
-      <div className="rounded-xl border bg-card overflow-hidden space-y-4 p-6">
+      <div className="space-y-4 overflow-hidden rounded-lg border bg-card p-4">
         <span className="text-[13px] font-semibold text-foreground block border-b pb-3">
           EDITAL VERTICALIZADO
         </span>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead>
               <tr className="type-label border-b">
                 <th className="py-2.5 px-3 w-10 text-center" />
@@ -410,7 +403,11 @@ export function DisciplineDetailView({
                         <td className="py-2.5 px-3 text-center tabular-nums text-muted-foreground">
                           {topic.notebook}
                         </td>
-                        <td className="py-2.5 px-3 text-center tabular-nums">{topic.accuracy}</td>
+                        <td className="py-2.5 px-3 text-center tabular-nums">
+                          {topic.accuracy.toLocaleString("pt-BR", {
+                            maximumFractionDigits: 1,
+                          })}
+                        </td>
                         <td className="py-2.5 px-3 text-center tabular-nums text-muted-foreground">
                           {topic.date}
                         </td>
@@ -444,5 +441,16 @@ function formatMinutesLabel(minutes: number | null): string {
   if (minutes === null) return "–"
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  return h > 0 ? `${h}h${String(m).padStart(2, "0")}min` : `${m}min`
+  return h > 0 ? `${h}h${String(m).padStart(2, "0")}min` : `${m} min`
+}
+
+/** Ritmo de leitura em pt-BR: "1,0 página por hora", "2,5 páginas por hora". */
+function formatPagesPerHour(pages: number, minutes: number): string {
+  const perHour = (pages / minutes) * 60
+  const rounded = Math.round(perHour * 10) / 10
+  const label = rounded.toLocaleString("pt-BR", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
+  return `${label} ${pluralWord(rounded === 1 ? 1 : 2, "página", "páginas")} por hora`
 }

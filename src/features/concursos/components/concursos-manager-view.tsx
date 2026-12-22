@@ -42,6 +42,7 @@ import {
 } from "@/domain/concursos/concurso-catalog"
 import { Button } from "@/components/ui/button"
 import { todayKeyInSaoPaulo } from "@/lib/sao-paulo"
+import { pluralize, pluralWord } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 import {
   getConcursosAction,
@@ -234,7 +235,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
     >
       <div role="dialog" aria-modal="true" className="w-full max-w-xl bg-card rounded-lg shadow-xl border border-border overflow-hidden max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border shrink-0">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
           <div className="flex items-center gap-2.5">
             <h2 className="text-base font-semibold text-foreground">
               {initial?.id ? "Editar concurso" : "Novo concurso"}
@@ -251,11 +252,11 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} noValidate className="p-6 space-y-5 overflow-y-auto flex-1">
+        <form onSubmit={handleSubmit} noValidate className="p-4 space-y-4 overflow-y-auto flex-1">
           {/* Seção 1: Ícone / Logo do Curso ou Concurso */}
-          <div className="space-y-3 p-4 rounded-xl border border-border bg-muted/10">
+          <div className="space-y-3 p-4 rounded-lg border border-border bg-muted/10">
             <div className="flex items-center justify-between">
-              <label className="text-[10px] font-semibold text-muted-foreground tracking-wider flex items-center gap-1.5">
+              <label className="type-label font-semibold tracking-wider flex items-center gap-1.5">
                 <ImageIcon className="h-3.5 w-3.5 text-primary" />
                 Ícone ou Imagem do Curso / Concurso
               </label>
@@ -272,7 +273,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
             {/* Visualização Atual do Ícone */}
             <div className="flex items-center gap-4">
-              <div className="relative w-14 h-14 rounded-xl bg-primary/10 border border-primary/30 flex items-center justify-center overflow-hidden shrink-0 shadow-sm group">
+              <div className="relative w-14 h-14 rounded-lg bg-primary/10 border border-primary/30 flex items-center justify-center overflow-hidden shrink-0 shadow-sm group">
                 <RenderConcursoIcon iconKey={icon} className="h-7 w-7 text-primary" />
               </div>
               <div className="flex-1 space-y-2">
@@ -311,7 +312,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
             {/* Presets de Ícones */}
             <div className="pt-2 border-t border-border/60">
-              <p className="text-[10px] font-semibold text-muted-foreground tracking-wider mb-2">
+              <p className="type-label font-semibold tracking-wider mb-2">
                 Ícones Pré-definidos
               </p>
               <div className="flex items-center gap-2 flex-wrap">
@@ -325,7 +326,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
                       title={p.label}
                       onClick={() => setIcon(p.id)}
                       className={cn(
-                        "w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer",
+                        "w-9 h-9 rounded-lg border flex items-center justify-center transition-all cursor-pointer",
                         isSelected
                           ? "border-primary bg-primary/15 text-primary ring-2 ring-primary/30 shadow-xs"
                           : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -342,7 +343,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Nome */}
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-[10px] font-semibold text-muted-foreground tracking-wider">
+              <label className="type-label font-semibold tracking-wider">
                 Nome do Concurso / Curso *
               </label>
               <div className="relative">
@@ -364,7 +365,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
             {/* Cargo */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-semibold text-muted-foreground tracking-wider">Cargo</label>
+              <label className="type-label font-semibold tracking-wider">Cargo</label>
               <input
                 value={role}
                 onChange={e => setRole(e.target.value)}
@@ -375,7 +376,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
             {/* Banca */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-semibold text-muted-foreground tracking-wider">Banca</label>
+              <label className="type-label font-semibold tracking-wider">Banca</label>
               <div className="relative">
                 <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <input
@@ -389,7 +390,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
             {/* Data da Prova */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-semibold text-muted-foreground tracking-wider">Data da Prova</label>
+              <label className="type-label font-semibold tracking-wider">Data da Prova</label>
               <input
                 type="date"
                 value={examDate}
@@ -398,7 +399,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
                 className="w-full px-3 py-2.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
               />
               {examDate && examDate < todayKeyInSaoPaulo() && examDate === initial?.exam_date && (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Esta prova já passou. Você pode editar os outros campos mantendo a data, ou informar uma nova data futura.
                 </p>
               )}
@@ -406,7 +407,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
             {/* Horário */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-semibold text-muted-foreground tracking-wider">Horário</label>
+              <label className="type-label font-semibold tracking-wider">Horário</label>
               <input
                 type="time"
                 value={examTime}
@@ -417,7 +418,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
             {/* Local */}
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-[10px] font-semibold text-muted-foreground tracking-wider">Local da Prova</label>
+              <label className="type-label font-semibold tracking-wider">Local da Prova</label>
               <div className="relative">
                 <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <input
@@ -431,7 +432,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
             {/* Edital PDF */}
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-[10px] font-semibold text-muted-foreground tracking-wider">Link do Edital (PDF)</label>
+              <label className="type-label font-semibold tracking-wider">Link do Edital (PDF)</label>
               <div className="relative">
                 <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <input
@@ -447,21 +448,21 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
 
           {/* P4: modelo do catálogo — disciplinas e língua estrangeira */}
           {template && (
-            <div className="space-y-3 p-4 rounded-xl border border-border bg-muted/10">
-              <p className="text-[10px] font-semibold text-muted-foreground tracking-wider">
+            <div className="space-y-3 p-4 rounded-lg border border-border bg-muted/10">
+              <p className="type-label font-semibold tracking-wider">
                 Modelo do catálogo · {template.sourceLabel}
               </p>
               <p className="text-xs text-muted-foreground">
                 {initial?.id
                   ? "Este concurso veio do catálogo. Trocar o idioma muda só o nome exibido da Língua Estrangeira neste concurso."
-                  : `Ao criar, as ${template.disciplines.length} disciplinas do modelo nascem vinculadas a este concurso, zeradas e sem misturar com os outros concursos. Os tópicos do edital você cadastra depois em Disciplinas/Edital.`}
+                  : `Ao criar, ${pluralWord(template.disciplines.length, "a", "as")} ${pluralize(template.disciplines.length, "disciplina", "disciplinas")} do modelo ${pluralWord(template.disciplines.length, "nasce vinculada", "nascem vinculadas")} a este concurso, ${pluralWord(template.disciplines.length, "zerada", "zeradas")} e sem misturar com os outros concursos. Os tópicos do edital você cadastra depois em Disciplinas/Edital.`}
               </p>
               <p className="text-xs text-foreground leading-relaxed">
                 {template.disciplines.join(" · ")}
               </p>
               {template.foreignLanguageDiscipline && (
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-semibold text-muted-foreground tracking-wider">
+                  <span className="type-label font-semibold tracking-wider">
                     Língua Estrangeira (uma disciplina só)
                   </span>
                   <div className="flex gap-2">
@@ -472,7 +473,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
                         aria-pressed={foreignLanguage === option}
                         onClick={() => setForeignLanguage(option)}
                         className={cn(
-                          "flex-1 py-2 text-sm font-semibold rounded-xl border transition-colors",
+                          "flex-1 py-2 text-sm font-semibold rounded-lg border transition-colors",
                           foreignLanguage === option
                             ? "border-primary bg-primary/15 text-primary"
                             : "border-border text-muted-foreground hover:bg-muted",
@@ -492,7 +493,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 text-sm font-semibold rounded-xl border border-border text-muted-foreground hover:bg-muted transition-colors"
+              className="flex-1 py-2.5 text-sm font-semibold rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
             >
               Cancelar
             </button>
@@ -525,7 +526,7 @@ function DeleteConfirmModal({ open, name, onConfirm, onCancel, isLoading }: Dele
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div role="alertdialog" aria-modal="true" className="w-full max-w-sm bg-card rounded-lg shadow-xl border border-border p-5 space-y-4">
+      <div role="alertdialog" aria-modal="true" className="w-full max-w-sm bg-card rounded-lg shadow-xl border border-border p-4 space-y-4">
         <div className="flex items-center gap-3">
           <div>
             <h3 className="font-semibold text-base text-foreground">Excluir Concurso</h3>
@@ -541,14 +542,14 @@ function DeleteConfirmModal({ open, name, onConfirm, onCancel, isLoading }: Dele
           <button
             onClick={onCancel}
             disabled={isLoading}
-            className="flex-1 py-2.5 text-sm font-semibold rounded-xl border border-border text-muted-foreground hover:bg-muted transition-colors disabled:opacity-50"
+            className="flex-1 py-2.5 text-sm font-semibold rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors disabled:opacity-50"
           >
             Cancelar
           </button>
           <Button
             onClick={onConfirm}
             disabled={isLoading}
-            className="flex-1 bg-destructive hover:bg-destructive/90 text-white font-semibold rounded-xl h-auto py-2.5 gap-2"
+            className="flex-1 bg-destructive hover:bg-destructive/90 text-white font-semibold rounded-lg h-auto py-2.5 gap-2"
           >
             {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
             {isLoading ? "Excluindo..." : "Excluir"}
@@ -586,7 +587,10 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
   let daysStr = "Data não definida"
   if (concurso.days_remaining !== null) {
     if (concurso.days_remaining > 0) {
-      daysStr = `Faltam ${concurso.days_remaining} dias`
+      daysStr =
+        concurso.days_remaining === 1
+          ? "Falta 1 dia"
+          : `Faltam ${pluralize(concurso.days_remaining, "dia", "dias")}`
     } else if (concurso.days_remaining === 0) {
       daysStr = "Prova hoje"
     } else {
@@ -598,8 +602,10 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
   // (nome, status, prova, banca, ações), não um card isolado.
   return (
     <div className={cn(
-      "relative group grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.6fr)_110px_170px_auto] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_170px_150px] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-muted/30",
-      concurso.is_active && "border-l-2 border-l-primary",
+      // Fase 3 estética: borda esquerda de 2px sempre presente (transparente
+      // nas inativas) para a linha ativa não deslocar o conteúdo em 2px.
+      "relative group grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.6fr)_110px_170px_auto] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_170px_150px] items-center gap-x-4 gap-y-1 border-l-2 border-l-transparent px-4 py-3 transition-colors hover:bg-muted/30",
+      concurso.is_active && "border-l-primary",
       concurso.is_archived && "opacity-70"
     )}>
       {/* Nome + cargo/banca */}
@@ -608,15 +614,21 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
           <RenderConcursoIcon iconKey={concurso.icon} className="h-4 w-4 text-muted-foreground" />
         </div>
         <div className="min-w-0">
-          <h3 className="font-medium text-sm text-foreground truncate">{concurso.name}</h3>
-          <p className="text-xs text-muted-foreground truncate lg:hidden">
+          <h3 className="font-medium text-sm text-foreground truncate" title={concurso.name}>{concurso.name}</h3>
+          <p
+            className="text-xs text-muted-foreground truncate lg:hidden"
+            title={[concurso.role, concurso.banca, concurso.foreign_language ? `Língua Estrangeira (${concurso.foreign_language})` : null].filter(Boolean).join(" · ") || "Cargo e banca não informados"}
+          >
             {[concurso.role, concurso.banca, concurso.foreign_language ? `Língua Estrangeira (${concurso.foreign_language})` : null].filter(Boolean).join(" · ") || "Cargo e banca não informados"}
           </p>
         </div>
       </div>
 
       {/* Cargo / banca em coluna própria no desktop largo */}
-      <span className="hidden lg:block truncate text-xs text-muted-foreground">
+      <span
+        className="hidden lg:block truncate text-xs text-muted-foreground"
+        title={[concurso.role, concurso.banca, concurso.foreign_language ? `Língua Estrangeira (${concurso.foreign_language})` : null].filter(Boolean).join(" · ") || "Não informados"}
+      >
         {[concurso.role, concurso.banca, concurso.foreign_language ? `Língua Estrangeira (${concurso.foreign_language})` : null].filter(Boolean).join(" · ") || "Não informados"}
       </span>
 
@@ -630,7 +642,7 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
       <span className="hidden md:flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground tabular-nums">
         <span className="flex items-center gap-1.5">
           <Calendar aria-hidden className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{daysStr}</span>
+          <span className="truncate" title={daysStr}>{daysStr}</span>
         </span>
         {concurso.exam_location && (
           <span className="flex items-center gap-1.5" title={concurso.exam_location}>
@@ -740,7 +752,7 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
 
 function EmptyState({ onNew }: { onNew: () => void }) {
   return (
-    <div className="flex flex-col items-center justify-center py-14 text-center space-y-2 rounded-lg border border-border bg-card">
+    <div className="flex flex-col items-center justify-center px-4 py-8 text-center space-y-2 rounded-lg border border-border bg-card">
       <GraduationCap aria-hidden className="h-5 w-5 text-muted-foreground/70" />
       <h2 className="text-sm font-medium text-foreground">Nenhum concurso cadastrado</h2>
       <p className="text-[13px] text-muted-foreground max-w-sm">
@@ -878,9 +890,10 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
 
   const activeConcursos = concursos.filter(c => !c.is_archived)
   const archivedConcursos = concursos.filter(c => c.is_archived)
+  const activeCount = concursos.filter(c => c.is_active).length
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
@@ -888,7 +901,7 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
           <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
             {concursos.length === 0
               ? "Nenhum concurso cadastrado ainda."
-              : `${activeConcursos.length} concurso${activeConcursos.length !== 1 ? "s" : ""} • ${concursos.filter(c => c.is_active).length} ativo`
+              : `${pluralize(activeConcursos.length, "concurso", "concursos")} • ${pluralize(activeCount, "ativo", "ativos")}`
             }
           </p>
         </div>
@@ -902,55 +915,6 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
         </Button>
       </div>
 
-      {/* P4: catálogo de modelos de concurso */}
-      <section aria-label="Catálogo de concursos" className="space-y-3">
-        <div>
-          <h3 className="text-[13px] font-semibold text-foreground">Catálogo de concursos</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Comece de um modelo com as disciplinas do edital já vinculadas, sem misturar com os seus outros concursos.
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {CONCURSO_CATALOG.map((template) => (
-            <div key={template.id} className="rounded-lg border border-border bg-card p-4 space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="relative w-8 h-8 rounded-md flex items-center justify-center shrink-0 overflow-hidden border border-border bg-muted text-muted-foreground">
-                  <RenderConcursoIcon iconKey={template.icon} className="h-4 w-4 text-muted-foreground" />
-                </div>
-                <div className="min-w-0">
-                  <h4 className="font-medium text-sm text-foreground">{template.name}</h4>
-                  <p className="text-xs text-muted-foreground">
-                    {template.role} · {template.banca} · {template.sourceLabel}
-                  </p>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {template.disciplines.length} disciplinas: {template.disciplines.join(" · ")}
-              </p>
-              <Button
-                size="sm"
-                className="w-full sm:w-auto"
-                disabled={isPending}
-                onClick={() => {
-                  setEditingConcurso({
-                    name: template.name,
-                    role: template.role,
-                    banca: template.banca,
-                    icon: template.icon,
-                    template_id: template.id,
-                    foreign_language: template.defaultForeignLanguage ?? "Inglês",
-                  })
-                  setFormOpen(true)
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Usar modelo
-              </Button>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* Lista Vazia */}
       {activeConcursos.length === 0 && archivedConcursos.length === 0 && (
         <EmptyState onNew={() => { setEditingConcurso(undefined); setFormOpen(true) }} />
@@ -958,9 +922,9 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
 
       {/* Grid de Concursos Ativos */}
       {activeConcursos.length > 0 && (
-        <div className="space-y-4">
+        <div>
           <div className="rounded-lg border border-border bg-card divide-y divide-border">
-            <div className="type-label hidden lg:grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_170px_150px] gap-x-4 bg-muted/40 px-4 py-2">
+            <div className="type-label hidden lg:grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_170px_150px] gap-x-4 border-l-2 border-l-transparent bg-muted/40 px-4 py-2">
               <span>Concurso</span>
               <span>Cargo · banca</span>
               <span>Status</span>
@@ -1008,6 +972,67 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
           </div>
         </div>
       )}
+
+      {/* P4: catálogo de modelos de concurso — Fase 2 estética: DEPOIS da lista do usuário (antes abria a tela e empurrava os concursos dele para baixo) */}
+      <section aria-label="Catálogo de concursos" className="space-y-3">
+        <div>
+          <h3 className="text-[13px] font-semibold text-foreground">Catálogo de concursos</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Comece de um modelo com as disciplinas do edital já vinculadas, sem misturar com os seus outros concursos.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {CONCURSO_CATALOG.map((template) => (
+            <div
+              key={template.id}
+              className={`flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 ${
+                // Fase 3 estética (frente E): modelo único ocupava 1/3 da grade e
+                // deixava o resto vazio; sozinho, ele atravessa a linha e distribui
+                // cabeçalho, disciplinas e ação na horizontal (desktop).
+                CONCURSO_CATALOG.length === 1
+                  ? "sm:col-span-2 xl:col-span-3 lg:flex-row lg:items-center lg:gap-5"
+                  : ""
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <div className="relative w-8 h-8 rounded-md flex items-center justify-center shrink-0 overflow-hidden border border-border bg-muted text-muted-foreground">
+                  <RenderConcursoIcon iconKey={template.icon} className="h-4 w-4 text-muted-foreground" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-medium text-sm text-foreground">{template.name}</h4>
+                  <p className="text-xs text-muted-foreground">
+                    {template.role} · {template.banca} · {template.sourceLabel}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed lg:flex-1">
+                {pluralize(template.disciplines.length, "disciplina", "disciplinas")}: {template.disciplines.join(" · ")}
+              </p>
+              <Button
+                size="sm"
+                className={`mt-auto w-full shrink-0 sm:w-auto sm:self-start ${
+                  CONCURSO_CATALOG.length === 1 ? "lg:mt-0 lg:self-center" : ""
+                }`}
+                disabled={isPending}
+                onClick={() => {
+                  setEditingConcurso({
+                    name: template.name,
+                    role: template.role,
+                    banca: template.banca,
+                    icon: template.icon,
+                    template_id: template.id,
+                    foreign_language: template.defaultForeignLanguage ?? "Inglês",
+                  })
+                  setFormOpen(true)
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Usar modelo
+              </Button>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Badge de loading */}
       {isPending && (

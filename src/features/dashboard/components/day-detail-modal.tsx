@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/dialog"
 import { getDayDetailAction, type DayDetail } from "@/application/study-history/study-history.actions"
 import { formatDurationMinutes } from "@/lib/format-duration"
+import { pluralWord } from "@/lib/plural"
+import { formatPercentPtBr } from "@/features/dashboard/lib/widget-display"
 
 function formatDateBR(dateStr: string): string {
   const [y, m, d] = dateStr.split("-")
@@ -43,7 +45,7 @@ export function DayDetailModal({ open, onOpenChange, date }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[420px] max-h-[85vh] overflow-y-auto p-0">
+      <DialogContent className="sm:max-w-[420px] p-0">
         <DialogHeader className="p-4 pb-0">
           <DialogTitle className="text-base font-semibold text-foreground first-letter:uppercase">
             {formatDateBR(date)}
@@ -63,11 +65,11 @@ export function DayDetailModal({ open, onOpenChange, date }: Props) {
             {/* Resumo geral */}
             <div className="grid grid-cols-2 gap-3">
               <StatCard label="Tempo total" value={formatDurationMinutes(detail.totalMinutes)} />
-              <StatCard label="Sessões" value={String(detail.sessionCount)} />
-              <StatCard label="Questões" value={String(detail.questionsAnswered)} />
+              <StatCard label={pluralWord(detail.sessionCount, "Sessão", "Sessões")} value={String(detail.sessionCount)} />
+              <StatCard label={pluralWord(detail.questionsAnswered, "Questão", "Questões")} value={String(detail.questionsAnswered)} />
               <StatCard
                 label="Acerto"
-                value={detail.accuracy !== null ? `${detail.accuracy}%` : "—"}
+                value={detail.accuracy !== null ? formatPercentPtBr(detail.accuracy) : "—"}
               />
             </div>
 
@@ -97,7 +99,7 @@ export function DayDetailModal({ open, onOpenChange, date }: Props) {
                       key={d.disciplineId}
                       className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2"
                     >
-                      <span className="text-sm font-medium text-foreground truncate mr-2">
+                      <span className="text-sm font-medium text-foreground truncate mr-2" title={d.disciplineName}>
                         {d.disciplineName}
                       </span>
                       <span className="text-xs text-muted-foreground whitespace-nowrap">

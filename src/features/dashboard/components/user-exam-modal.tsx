@@ -116,10 +116,10 @@ export function UserExamModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md p-6 rounded-xl">
+      <DialogContent className="sm:max-w-md p-6 rounded-lg">
         <DialogHeader className="space-y-1 text-left border-b pb-4">
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-primary/10 text-primary">
+            <div className="p-2 rounded-lg bg-primary/10 text-primary">
               <Calendar className="h-5 w-5" />
             </div>
             <div>
@@ -143,7 +143,7 @@ export function UserExamModal({
               value={examName}
               onChange={(e) => setExamName(e.target.value)}
               placeholder="Ex: Analista Tributário - Receita Federal"
-              className="text-xs rounded-xl"
+              className="text-xs rounded-lg"
             />
           </div>
 
@@ -158,7 +158,7 @@ export function UserExamModal({
               value={examDate}
               onChange={(e) => setExamDate(e.target.value)}
               required
-              className="text-xs rounded-xl"
+              className="text-xs rounded-lg"
             />
           </div>
 
@@ -173,7 +173,7 @@ export function UserExamModal({
                 type="time"
                 value={examTime}
                 onChange={(e) => setExamTime(e.target.value)}
-                className="text-xs rounded-xl"
+                className="text-xs rounded-lg"
               />
             </div>
 
@@ -186,7 +186,7 @@ export function UserExamModal({
                 value={examLocation}
                 onChange={(e) => setExamLocation(e.target.value)}
                 placeholder="Ex: Bloco B - Unicamp"
-                className="text-xs rounded-xl"
+                className="text-xs rounded-lg"
               />
             </div>
           </div>
@@ -199,7 +199,7 @@ export function UserExamModal({
                 variant="destructive"
                 onClick={handleDelete}
                 disabled={deleting || loading}
-                className="h-9 px-3 text-xs font-semibold rounded-xl flex items-center gap-1"
+                className="h-9 px-3 text-xs font-semibold rounded-lg flex items-center gap-1"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>{deleting ? "Excluindo..." : "Excluir"}</span>
@@ -209,7 +209,7 @@ export function UserExamModal({
                 type="button"
                 variant="ghost"
                 onClick={() => onOpenChange(false)}
-                className="h-9 text-xs font-semibold rounded-xl"
+                className="h-9 text-xs font-semibold rounded-lg"
               >
                 Cancelar
               </Button>

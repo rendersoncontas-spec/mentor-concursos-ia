@@ -10,7 +10,6 @@ import {
   ExternalLink,
   FileText,
   History,
-  Loader2,
   Pause,
   Play,
   Target,
@@ -38,9 +37,16 @@ import { Metric, MetricStrip } from "@/components/ui/metric"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Progress } from "@/components/ui/progress"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { PlanStatus, PlanType } from "@/domain/study-plan/study-plan.types"
 import { type CatalogTopicWithSubTopics } from "@/domain/topic-catalog/topic-catalog.types"
 import { DisciplineDetailView } from "@/features/disciplines/components/discipline-detail-view"
+import { pluralize } from "@/lib/plural"
+
+/** Percentual em pt-BR (vírgula decimal), sem mudar o valor. */
+function formatPercent(value: number): string {
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+}
 
 function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60)
@@ -210,10 +216,11 @@ export function PlanosView() {
   }
 
   return (
-    <div className="space-y-4 pb-8">
+    // Fase 3 estética (frente E): sem pb próprio — o respiro inferior é só o do <main>.
+    <div className="space-y-5">
       {/* RESUMO — faixa única de métricas (antes: 4 cards iguais) */}
       <MetricStrip>
-        <Metric label="Plano ativo" value={<span className="block truncate">{activePlan?.name || "Nenhum"}</span>} size="sm" />
+        <Metric label="Plano ativo" value={<span className="block truncate" title={activePlan?.name || undefined}>{activePlan?.name || "Nenhum"}</span>} size="sm" />
         <Metric
           label="Carga semanal"
           value={activePlan ? formatMinutes(activePlan.totalMinutes) : "0h"}
@@ -225,7 +232,7 @@ export function PlanosView() {
           label="Aderência real"
           value={
             activePlan?.adherencePercentage !== null && activePlan?.adherencePercentage !== undefined
-              ? `${activePlan.adherencePercentage}%`
+              ? formatPercent(activePlan.adherencePercentage)
               : "—"
           }
           size="sm"
@@ -233,14 +240,58 @@ export function PlanosView() {
       </MetricStrip>
 
       {isLoading && (
-        <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
-          <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-          <p className="text-[13px]">Carregando seus planos…</p>
+        <div className="space-y-5" aria-busy="true" role="status">
+          <span className="sr-only">Carregando seus planos…</span>
+          <section className="space-y-2.5">
+            <Skeleton className="h-5 w-28 rounded-md" />
+            <div className="grid rounded-lg border border-border bg-card lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
+              <div className="min-w-0 space-y-5 p-4">
+                <div className="space-y-2">
+                  <Skeleton className="h-6 w-56 max-w-full rounded-md" />
+                  <Skeleton className="h-4 w-full max-w-xl rounded-md" />
+                  <Skeleton className="h-4 w-2/3 max-w-xl rounded-md" />
+                </div>
+                <div className="grid max-w-xl grid-cols-3 gap-4">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="space-y-1.5">
+                      <Skeleton className="h-3 w-16 rounded-md" />
+                      <Skeleton className="h-5 w-14 rounded-md" />
+                    </div>
+                  ))}
+                </div>
+                <Skeleton className="h-2 w-full max-w-xl rounded-full" />
+                <div className="flex flex-wrap gap-2">
+                  <Skeleton className="h-8 w-40 rounded-md" />
+                  <Skeleton className="h-8 w-36 rounded-md" />
+                </div>
+              </div>
+              <div className="min-w-0 space-y-3 border-t border-border p-4 lg:border-l lg:border-t-0">
+                <Skeleton className="h-3 w-36 rounded-md" />
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="space-y-1.5">
+                    <Skeleton className="h-3 w-full rounded-md" />
+                    <Skeleton className="h-1 w-full rounded-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+          <section className="space-y-2.5">
+            <Skeleton className="h-5 w-52 rounded-md" />
+            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-4 px-4 py-3">
+                  <Skeleton className="h-4 w-1/3 rounded-md" />
+                  <Skeleton className="ml-auto h-3 w-20 rounded-md" />
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       )}
 
       {!isLoading && loadError && (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-5 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-center">
           <p className="text-sm font-medium text-destructive">{loadError}</p>
           <Button onClick={loadPlans} variant="outline" size="sm">
             Tentar novamente
@@ -251,7 +302,7 @@ export function PlanosView() {
       {/* PLANO ATIVO — Fase E: superfície neutra em duas regiões (antes era um
           bloco escuro invertido com ícone gigante e botões em caixa alta). */}
       {!isLoading && !loadError && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {activePlan ? (
             <section aria-labelledby="plano-atual" className="space-y-2.5">
               <h2 id="plano-atual" className="type-h3 text-foreground">
@@ -259,7 +310,7 @@ export function PlanosView() {
               </h2>
 
               <div className="grid rounded-lg border border-border bg-card lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
-                <div className="min-w-0 space-y-5 p-5">
+                <div className="min-w-0 space-y-5 p-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="type-h2 text-foreground">{activePlan.name}</h3>
@@ -299,7 +350,7 @@ export function PlanosView() {
                         {/* Fase H: sem blocos planejados não há aderência ("—"). */}
                         {activePlan.adherencePercentage === null
                           ? "—"
-                          : `${activePlan.adherencePercentage}%`}
+                          : formatPercent(activePlan.adherencePercentage)}
                       </span>
                     </div>
                     <Progress value={activePlan.adherencePercentage ?? 0} />
@@ -350,13 +401,13 @@ export function PlanosView() {
                 </div>
 
                 {/* Maiores cargas semanais */}
-                <div className="hidden min-w-0 space-y-3 border-border p-5 lg:block lg:border-l">
+                <div className="min-w-0 space-y-3 border-t border-border p-4 lg:border-l lg:border-t-0">
                   <p className="type-label">Maiores cargas semanais</p>
                   <div className="space-y-3">
                     {activePlan.disciplines.slice(0, 5).map((d) => (
                       <div key={d.id} className="space-y-1">
                         <div className="flex items-center justify-between gap-3 text-xs">
-                          <span className="truncate text-foreground">{d.name}</span>
+                          <span className="truncate text-foreground" title={d.name}>{d.name}</span>
                           <span className="shrink-0 tabular-nums text-muted-foreground">
                             {formatMinutes(d.weeklyMinutes)}
                           </span>
@@ -379,7 +430,7 @@ export function PlanosView() {
                       onClick={() => setSelectedPlan(activePlan)}
                       className="text-xs font-medium text-primary hover:underline"
                     >
-                      Ver todas as {activePlan.disciplinesCount} disciplinas
+                      Ver todas as {pluralize(activePlan.disciplinesCount, "disciplina", "disciplinas")}
                     </button>
                   )}
                 </div>
@@ -409,7 +460,7 @@ export function PlanosView() {
               </h2>
               {otherPlans.length > 0 && (
                 <span className="text-xs tabular-nums text-muted-foreground">
-                  {otherPlans.length} {otherPlans.length === 1 ? "plano" : "planos"}
+                  {pluralize(otherPlans.length, "plano", "planos")}
                 </span>
               )}
             </div>
@@ -440,15 +491,16 @@ export function PlanosView() {
                           type="button"
                           onClick={() => setSelectedPlan(plan)}
                           className="block max-w-full truncate text-left text-sm font-medium text-foreground hover:underline"
+                          title={plan.name}
                         >
                           {plan.name}
                         </button>
                         <p className="text-xs text-muted-foreground md:hidden">
                           {planTypeLabel(plan.planType)} · {formatMinutes(plan.totalMinutes)} ·{" "}
-                          {plan.disciplinesCount} matérias
+                          {pluralize(plan.disciplinesCount, "matéria", "matérias")}
                         </p>
                       </div>
-                      <span className="hidden truncate text-xs text-muted-foreground md:block">
+                      <span className="hidden truncate text-xs text-muted-foreground md:block" title={planTypeLabel(plan.planType)}>
                         {planTypeLabel(plan.planType)}
                       </span>
                       <span className="hidden md:block">{statusBadge(plan.status)}</span>
@@ -460,7 +512,7 @@ export function PlanosView() {
                       </span>
                       <span className="hidden text-xs tabular-nums text-muted-foreground md:block">
                         {formatDate(plan.generatedAt)}
-                        {plan.versionsCount > 1 && <span className="block">{plan.versionsCount} versões</span>}
+                        {plan.versionsCount > 1 && <span className="block">{pluralize(plan.versionsCount, "versão", "versões")}</span>}
                       </span>
                       <div className="row-span-2 flex items-center justify-end gap-0.5 md:row-span-1">
                         <Button
@@ -503,14 +555,14 @@ export function PlanosView() {
 
       {/* PLAN DETAILS DIALOG */}
       <Dialog open={!!selectedPlan} onOpenChange={() => setSelectedPlan(null)}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0 rounded-xl gap-0 border shadow-xl">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0 rounded-lg gap-0 border shadow-xl">
           {selectedPlan && (
             <div className="flex flex-col">
               {/* DIALOG HEADER */}
-              <div className="bg-slate-900 text-white p-8 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-3">
+              <div className="space-y-4 bg-slate-900 p-4 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-3 pr-8 sm:pr-0">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-3">
                       <h2 className="text-2xl font-semibold tracking-tight">{selectedPlan.name}</h2>
                       {statusBadge(selectedPlan.status)}
                     </div>
@@ -518,26 +570,19 @@ export function PlanosView() {
                       {planTypeLabel(selectedPlan.planType)} · Versão {selectedPlan.version}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {!selectedPlan.active && (
                       <Button
                         onClick={() => handleActivate(selectedPlan.id)}
-                        className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs h-10 px-6 rounded-xl"
+                        className="h-10 rounded-lg bg-emerald-500 px-4 text-xs font-semibold text-white hover:bg-emerald-600 sm:px-6"
                       >
                         ATIVAR PLANO
                       </Button>
                     )}
-                    <Button
-                      variant="outline"
-                      onClick={() => setSelectedPlan(null)}
-                      className="border-slate-700 hover:bg-slate-800 text-white font-semibold text-xs h-10 rounded-xl"
-                    >
-                      FECHAR
-                    </Button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-4 border-t border-slate-800">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-slate-800">
                   <div className="space-y-1">
                     <span className="type-label">
                       Carga Semanal
@@ -563,28 +608,28 @@ export function PlanosView() {
                     <p className="font-semibold text-lg text-emerald-400">
                       {selectedPlan.adherencePercentage === null
                         ? "—"
-                        : `${selectedPlan.adherencePercentage}%`}
+                        : formatPercent(selectedPlan.adherencePercentage)}
                     </p>
                   </div>
                 </div>
               </div>
 
               {/* DIALOG CONTENT */}
-              <div className="p-8 space-y-8 bg-background">
+              <div className="space-y-5 bg-background p-4">
                 {/* ACTIONS BAR */}
-                <div className="flex items-center justify-between pb-6 border-b">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-4">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
                       onClick={() => router.push("/planejamento")}
-                      className="font-semibold text-xs h-9 px-4 rounded-xl flex items-center gap-2"
+                      className="font-semibold text-xs h-9 px-4 rounded-lg flex items-center gap-2"
                     >
                       <ExternalLink className="h-3.5 w-3.5" /> Ajustar no Planejamento
                     </Button>
                     <Button
                       variant="outline"
                       onClick={(e) => handleDuplicate(selectedPlan, e)}
-                      className="font-semibold text-xs h-9 px-4 rounded-xl flex items-center gap-2"
+                      className="font-semibold text-xs h-9 px-4 rounded-lg flex items-center gap-2"
                     >
                       <Copy className="h-3.5 w-3.5" /> Duplicar Estratégia
                     </Button>
@@ -592,7 +637,7 @@ export function PlanosView() {
                   <Button
                     variant="ghost"
                     onClick={(e) => handleDelete(selectedPlan, e)}
-                    className="text-rose-500 font-semibold text-xs h-9 px-4 rounded-xl flex items-center gap-2 hover:bg-rose-50"
+                    className="text-rose-500 font-semibold text-xs h-9 px-4 rounded-lg flex items-center gap-2 hover:bg-rose-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Excluir permanentemente
                   </Button>
@@ -612,12 +657,12 @@ export function PlanosView() {
                       <div
                         key={d.id}
                         onClick={() => openDiscipline(d)}
-                        className="p-4 border rounded-xl hover:border-primary hover:shadow-sm cursor-pointer transition-all flex items-center justify-between group"
+                        className="p-4 border rounded-lg hover:border-primary hover:shadow-sm cursor-pointer transition-all flex items-center justify-between group"
                       >
                         <div className="space-y-0.5">
                           <h4 className="font-semibold text-sm">{d.name}</h4>
                           <p className="type-label">
-                            {d.area || "Geral"} · {d.itemsCount} blocos
+                            {d.area || "Geral"} · {pluralize(d.itemsCount, "bloco", "blocos")}
                           </p>
                         </div>
                         <div className="text-right">
@@ -635,7 +680,7 @@ export function PlanosView() {
 
                 {/* HISTÓRICO DE VERSÕES */}
                 {selectedPlan.previousVersions.length > 0 && (
-                  <div className="space-y-4 pt-6">
+                  <div className="space-y-4">
                     <div className="flex items-center gap-2">
                       <History className="h-4 w-4 text-primary" />
                       <span className="text-[13px] font-semibold">
@@ -643,7 +688,7 @@ export function PlanosView() {
                       </span>
                     </div>
 
-                    <div className="border rounded-xl overflow-hidden">
+                    <div className="border rounded-lg overflow-hidden">
                       <div className="overflow-x-auto">
                       <table className="w-full text-xs min-w-[480px]">
                         <thead>
@@ -671,7 +716,7 @@ export function PlanosView() {
                                 <Button
                                   variant="link"
                                   onClick={() => handleActivate(v.id)}
-                                  className="text-primary font-semibold text-[11px] p-0 h-auto"
+                                  className="text-primary font-semibold text-xs p-0 h-auto"
                                 >
                                   Restaurar
                                 </Button>

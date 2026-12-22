@@ -32,9 +32,10 @@ export default async function MentorPage() {
         icon={Compass}
         title="Mentor de estudos"
         description="Seu momento atual, a partir dos dados que você registrou"
+        containerClassName="max-w-4xl"
       />
       <div className="flex-1 page-container py-5 max-w-4xl">
-        <div className="space-y-6">
+        <div className="space-y-5">
           {result.data ? (
             <MentorOverview
               context={result.data}

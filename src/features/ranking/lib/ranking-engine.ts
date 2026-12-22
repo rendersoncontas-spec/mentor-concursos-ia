@@ -109,8 +109,8 @@ export function formatMetricValue(value: number, metric: RankingMetric): string 
  */
 export function formatAccumulated(minutes: number, metric: RankingMetric): string {
   if (metric === "TEMPO") return formatDuration(minutesToSeconds(minutes))
-  if (metric === "QUESTOES") return `${minutes} questões`
-  return `${minutes} páginas`
+  if (metric === "QUESTOES") return `${minutes} ${minutes === 1 ? "questão" : "questões"}`
+  return `${minutes} ${minutes === 1 ? "página" : "páginas"}`
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────

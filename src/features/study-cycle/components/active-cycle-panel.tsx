@@ -20,6 +20,7 @@ import {
   skipCycleCurrentItemAction,
 } from "@/application/study-cycle/study-cycle.actions"
 import { Button } from "@/components/ui/button"
+import { Metric, MetricStrip } from "@/components/ui/metric"
 import { Card } from "@/components/ui/card"
 import {
   Dialog,
@@ -33,6 +34,7 @@ import type { CycleOverview } from "@/domain/study-cycle/study-cycle.types"
 import { useStudyActions } from "@/features/study-session/components/study-provider"
 import { cn } from "@/lib/utils"
 import { formatDuration, formatDurationMinutes } from "@/lib/format-duration"
+import { pluralWord } from "@/lib/plural"
 
 interface ActiveCyclePanelProps {
   overview: CycleOverview
@@ -95,32 +97,6 @@ function DifficultyBadge({ difficulty }: { difficulty: string }) {
     <span className="text-xs text-muted-foreground">
       Dificuldade: {difficulty}
     </span>
-  )
-}
-
-function MetricStrip({
-  items,
-}: {
-  items: { label: string; value: string | number; unit?: string; valueColor?: string }[]
-}) {
-  return (
-    <div className="grid grid-cols-3 sm:grid-cols-5 gap-y-2 border-y border-border py-2.5">
-      {items.map((m, i) => (
-        <div key={`${m.label}-${i}`} className={cn("min-w-0 px-3", i > 0 && "sm:border-l sm:border-border")}>
-          <span className="block text-xs text-muted-foreground whitespace-nowrap">
-            {m.label}
-          </span>
-          <span className="flex items-baseline gap-0.5 whitespace-nowrap mt-0.5">
-            <span className={cn("text-[15px] font-semibold leading-tight tabular-nums", m.valueColor ?? "text-foreground")}>
-              {m.value}
-            </span>
-            {m.unit && (
-              <span className="text-[10px] font-semibold text-muted-foreground">{m.unit}</span>
-            )}
-          </span>
-        </div>
-      ))}
-    </div>
   )
 }
 
@@ -236,7 +212,7 @@ export function ActiveCyclePanel({
   const remainingRoundMinutes = Math.max(0, totalPlannedMinutesPerRound - totalStudiedMinutesInRound)
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* 1. CICLO ATIVO — cabeçalho, métricas e matéria em foco (Redesign 2.0:
           uma superfície só, estrutura por divisórias em vez de caixas internas) */}
       <Card className="overflow-hidden">
@@ -264,7 +240,7 @@ export function ActiveCyclePanel({
               </h2>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex flex-wrap items-center gap-1">
               {onEditCycle && (
                 <Button
                   variant="ghost"
@@ -314,25 +290,21 @@ export function ActiveCyclePanel({
             </div>
           </div>
 
-          <MetricStrip
-            items={[
-              { label: "Volta", value: `${currentRound}ª` },
-              {
-                label: "Concluídas",
-                value: totalRoundsDone,
-              },
-              { label: "Tempo/volta", value: formatDurationMinutes(totalPlannedMinutesPerRound) },
-              {
-                label: "Restam",
-                value: formatDurationMinutes(remainingRoundMinutes),
-              },
-              {
-                label: "Progresso",
-                value: `${roundProgressPercentage}%`,
-                valueColor: "text-primary",
-              },
-            ]}
-          />
+          <MetricStrip>
+            <Metric label="Volta" value={`${currentRound}ª`} />
+            <Metric label="Concluídas" value={totalRoundsDone} />
+            <Metric
+              label="Tempo/volta"
+              value={formatDurationMinutes(totalPlannedMinutesPerRound)}
+            />
+            <Metric label="Restam" value={formatDurationMinutes(remainingRoundMinutes)} />
+            <Metric
+              label="Progresso"
+              value={`${roundProgressPercentage}%`}
+              tone="primary"
+              className="col-span-2 lg:col-span-1"
+            />
+          </MetricStrip>
 
           <div className="space-y-1.5">
             <div className="h-1 bg-muted rounded-full overflow-hidden">
@@ -342,13 +314,19 @@ export function ActiveCyclePanel({
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground tabular-nums">
-              <span>{formatDurationMinutes(totalStudiedMinutesInRound)} cumpridos</span>
+              <span>
+                {formatDurationMinutes(totalStudiedMinutesInRound)}{" "}
+                {pluralWord(Math.round(totalStudiedMinutesInRound), "cumprido", "cumpridos")}
+              </span>
               {totalExtraMinutesInRound > 0 && (
                 <span className="text-foreground">
                   +{formatDurationMinutes(totalExtraMinutesInRound)} extra
                 </span>
               )}
-              <span>Faltam {formatDurationMinutes(remainingRoundMinutes)}</span>
+              <span>
+                {pluralWord(Math.round(remainingRoundMinutes), "Falta", "Faltam")}{" "}
+                {formatDurationMinutes(remainingRoundMinutes)}
+              </span>
             </div>
           </div>
         </div>
@@ -356,7 +334,7 @@ export function ActiveCyclePanel({
         {/* 2. EM FOCO + PRÓXIMA */}
         {currentItem ? (
           <div className="grid border-t border-border lg:grid-cols-[minmax(0,1.7fr)_minmax(240px,1fr)] lg:divide-x divide-border">
-            <div className="border-l-2 border-primary px-4 py-3.5 space-y-2">
+            <div className="flex h-full flex-col gap-2 border-l-2 border-primary p-4">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-[11px] font-semibold text-primary shrink-0">
                   Em foco
@@ -372,11 +350,17 @@ export function ActiveCyclePanel({
               </div>
 
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <h3 className="truncate text-lg font-semibold text-foreground leading-tight">
+                <h3
+                  className="truncate text-lg font-semibold text-foreground leading-tight"
+                  title={currentItem.disciplineName}
+                >
                   {currentItem.disciplineName}
                 </h3>
                 {currentItem.disciplineArea && (
-                  <span className="truncate text-[13px] text-muted-foreground">
+                  <span
+                    className="truncate text-[13px] text-muted-foreground"
+                    title={currentItem.disciplineArea}
+                  >
                     {currentItem.disciplineArea}
                   </span>
                 )}
@@ -401,12 +385,12 @@ export function ActiveCyclePanel({
                 </div>
                 <span className="text-muted-foreground whitespace-nowrap">
                   {currentItem.remainingMinutesInRound > 0
-                    ? `Faltam ${Math.round(currentItem.remainingMinutesInRound)} min`
+                    ? `${pluralWord(Math.round(currentItem.remainingMinutesInRound), "Falta", "Faltam")} ${Math.round(currentItem.remainingMinutesInRound)} min`
                     : "Meta atingida"}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
+              <div className="mt-auto flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
                 <Button
                   onClick={handleStartStudy}
                   disabled={!isCycleActive || isCurrentItemStudying}
@@ -435,7 +419,7 @@ export function ActiveCyclePanel({
               </div>
             </div>
 
-            <div className="border-t lg:border-t-0 border-border px-4 py-3.5 space-y-1.5">
+            <div className="flex h-full flex-col gap-1.5 border-t border-border p-4 lg:border-t-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="type-label">
                   Próxima
@@ -448,10 +432,16 @@ export function ActiveCyclePanel({
               </div>
               {nextItem ? (
                 <>
-                  <h4 className="truncate text-sm font-semibold text-foreground leading-snug">
+                  <h4
+                    className="truncate text-sm font-semibold text-foreground leading-snug"
+                    title={nextItem.disciplineName}
+                  >
                     {nextItem.disciplineName}
                   </h4>
-                  <p className="truncate text-xs text-muted-foreground leading-tight">
+                  <p
+                    className="truncate text-xs text-muted-foreground leading-tight"
+                    title={`${nextItem.disciplineArea || "Geral"} · ${nextItem.difficulty}`}
+                  >
                     {nextItem.disciplineArea || "Geral"} · {nextItem.difficulty}
                   </p>
                   <div className="flex items-center gap-2 text-xs leading-tight tabular-nums">
@@ -581,11 +571,14 @@ export function ActiveCyclePanel({
                   </span>
 
                   <div className="min-w-0">
-                    <p className={cn(
-                      "text-sm truncate leading-snug",
-                      isCurrent ? "font-semibold text-foreground" : "font-medium text-foreground",
-                      isSkipped && "text-muted-foreground",
-                    )}>
+                    <p
+                      title={item.disciplineName}
+                      className={cn(
+                        "text-sm truncate leading-snug",
+                        isCurrent ? "font-semibold text-foreground" : "font-medium text-foreground",
+                        isSkipped && "text-muted-foreground",
+                      )}
+                    >
                       <span className="text-muted-foreground tabular-nums mr-1.5 font-normal">{index + 1}.</span>
                       {item.disciplineName}
                     </p>

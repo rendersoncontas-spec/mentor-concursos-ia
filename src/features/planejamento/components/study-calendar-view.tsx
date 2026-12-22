@@ -172,7 +172,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
   const formatHoursClean = (minutes: number) => {
     const hrs = Math.floor(minutes / 60)
     const mins = Math.round(minutes % 60)
-    if (hrs === 0) return `${mins}m`
+    if (hrs === 0) return `${mins} min`
     if (mins === 0) return `${hrs}h`
     return `${hrs}h${mins.toString().padStart(2, "0")}m`
   }
@@ -289,11 +289,11 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Calendar Top Controls */}
-      <div className="bg-card border rounded-xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-card border rounded-lg p-4 flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+          <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
             <CalendarIcon className="w-5 h-5" />
           </div>
           <div>
@@ -306,7 +306,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
 
         {/* Controles de Escala (Select com todas as escalas) */}
         <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-end">
-          <div className="flex items-center gap-2 bg-muted px-3 py-1.5 rounded-xl border">
+          <div className="flex items-center gap-2 bg-muted px-3 py-1.5 rounded-lg border">
             <Briefcase className="w-4 h-4 text-primary shrink-0" />
             <select
               aria-label="Escala de trabalho"
@@ -331,7 +331,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
               variant="outline"
               size="icon"
               onClick={handlePrevMonth}
-              className="h-9 w-9 rounded-xl"
+              className="h-9 w-9 rounded-lg"
               aria-label="Mês anterior"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -340,7 +340,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
               variant="outline"
               size="sm"
               onClick={handleGoToday}
-              className="h-9 rounded-xl text-xs font-semibold"
+              className="h-9 rounded-lg text-xs font-semibold"
             >
               Hoje
             </Button>
@@ -348,7 +348,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
               variant="outline"
               size="icon"
               onClick={handleNextMonth}
-              className="h-9 w-9 rounded-xl"
+              className="h-9 w-9 rounded-lg"
               aria-label="Próximo mês"
             >
               <ChevronRight className="h-4 w-4" />
@@ -359,7 +359,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
 
       {/* Informação da Escala Selecionada */}
       {scheduleMode !== "normal" && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
           <div className="flex items-center gap-2">
             <Briefcase className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
@@ -367,7 +367,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <span className="text-[11px] font-semibold">Plantão de referência:</span>
+            <span className="text-xs font-semibold">Plantão de referência:</span>
             <input
               type="date"
               aria-label="Plantão de referência"
@@ -398,9 +398,9 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
       )}
 
       {/* Grid View */}
-      <div className="bg-card border rounded-xl p-4">
+      <div className="rounded-lg border bg-card p-4">
         {/* Days of Week Header */}
-        <div className="grid grid-cols-7 gap-1 mb-2 text-center">
+        <div className="mb-2 grid grid-cols-7 gap-1 text-center">
           {daysOfWeek.map((day, idx) => (
             <div
               key={day}
@@ -414,13 +414,13 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
         </div>
 
         {/* Days Cells */}
-        <div className="grid grid-cols-7 gap-2">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
           {calendarCells.map((cell) => {
             if (cell.isPadding) {
               return (
                 <div
                   key={cell.key}
-                  className="h-28 rounded-xl bg-muted/10 border border-transparent"
+                  className="h-14 rounded-lg border border-transparent bg-muted/10 sm:h-28"
                 />
               )
             }
@@ -437,18 +437,18 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
               scheduleMode === "normal" &&
               !studyDays.includes(WEEKDAY_KEYS[new Date(year, month, dayNum).getDay()] ?? "")
             let dayBadge = (
-              <span className="text-[10px] font-semibold text-muted-foreground">Folga</span>
+              <span className="text-[11px] font-semibold text-muted-foreground">Folga</span>
             )
             if (totalMinutes > 0) {
               dayBadge = (
-                <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-md">
+                <span className="text-[11px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-md">
                   {formatHoursClean(totalMinutes)}
                 </span>
               )
             }
             if (onShift && scheduleMode !== "normal") {
               dayBadge = (
-                <span className="text-[10px] font-semibold text-rose-700 dark:text-rose-400 bg-rose-500/15 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+                <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-400 bg-rose-500/15 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
                   Plantão
                 </span>
               )
@@ -460,7 +460,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                 onClick={() =>
                   setSelectedDayDetail({ dayNum, fullDate: new Date(year, month, dayNum) })
                 }
-                className={`h-28 rounded-xl p-2 border transition-all cursor-pointer flex flex-col justify-between group ${getDayCellClass(isToday, onShift)}`}
+                className={`group flex h-14 cursor-pointer flex-col justify-between rounded-lg border p-1 transition-all sm:h-28 sm:p-2 ${getDayCellClass(isToday, onShift)}`}
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -469,17 +469,25 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                     {dayNum}
                   </span>
 
-                  {dayBadge}
+                  <span className="hidden sm:inline-flex">{dayBadge}</span>
+                  {(totalMinutes > 0 || onShift) && (
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full sm:hidden ${
+                        onShift && scheduleMode !== "normal" ? "bg-rose-500" : "bg-primary"
+                      }`}
+                    />
+                  )}
                 </div>
 
-                <div className="space-y-1 overflow-hidden my-1">
+                <div className="my-1 hidden space-y-1 overflow-hidden sm:block">
                   {onShift && scheduleMode !== "normal" && (
-                    <div className="text-[10px] font-semibold text-rose-700 dark:text-rose-400 bg-rose-500/10 p-1 rounded-md text-center">
+                    <div className="text-[11px] font-semibold text-rose-700 dark:text-rose-400 bg-rose-500/10 p-1 rounded-md text-center">
                       Sem estudos (Plantão 24h)
                     </div>
                   )}
                   {!onShift && isScheduledBreak && (
-                    <div className="text-[10px] font-semibold text-muted-foreground bg-muted p-1 rounded-md text-center">
+                    <div className="text-[11px] font-semibold text-muted-foreground bg-muted p-1 rounded-md text-center">
                       Folga Programada
                     </div>
                   )}
@@ -491,7 +499,8 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                         return (
                           <div
                             key={`${disc.id}-${idx}`}
-                            className="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md flex items-center gap-1 shadow-2xs"
+                            title={disc.disciplineName}
+                            className="text-[11px] font-semibold truncate px-1.5 py-0.5 rounded-md flex items-center gap-1 shadow-2xs"
                             style={{ backgroundColor: chip.background, color: chip.color }}
                           >
                             <span
@@ -504,7 +513,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                         )
                       })}
                       {dayDisciplines.length > 2 && (
-                        <span className="text-[10px] text-muted-foreground font-semibold">
+                        <span className="text-[11px] text-muted-foreground font-semibold">
                           +{dayDisciplines.length - 2} mais
                         </span>
                       )}
@@ -512,7 +521,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                   )}
                 </div>
 
-                <div className="text-[10px] text-muted-foreground font-medium flex items-center justify-between">
+                <div className="hidden items-center justify-between text-[11px] font-medium text-muted-foreground sm:flex">
                   <span>{getDaySummary(onShift, scheduleMode, dayDisciplines.length)}</span>
                 </div>
               </div>
@@ -523,7 +532,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
 
       {/* Day Detail Modal */}
       <Dialog open={Boolean(selectedDayDetail)} onOpenChange={() => setSelectedDayDetail(null)}>
-        <DialogContent className="sm:max-w-md p-6 rounded-xl">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold text-foreground first-letter:uppercase">
               {selectedDayDetail?.fullDate.toLocaleDateString("pt-BR", {
@@ -538,7 +547,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
             {selectedDayDetail && (
               <>
                 {/* Botões de Alteração Rápida de Plantão / Folga */}
-                <div className="flex items-center gap-2 bg-muted p-2 rounded-xl">
+                <div className="flex items-center gap-2 bg-muted p-2 rounded-lg">
                   <span className="text-xs font-semibold text-muted-foreground flex-1">
                     Status deste Dia:
                   </span>
@@ -561,7 +570,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                 </div>
 
                 {isShiftDay(selectedDayDetail.dayNum) && (
-                  <div className="py-8 text-center space-y-2 bg-rose-500/10 rounded-xl border border-rose-500/20">
+                  <div className="py-8 text-center space-y-2 bg-rose-500/10 rounded-lg border border-rose-500/20">
                     <Briefcase className="w-8 h-8 text-rose-500 mx-auto" />
                     <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
                       Dia de Plantão de 24 horas
@@ -590,7 +599,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                       {getDisciplinesForDay(selectedDayDetail.dayNum).map((disc) => (
                         <div
                           key={disc.id}
-                          className="p-3 border rounded-xl flex items-center justify-between bg-muted/20"
+                          className="p-4 border rounded-lg flex items-center justify-between bg-muted/20"
                         >
                           <div className="flex items-center gap-3">
                             <div
@@ -598,7 +607,10 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                               style={{ backgroundColor: disc.color }}
                             />
                             <div>
-                              <h4 className="font-semibold text-sm text-foreground">
+                              <h4
+                                className="truncate font-semibold text-sm text-foreground"
+                                title={disc.disciplineName}
+                              >
                                 {disc.disciplineName}
                               </h4>
                               <span className="text-xs tabular-nums text-muted-foreground flex items-center gap-1">
@@ -618,7 +630,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                                 `/dashboard/study-session?planId=${disc.id}&duration=${disc.durationMinutes}`,
                               )
                             }}
-                            className="font-semibold text-xs rounded-xl"
+                            className="font-semibold text-xs"
                           >
                             <PlayCircle className="w-4 h-4 mr-1" />
                             Estudar

@@ -165,7 +165,10 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
   const openGoalsModal = () => window.dispatchEvent(new CustomEvent("open-dashboard-goals-modal"))
 
   return (
-    <>
+    // Fase 2 estética (frente A): wrapper único em space-y-5 entre as
+    // seções (antes o fragmento deixava "Foco de hoje" colado em "Visão
+    // geral", só com pt-1). O skeleton espelha este mesmo wrapper.
+    <div className="space-y-5">
       {/* Área de destaque: foco de hoje (fora da grade arrastável) */}
       {heroWidgets.length > 0 && (
         <section aria-labelledby="foco-de-hoje" className="space-y-2.5">
@@ -192,28 +195,28 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
       )}
 
       {/* Grade personalizável (arrastar-e-soltar, redimensionar, ocultar) */}
-      {gridWidgets.length > 0 && (
-        <SectionHeader title="Visão geral" className="pt-1" />
-      )}
-      <DashboardDndContext items={gridWidgets} onReorder={handleReorder}>
-        {gridWidgets.map((item) => {
-          const widgetInfo = WIDGET_REGISTRY[item.widget_id]
-          if (!widgetInfo) return null
+      <section aria-label="Visão geral" className="space-y-2.5">
+        {gridWidgets.length > 0 && <SectionHeader title="Visão geral" />}
+        <DashboardDndContext items={gridWidgets} onReorder={handleReorder}>
+          {gridWidgets.map((item) => {
+            const widgetInfo = WIDGET_REGISTRY[item.widget_id]
+            if (!widgetInfo) return null
 
-          const WidgetComponent = widgetInfo.component
+            const WidgetComponent = widgetInfo.component
 
-          return (
-            <SortableWidget key={item.widget_id} id={item.widget_id} colSpan={item.col_span}>
-              <WidgetComponent
-                snapshot={snapshot}
-                colSpan={item.col_span}
-                cycleBlocks={buildCycleBlocks()}
-                onOpenGoalsModal={openGoalsModal}
-              />
-            </SortableWidget>
-          )
-        })}
-      </DashboardDndContext>
+            return (
+              <SortableWidget key={item.widget_id} id={item.widget_id} colSpan={item.col_span}>
+                <WidgetComponent
+                  snapshot={snapshot}
+                  colSpan={item.col_span}
+                  cycleBlocks={buildCycleBlocks()}
+                  onOpenGoalsModal={openGoalsModal}
+                />
+              </SortableWidget>
+            )
+          })}
+        </DashboardDndContext>
+      </section>
 
       <DashboardCustomizationModal
         isOpen={isCustomizationOpen}
@@ -222,6 +225,6 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
         onSave={handleSaveLayout}
         onRestoreDefault={handleRestoreDefault}
       />
-    </>
+    </div>
   )
 }

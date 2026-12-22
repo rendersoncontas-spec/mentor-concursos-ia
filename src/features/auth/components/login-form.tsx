@@ -136,7 +136,7 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
                 <FormLabel className="text-sm font-medium">Senha</FormLabel>
                 <Link
                   href="/forgot-password"
-                  className="text-xs text-primary hover:underline font-medium"
+                  className="text-xs text-primary hover:underline font-medium max-md:inline-flex max-md:min-h-10 max-md:items-center"
                 >
                   Esqueceu sua senha?
                 </Link>
@@ -157,7 +157,7 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors p-1 max-md:right-0 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center"
                     tabIndex={-1}
                   >
                     {showPassword ? (

@@ -265,7 +265,7 @@ export function EditCycleModal({
         </div>
 
         {/* CORPO DO MODAL */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-5">
           {/* INFORMAÇÕES BÁSICAS */}
           <div className="space-y-3">
             <div>
@@ -304,7 +304,7 @@ export function EditCycleModal({
           <div className="space-y-2 pt-2 border-t">
             <label className="text-xs font-semibold text-foreground">Adicionar Matéria à Fila</label>
             <div className="flex gap-2">
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   value={searchTerm}
@@ -327,7 +327,7 @@ export function EditCycleModal({
 
             {/* SUGESTÕES DE AUTOCOMPLETE */}
             {filteredDisciplines.length > 0 && (
-              <div className="max-h-36 overflow-y-auto border rounded-xl p-1 bg-background space-y-0.5 shadow-sm">
+              <div className="space-y-0.5 rounded-lg border bg-background p-1 shadow-sm sm:max-h-36 sm:overflow-y-auto">
                 {filteredDisciplines.slice(0, 5).map((d) => (
                   <button
                     key={d.id}
@@ -336,7 +336,7 @@ export function EditCycleModal({
                     className="w-full text-left px-3 py-1.5 rounded-lg text-xs hover:bg-muted font-medium flex items-center justify-between"
                   >
                     <span>{d.name}</span>
-                    <span className="text-[10px] text-muted-foreground">{d.area || "Geral"}</span>
+                    <span className="text-[11px] text-muted-foreground">{d.area || "Geral"}</span>
                   </button>
                 ))}
               </div>
@@ -354,21 +354,24 @@ export function EditCycleModal({
               </span>
             </div>
 
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+            <div className="space-y-2 pr-1 sm:max-h-80 sm:overflow-y-auto">
               {items.map((item, index) => (
                 <div
                   key={item.id ?? `${item.disciplineId ?? item.disciplineName}-${index}`}
-                  className="p-3 rounded-xl border bg-card/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+                  className="flex rounded-lg border bg-card/60 p-4 flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="text-xs font-semibold text-muted-foreground w-6 text-center">
                       #{index + 1}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-foreground truncate">
+                      <p
+                        className="text-xs font-semibold text-foreground truncate"
+                        title={item.disciplineName}
+                      >
                         {item.disciplineName}
                       </p>
-                      <p className="text-[10px] text-muted-foreground">{item.disciplineArea || "Geral"}</p>
+                      <p className="text-[11px] text-muted-foreground">{item.disciplineArea || "Geral"}</p>
                     </div>
                   </div>
 

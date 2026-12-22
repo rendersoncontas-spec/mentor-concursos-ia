@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
 import {
@@ -89,5 +90,77 @@ describe("edital-topics (fonte única de tópicos)", () => {
     assert.equal(merged[1]?.id, "custom-1000-1")
     assert.equal(merged[2]?.id, "custom-1000-2")
     assert.equal(merged[2]?.number, 3)
+  })
+})
+
+/**
+ * Frente C (Fase 1 estética, bônus de dado): no aceite de 22/12/2026 o
+ * Edital mostrou "0 de 2 / 0%" enquanto Dashboard e Mentor mostraram
+ * 1/2 (50%) para o mesmo concurso ativo. Causa: a página do Edital já
+ * recebia `completedTopics` de `getEditalTopicsForUser` (a mesma leitura
+ * da cobertura do Dashboard/Mentor) e DESCARTAVA — o accordion nascia em
+ * `{}` e dependia de uma segunda leitura no cliente; até ela resolver (ou
+ * se ela falhasse/caísse no fallback legado vazio), a tela afirmava zero.
+ * Este teste trava as três pontas na mesma fonte.
+ */
+describe("consistência Edital × Dashboard/Mentor (1 de 2 tópicos)", () => {
+  it("fixture do aceite: 1 concluído de 2 existentes = 50% na cobertura única", () => {
+    const disciplines = [
+      {
+        id: "d1",
+        name: "Disciplina do aceite",
+        topics: [
+          { id: "t1", number: 1, title: "A", correct: 0, wrong: 0, questions: 0, accuracy: 0, lastStudy: null, studyCount: 0 },
+          { id: "t2", number: 2, title: "B", correct: 0, wrong: 0, questions: 0, accuracy: 0, lastStudy: null, studyCount: 0 },
+        ],
+      },
+    ]
+    const completedTopics = { t1: true }
+    // Dashboard/Mentor: coverage de getEditalTopicsForUser.
+    // Edital: computeTopicCoverage(data, initialCompletedTopics).
+    // Mesmas entradas ⇒ mesmos números, sem estado inicial zerado.
+    const coverage = computeTopicCoverage(disciplines, completedTopics)
+    assert.equal(coverage.topicsCompleted, 1)
+    assert.equal(coverage.topicsTotal, 2)
+    assert.equal(coverage.percentage, 50)
+  })
+
+  it("página do Edital entrega o progresso do servidor ao accordion", () => {
+    const page = readFileSync("src/app/(protected)/edital/page.tsx", "utf8")
+    assert.match(page, /completedTopics: data\.completedTopics/)
+    assert.match(page, /initialCompletedTopics=\{active\.completedTopics\}/)
+  })
+
+  it("accordion nasce com o progresso do servidor e usa a cobertura única", () => {
+    const accordion = readFileSync(
+      "src/features/edital/components/edital-accordion.tsx",
+      "utf8",
+    )
+    assert.match(accordion, /initialCompletedTopics \?\? \{\}/)
+    assert.doesNotMatch(
+      accordion,
+      /useState<Record<string, boolean>>\(\{\}\)/,
+    )
+    assert.match(accordion, /computeTopicCoverage\(data, completedTopics\)/)
+    // Falha na releitura no cliente não apaga a verdade do servidor.
+    assert.match(
+      accordion,
+      /if \(initialCompletedTopics && Object\.keys\(initialCompletedTopics\)\.length > 0\) return/,
+    )
+  })
+
+  it("Dashboard e Mentor/Estatísticas leem a cobertura da mesma fonte", () => {
+    const dashboard = readFileSync(
+      "src/application/dashboard/dashboard.service.ts",
+      "utf8",
+    )
+    assert.match(dashboard, /getEditalTopicsForUser\(supabase, userId\)/)
+    assert.match(dashboard, /editalTopicsOutcome\.value\?\.coverage/)
+    const statistics = readFileSync(
+      "src/application/study-analytics/statistics-center.action.ts",
+      "utf8",
+    )
+    assert.match(statistics, /getEditalTopicsForUser\(supabase, effectiveUserId\)/)
+    assert.match(statistics, /editalData\.coverage\.byDiscipline/)
   })
 })

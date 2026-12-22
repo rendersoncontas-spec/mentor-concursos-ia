@@ -40,15 +40,22 @@ describe("G2.22 — teclado do padrão de abas (APG)", () => {
 })
 
 describe("G2.22 — Dashboard sem flash de 3 colunas no celular", () => {
-  it("a estrutura inicial (antes de medir a tela) se adapta só com CSS e preserva a ordem do layout", () => {
+  it("grade CSS única se adapta só com CSS e preserva a ordem do layout", () => {
     const src = read("src/features/dashboard/components/dashboard-dnd-context.tsx")
-    // Servidor e 1ª renderização do cliente continuam iguais (sem hydration mismatch).
-    assert.match(src, /useState<"mobile" \| "tablet" \| "desktop">\("desktop"\)/)
-    assert.match(src, /const adaptive = breakpoint === "desktop"/)
-    assert.match(src, /"contents xl:flex xl:min-w-0 xl:flex-1 xl:flex-col xl:gap-3"/)
-    assert.match(src, /md:grid md:grid-cols-2 md:items-start xl:flex xl:flex-row/)
-    assert.match(src, /style=\{\{ order: order\.get\(item\.widget_id\) \}\}/)
-    assert.match(src, /new Map\(items\.map\(\(item, index\) => \[item\.widget_id, index\]\)\)/)
+    const grid = read("src/domain/dashboard/dashboard-grid.ts")
+    // Grade com largura real (22/12/2026): sem medir a janela em JS, o HTML
+    // do servidor já é a grade final em qualquer largura — sem flash de 3
+    // colunas no celular, sem hydration mismatch e sem round-robin.
+    assert.doesNotMatch(src, /window\.matchMedia/)
+    assert.doesNotMatch(src, /splitIntoColumns/)
+    assert.match(src, /DASHBOARD_GRID_CLASS/)
+    // Fase 1 estética: 2 colunas só a partir de lg (1024px) — em md (768px)
+    // a sidebar expandida espremia os cards; xl segue com 3 colunas.
+    assert.match(grid, /grid-cols-1 items-stretch gap-3 lg:grid-cols-2 xl:grid-cols-3/)
+    assert.doesNotMatch(grid, /md:grid-cols-2/)
+    // Ordem do DOM = ordem visual: filhos na ordem dos itens, sem `order`.
+    assert.match(src, /\{children\}/)
+    assert.doesNotMatch(src, /style=\{\{ order:/)
   })
 })
 

@@ -95,7 +95,7 @@ export function MentorOverview({ context, analysisSlot }: { context: StudentMent
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <section className="rounded-lg border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
           <div>
@@ -120,7 +120,7 @@ export function MentorOverview({ context, analysisSlot }: { context: StudentMent
           <Metric
             label="Simulados"
             value={pctText(simulations.averageAccuracy)}
-            hint={simulations.count ? `média de ${simulations.count} · último ${pctText(simulations.lastAccuracy)}` : "Nenhum simulado registrado"}
+            hint={simulations.count ? `média de ${pluralize(simulations.count, "simulado", "simulados")} · último ${pctText(simulations.lastAccuracy)}` : "Nenhum simulado registrado"}
           />
           <Metric label="Revisões vencidas" value={reviewsValue} hint={reviewsHint} />
         </MetricStrip>
@@ -162,7 +162,7 @@ export function MentorOverview({ context, analysisSlot }: { context: StudentMent
       <InsightList insights={context.insights} />
       <RecommendationList items={context.recommendations} />
 
-      <p className="type-caption">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         Visão determinística: todos os números vêm do seu histórico registrado no NomeIA (estudos, simulados,
         revisões, ciclo e metas).{analysisSlot ? " Só o bloco “Análise do Mentor”, quando pedido, é texto interpretativo gerado por IA." : ""}
       </p>
@@ -175,9 +175,11 @@ function InsightList({ insights }: { insights: MentorInsight[] }) {
   return (
     <section>
       <SectionHeader title="Pontos para acompanhar" description="Fatos calculados pelo sistema, sem interpretação." />
-      <ul className="mt-3 divide-y rounded-lg border bg-card">
+      {/* Fase 3 estética (frente E): com mais de um item, duas colunas no
+          desktop — a lista única esticava a linha e dobrava a altura. */}
+      <ul className={`mt-3 grid gap-3 ${insights.length > 1 ? "lg:grid-cols-2" : ""}`}>
         {insights.map((i) => (
-          <li key={i.id} className="flex items-start justify-between gap-3 px-4 py-3">
+          <li key={i.id} className="flex items-start justify-between gap-3 rounded-lg border bg-card px-4 py-3">
             <p className="text-sm text-foreground">{i.message}</p>
             {i.priority !== "LOW" && (
               <Badge variant={PRIORITY_VARIANT[i.priority]} className="shrink-0">
@@ -199,9 +201,9 @@ function RecommendationList({ items }: { items: MentorRecommendationCandidate[] 
         title="Próximos passos"
         description="Calculados pelo sistema a partir dos seus dados (sem IA). Nada é alterado automaticamente."
       />
-      <ul className="mt-3 divide-y rounded-lg border bg-card">
+      <ul className={`mt-3 grid gap-3 ${items.length > 1 ? "lg:grid-cols-2" : ""}`}>
         {items.map((r) => (
-          <li key={r.id} className="flex items-start justify-between gap-3 px-4 py-3">
+          <li key={r.id} className="flex items-start justify-between gap-3 rounded-lg border bg-card px-4 py-3">
             <p className="text-sm text-foreground">{r.reason}</p>
             <Badge variant={PRIORITY_VARIANT[r.priority]} className="shrink-0">
               {PRIORITY_LABEL[r.priority]}

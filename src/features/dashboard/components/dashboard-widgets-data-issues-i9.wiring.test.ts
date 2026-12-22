@@ -125,9 +125,9 @@ describe("Fase I.9 — WidgetMetasEstudo distingue 'sem meta configurada' de 'me
   })
 
   it("o texto usa 'indisponível' quando a leitura falhou, e '—' só para ausência real (target null)", () => {
-    assert.match(body, /hoursText = hoursUnavailable \? "indisponível" : hoursPct === null \? "—" : `\$\{hoursPct\}%`/)
-    assert.match(body, /qText = questionsUnavailable \? "indisponível" : qPct === null \? "—" : `\$\{qPct\}%`/)
-    assert.match(body, /daysText = daysUnavailable \? "indisponível" : daysPct === null \? "—" : `\$\{daysPct\}%`/)
+    assert.match(body, /hoursText = hoursUnavailable \? "indisponível" : hoursPct === null \? "—" : formatPercentPtBr\(hoursPct\)/)
+    assert.match(body, /qText = questionsUnavailable \? "indisponível" : qPct === null \? "—" : formatPercentPtBr\(qPct\)/)
+    assert.match(body, /daysText = daysUnavailable \? "indisponível" : daysPct === null \? "—" : formatPercentPtBr\(daysPct\)/)
   })
 
   it("as 3 linhas de progresso exibem as variáveis *Text, não o cálculo bruto de percentage", () => {

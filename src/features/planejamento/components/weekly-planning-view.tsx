@@ -5,8 +5,6 @@ import { useEffect, useState } from "react"
 import {
   Briefcase,
   Calendar as CalendarIcon,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Plus,
   Tag,
@@ -355,24 +353,18 @@ export function WeeklyPlanningView({
     setIsEventModalOpen(false)
   }
 
-  const [activeAgendas, setActiveAgendas] = useState({
-    revisoes: true,
-    historico: true,
-    planejamento: true,
-  })
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* P1.1: erro de leitura ≠ "sem planejamento". Aviso discreto, página segue. */}
       {replanError && (
-        <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+        <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
           {REPLAN_UNAVAILABLE_MESSAGE}
         </div>
       )}
       {/* Legenda de Status de Meta */}
-      <div className="flex items-center justify-between bg-card border rounded-xl p-4 text-xs font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-card p-4 text-xs font-semibold">
         <span className="text-muted-foreground">Status da Meta Diária de Estudo:</span>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold">
             <span className="w-2 h-2 rounded-full bg-success inline-block" />
             Meta Batida
@@ -385,7 +377,7 @@ export function WeeklyPlanningView({
       </div>
 
       {scheduleMode !== "normal" && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs font-semibold text-amber-700 dark:text-amber-300">
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs font-semibold text-amber-700 dark:text-amber-300">
           <div className="flex items-center gap-2">
             <Briefcase className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
@@ -393,7 +385,7 @@ export function WeeklyPlanningView({
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <span className="text-[11px] font-semibold">Plantão de referência:</span>
+            <span className="text-xs font-semibold">Plantão de referência:</span>
             <input
               type="date"
               value={
@@ -422,9 +414,8 @@ export function WeeklyPlanningView({
       )}
 
       {/* Main Weekly Agenda Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* Coluna Esquerda: Grade da Agenda Semanal (3 Colunas no Grid Layout) */}
-        <div className="lg:col-span-3 rounded-xl border bg-card p-5 space-y-4">
+      <div>
+        <div className="space-y-4 rounded-lg border bg-card p-4">
           {/* Header da Agenda com Mês/Ano.
               Fase E: removidos as setas de navegação e o botão "Semanal ▾",
               que não tinham nenhuma ação ligada (a agenda mostra sempre a
@@ -437,7 +428,7 @@ export function WeeklyPlanningView({
 
           {/* Grade dos 7 Dias da Semana */}
           <div className="overflow-x-auto">
-            <div className="grid grid-cols-7 min-w-[720px] border rounded-xl overflow-hidden min-h-[460px]">
+            <div className="grid grid-cols-1 overflow-hidden rounded-lg border sm:min-h-[460px] sm:min-w-[720px] sm:grid-cols-7">
               {daysHeader.map((d) => {
                 const dayDateStr = d.dateStr
                 const isDuty = scheduleMode !== "normal" && isShiftDay(dayDateStr)
@@ -469,14 +460,14 @@ export function WeeklyPlanningView({
                 }
 
                 return (
-                  <div key={d.label} className="border-r last:border-r-0 flex flex-col">
+                  <div key={d.label} className="flex flex-col border-b last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0">
                     {/* Cabeçalho do Dia */}
                     <div
-                      className={`py-2 px-1 text-center text-[11px] border-b flex flex-col items-center justify-center gap-0.5 ${headerStyle}`}
+                      className={`py-2 px-1 text-center text-xs border-b flex flex-col items-center justify-center gap-0.5 ${headerStyle}`}
                     >
                       <span>{d.label}</span>
                       {statusTag && (
-                        <span className="text-[10px] font-semibold opacity-90 tracking-tight">
+                        <span className="text-[11px] font-semibold opacity-90 tracking-tight">
                           {statusTag}
                         </span>
                       )}
@@ -486,14 +477,14 @@ export function WeeklyPlanningView({
                     <div className="p-2 flex-1 space-y-2">
                       {isDuty && (
                         <div className="text-center py-8">
-                          <p className="text-[10px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-500/10 p-2 rounded-md">
+                          <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-500/10 p-2 rounded-md">
                             Sem estudos (Plantão)
                           </p>
                         </div>
                       )}
                       {isOffDay && (
                         <div className="text-center py-8">
-                          <p className="text-[10px] font-semibold text-muted-foreground bg-muted p-2 rounded-md">
+                          <p className="text-xs font-semibold text-muted-foreground bg-muted p-2 rounded-md">
                             Folga Programada
                           </p>
                         </div>
@@ -522,7 +513,8 @@ export function WeeklyPlanningView({
                                 >
                                   <div className="flex items-start justify-between gap-1">
                                     <h4
-                                      className={`text-[11px] font-semibold leading-tight truncate ${
+                                      title={evt.discipline}
+                                      className={`text-xs font-semibold leading-tight truncate ${
                                         isDone
                                           ? "text-emerald-800 dark:text-emerald-300"
                                           : "text-foreground"
@@ -544,7 +536,7 @@ export function WeeklyPlanningView({
                                     </button>
                                   </div>
 
-                                  <div className="flex items-center justify-between text-[10px]">
+                                  <div className="flex items-center justify-between text-[11px]">
                                     <span
                                       className={`font-semibold inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md tabular-nums ${
                                         isDone
@@ -569,128 +561,11 @@ export function WeeklyPlanningView({
           </div>
         </div>
 
-        {/* Coluna Direita: Mini Calendário + Agendas (Screenshot 3) */}
-        <div className="space-y-6">
-          {/* Mini Calendário Mensal */}
-          <div className="rounded-xl border bg-card p-4 space-y-3 text-center">
-            <div className="flex items-center justify-between text-xs font-semibold text-foreground border-b pb-2">
-              <span className="type-label">AGO.</span>
-              <div className="flex items-center gap-1 tabular-nums text-[11px] text-primary">
-                {/* G1.16: setas decorativas (sem navegação) — sem cursor-pointer para não prometer interação. */}
-                <ChevronLeft className="h-3.5 w-3.5 text-muted-foreground/40" aria-hidden />
-                <span>02/08 ~ 08/08</span>
-                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40" aria-hidden />
-              </div>
-            </div>
-
-            {/* Dias da Semana (D S T Q Q S S) */}
-            <div className="grid grid-cols-7 text-[10px] font-semibold text-muted-foreground gap-1">
-              <span>D</span>
-              <span>S</span>
-              <span>T</span>
-              <span>Q</span>
-              <span>Q</span>
-              <span>S</span>
-              <span>S</span>
-            </div>
-
-            {/* Grade Numérica dos Dias do Mês */}
-            <div className="grid grid-cols-7 text-[11px] font-semibold gap-1">
-              <span className="text-muted-foreground">26</span>
-              <span className="text-muted-foreground">27</span>
-              <span className="text-muted-foreground">28</span>
-              <span className="text-muted-foreground">29</span>
-              <span className="text-muted-foreground">30</span>
-              <span className="text-muted-foreground">31</span>
-              <span>1</span>
-
-              {/* Semana Ativa Destacada */}
-              <span className="bg-primary/10 text-primary font-semibold rounded-md py-0.5">2</span>
-              <span className="bg-primary/10 text-primary font-semibold rounded-md py-0.5">3</span>
-              <span className="bg-primary/10 text-primary font-semibold rounded-md py-0.5">4</span>
-              <span className="bg-primary/10 text-primary font-semibold rounded-md py-0.5">5</span>
-              <span className="bg-primary text-primary-foreground font-semibold rounded-md py-0.5 shadow-xs">
-                6
-              </span>
-              <span className="bg-primary/10 text-primary font-semibold rounded-md py-0.5">7</span>
-              <span className="bg-primary/10 text-primary font-semibold rounded-md py-0.5">8</span>
-
-              <span>9</span>
-              <span>10</span>
-              <span>11</span>
-              <span>12</span>
-              <span>13</span>
-              <span>14</span>
-              <span>15</span>
-              <span>16</span>
-              <span>17</span>
-              <span>18</span>
-              <span>19</span>
-              <span>20</span>
-              <span>21</span>
-              <span>22</span>
-              <span>23</span>
-              <span>24</span>
-              <span>25</span>
-              <span>26</span>
-              <span>27</span>
-              <span>28</span>
-              <span>29</span>
-              <span>30</span>
-              <span>31</span>
-            </div>
-          </div>
-
-          {/* Seção MINHAS AGENDAS */}
-          <div className="rounded-xl border bg-card p-4 space-y-3">
-            <span className="type-label block border-b pb-2">
-              MINHAS AGENDAS
-            </span>
-
-            <div className="space-y-2 text-xs font-semibold">
-              <label className="flex items-center gap-2 cursor-pointer text-foreground">
-                <input
-                  type="checkbox"
-                  checked={activeAgendas.revisoes}
-                  onChange={(e) =>
-                    setActiveAgendas({ ...activeAgendas, revisoes: e.target.checked })
-                  }
-                  className="rounded text-primary focus:ring-primary"
-                />
-                <span>Revisões</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer text-foreground">
-                <input
-                  type="checkbox"
-                  checked={activeAgendas.historico}
-                  onChange={(e) =>
-                    setActiveAgendas({ ...activeAgendas, historico: e.target.checked })
-                  }
-                  className="rounded text-primary focus:ring-primary"
-                />
-                <span>Histórico</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer text-foreground">
-                <input
-                  type="checkbox"
-                  checked={activeAgendas.planejamento}
-                  onChange={(e) =>
-                    setActiveAgendas({ ...activeAgendas, planejamento: e.target.checked })
-                  }
-                  className="rounded text-primary focus:ring-primary"
-                />
-                <span>Planejamento</span>
-              </label>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Modal Agendar Estudo / Evento */}
       <Dialog open={isEventModalOpen} onOpenChange={setIsEventModalOpen}>
-        <DialogContent className="sm:max-w-md p-6 rounded-xl">
+        <DialogContent className="sm:max-w-md">
           <div className="space-y-5">
             {/* Header com Ícone de Lixeira no canto esquerdo e Fechar */}
             <div className="flex items-center justify-between border-b pb-3">
@@ -699,7 +574,7 @@ export function WeeklyPlanningView({
                   type="button"
                   onClick={handleDeleteEvent}
                   aria-label="Excluir evento"
-                  className="text-emerald-700 dark:text-emerald-400 hover:text-rose-700 dark:hover:text-rose-400 transition-colors p-1"
+                  className="text-emerald-700 dark:text-emerald-400 hover:text-rose-700 dark:hover:text-rose-400 transition-colors p-1 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center"
                 >
                   <Trash2 className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -718,7 +593,7 @@ export function WeeklyPlanningView({
                   placeholder="Disciplina"
                   value={formDiscipline}
                   onChange={(e) => setFormDiscipline(e.target.value)}
-                  className="border-0 border-b border-primary rounded-none shadow-none px-0 text-sm font-semibold placeholder:text-muted-foreground/60 focus-visible:ring-0"
+                  className="border-0 border-b border-primary rounded-none shadow-none px-0 text-base sm:text-sm font-semibold placeholder:text-muted-foreground/60 focus-visible:ring-0"
                 />
               </div>
 
@@ -730,7 +605,7 @@ export function WeeklyPlanningView({
                   placeholder="00:00"
                   value={formTime}
                   onChange={(e) => setFormTime(e.target.value)}
-                  className="border-0 border-b border-primary rounded-none shadow-none px-0 text-sm font-semibold tabular-nums focus-visible:ring-0"
+                  className="border-0 border-b border-primary rounded-none shadow-none px-0 text-base sm:text-sm font-semibold tabular-nums focus-visible:ring-0"
                 />
               </div>
 
@@ -741,7 +616,7 @@ export function WeeklyPlanningView({
                   type="text"
                   value={formDate}
                   onChange={(e) => setFormDate(e.target.value)}
-                  className="border-0 border-b border-primary rounded-none shadow-none px-0 text-sm font-semibold tabular-nums focus-visible:ring-0"
+                  className="border-0 border-b border-primary rounded-none shadow-none px-0 text-base sm:text-sm font-semibold tabular-nums focus-visible:ring-0"
                 />
               </div>
 
@@ -750,7 +625,7 @@ export function WeeklyPlanningView({
                 <select
                   value={formRepeat}
                   onChange={(e) => setFormRepeat(e.target.value)}
-                  className="w-full border-0 border-b border-primary bg-transparent text-xs font-semibold text-foreground py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  className="w-full border-0 border-b border-primary bg-transparent text-base sm:text-sm font-semibold text-foreground py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer max-md:min-h-10"
                 >
                   <option value="Não se repete">Não se repete</option>
                   <option value="Todos os dias">Todos os dias</option>
@@ -766,7 +641,7 @@ export function WeeklyPlanningView({
                   placeholder="Tópico"
                   value={formTopic}
                   onChange={(e) => setFormTopic(e.target.value)}
-                  className="border-0 border-b border-primary rounded-none shadow-none px-0 text-sm font-semibold focus-visible:ring-0"
+                  className="border-0 border-b border-primary rounded-none shadow-none px-0 text-base sm:text-sm font-semibold focus-visible:ring-0"
                 />
               </div>
             </div>

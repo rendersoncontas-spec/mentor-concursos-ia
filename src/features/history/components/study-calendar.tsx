@@ -22,6 +22,7 @@ import type { StudyHistory } from "@/domain/study-history/study-history.types"
 import { originDisplayName } from "@/features/importacao/lib/origin"
 import { getDayInSaoPaulo } from "@/lib/sao-paulo"
 import { formatDuration, formatDurationMinutes } from "@/lib/format-duration"
+import { pluralize, pluralWord } from "@/lib/plural"
 
 type HistorySession = StudyHistory & {
   disciplines?: { id?: string; name?: string; color_hex?: string | null } | null
@@ -150,22 +151,23 @@ export function StudyCalendar({
   )
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-4">
         <Button
           variant="outline"
           size="sm"
           onClick={handlePrev}
+          aria-label="Mês anterior"
           className="gap-1 h-9 font-semibold text-xs shadow-xs"
           disabled={isLoading}
         >
           <ChevronLeft className="h-4 w-4" />
-          <span>Anterior</span>
+          <span className="hidden sm:inline">Anterior</span>
         </Button>
 
         <div className="text-center">
-          <h2 className="text-lg sm:text-xl font-semibold text-foreground">
+          <h2 className="text-base font-semibold text-foreground sm:text-xl">
             {MONTH_NAMES[currentMonth - 1]} de {currentYear}
           </h2>
           {isLoading && (
@@ -189,10 +191,11 @@ export function StudyCalendar({
             variant="outline"
             size="sm"
             onClick={handleNext}
+            aria-label="Próximo mês"
             className="gap-1 h-9 font-semibold text-xs shadow-xs"
             disabled={isLoading}
           >
-            <span>Próximo</span>
+            <span className="hidden sm:inline">Próximo</span>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
@@ -202,7 +205,7 @@ export function StudyCalendar({
         // G2.24: role="alert" → anunciado pelo leitor de tela assim que aparece.
         <div
           role="alert"
-          className="flex flex-col items-center justify-center gap-2 rounded-xl border border-destructive/40 bg-card px-4 py-10 text-center"
+          className="flex flex-col items-center justify-center gap-2 rounded-lg border border-destructive/40 bg-card px-4 py-10 text-center"
         >
           <AlertTriangle aria-hidden className="h-5 w-5 text-destructive" />
           <h3 className="text-sm font-semibold text-foreground">
@@ -222,7 +225,7 @@ export function StudyCalendar({
       )}
 
       {!hasError && !isLoading && sessions.length === 0 && (
-        <p role="status" className="rounded-xl border bg-card px-4 py-3 text-center text-[13px] text-muted-foreground">
+        <p role="status" className="rounded-lg border bg-card px-4 py-3 text-center text-[13px] text-muted-foreground">
           {filtered
             ? `Nenhum estudo de ${MONTH_NAMES[currentMonth - 1]} de ${currentYear} com os filtros selecionados.`
             : `Nenhum estudo registrado em ${MONTH_NAMES[currentMonth - 1]} de ${currentYear}.`}
@@ -231,7 +234,7 @@ export function StudyCalendar({
 
       {/* Grid */}
       {!hasError && (
-      <div className="rounded-xl border bg-card overflow-hidden">
+      <div className="overflow-hidden rounded-lg border bg-card">
         {/* Days of week */}
         <div className="grid grid-cols-7 border-b bg-muted/30">
           {WEEK_DAYS.map((day) => (
@@ -246,7 +249,7 @@ export function StudyCalendar({
           {blanksBefore.map((b) => (
             <div
               key={`blank-${b}`}
-              className="min-h-[105px] sm:min-h-[125px] border-r border-b p-2 bg-muted/5 last:border-r-0"
+              className="min-h-16 border-r border-b bg-muted/5 p-1.5 last:border-r-0 sm:min-h-[125px] sm:p-2"
             />
           ))}
 
@@ -283,13 +286,13 @@ export function StudyCalendar({
                 onClick={() => hasData && setSelectedDate(dayStr)}
                 disabled={!hasData}
                 className={`
-                  min-h-[105px] sm:min-h-[125px] flex flex-col items-start justify-start p-2.5 border-r border-b last:border-r-0 
+                  min-h-16 sm:min-h-[125px] flex flex-col items-start justify-start p-1.5 sm:p-2.5 border-r border-b last:border-r-0 
                   transition-all relative text-left w-full focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary
                   ${intensityClass}
                   ${isToday ? "ring-2 ring-inset ring-primary z-10" : ""}
                   ${!hasData ? "cursor-default opacity-85" : "cursor-pointer"}
                 `}
-                aria-label={`${day} de ${MONTH_NAMES[currentMonth - 1]} de ${currentYear}. ${hasData ? `${formatDurationMinutes(totalMinutes)} estudados em ${daySessions.length} sessões.` : "Nenhum estudo."}`}
+                aria-label={`${day} de ${MONTH_NAMES[currentMonth - 1]} de ${currentYear}. ${hasData ? `${formatDurationMinutes(totalMinutes)} ${pluralWord(Math.round(totalMinutes), "estudado", "estudados")} em ${pluralize(daySessions.length, "sessão", "sessões")}.` : "Nenhum estudo."}`}
               >
                 <div className="flex items-center justify-between w-full mb-1.5">
                   <span
@@ -301,7 +304,7 @@ export function StudyCalendar({
 
                 {hasData && (
                   <div className="mt-auto w-full space-y-1">
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       {dayColors.map((c) => (
                         <span
                           key={c}
@@ -310,14 +313,14 @@ export function StudyCalendar({
                         />
                       ))}
                     </div>
-                    <div className="text-[11px] font-semibold text-foreground flex items-center gap-1 truncate">
+                    <div className="hidden text-[11px] font-semibold text-foreground sm:flex sm:items-center sm:gap-1 sm:truncate">
                       <BookOpen className="h-3 w-3 shrink-0" /> {daySessions.length} Ativ.
                     </div>
-                    <div className="text-[11px] font-semibold text-foreground flex items-center gap-1 truncate">
+                    <div className="hidden text-[11px] font-semibold text-foreground sm:flex sm:items-center sm:gap-1 sm:truncate">
                       <Timer className="h-3 w-3 shrink-0" /> {formatDurationMinutes(totalMinutes)}
                     </div>
                     {totalQuestions > 0 && (
-                      <div className="text-[10px] font-semibold text-foreground/80 flex items-center gap-1 truncate">
+                      <div className="hidden text-[11px] font-semibold text-foreground/80 sm:flex sm:items-center sm:gap-1 sm:truncate">
                         <FileText className="h-3 w-3 shrink-0" /> {totalQuestions} qst{" "}
                         {totalCorrect > 0 && (
                           <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400">
@@ -374,7 +377,7 @@ export function StudyCalendar({
               return (
                 <div
                   key={session.id}
-                  className="rounded-xl border bg-card p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                  className="flex rounded-lg border bg-card p-4 flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-start gap-3 min-w-0 flex-1">
                     <div
@@ -382,7 +385,10 @@ export function StudyCalendar({
                       style={{ backgroundColor: color }}
                     />
                     <div className="space-y-0.5 min-w-0">
-                      <h4 className="font-semibold text-xs text-foreground truncate">
+                      <h4
+                        className="font-semibold text-xs text-foreground truncate"
+                        title={session.disciplines?.name || "Estudo Livre"}
+                      >
                         {session.disciplines?.name || "Estudo Livre"}
                       </h4>
                       {session.origin_source && (

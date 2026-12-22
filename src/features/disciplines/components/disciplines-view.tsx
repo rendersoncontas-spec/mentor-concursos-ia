@@ -88,7 +88,12 @@ function formatHours(min: number): string {
   if (min <= 0) return "0h"
   const h = Math.floor(min / 60)
   const m = Math.round(min % 60)
-  return h > 0 ? `${h}h${m.toString().padStart(2, "0")}` : `${m}min`
+  return h > 0 ? `${h}h${m.toString().padStart(2, "0")}` : `${m} min`
+}
+
+/** Percentual exibido em pt-BR: decimal com vírgula (ex.: 66,7%), inteiro sem casa. */
+function formatPercent(value: number): string {
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
 }
 
 interface DisciplinesViewProps {
@@ -353,14 +358,17 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
   }
 
   return (
-    <div className="space-y-5 pb-8">
+    <div className="space-y-5">
       {/* BARRA DE CONTEXTO + AÇÕES — Fase E: o título está no cabeçalho fixo;
           aqui ficam o concurso atual, a busca e a ação principal numa só linha
           (antes: banner com H1 repetido + cartão só para o concurso). */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-2.5">
           <ShieldCheck aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <p className="min-w-0 truncate text-[13px] text-muted-foreground">
+          <p
+            className="min-w-0 truncate text-[13px] text-muted-foreground"
+            title={`${targetInfo.name} · Cargo: ${targetInfo.role}`}
+          >
             <span className="font-medium text-foreground">{targetInfo.name}</span>
             <span> · Cargo: {targetInfo.role}</span>
           </p>
@@ -400,7 +408,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
         {/* Fase H: sem questões não há acerto — "—", não "0%". */}
         <Metric
           label="Acerto"
-          value={totalStats.totalQuestions > 0 ? `${totalStats.accuracyPercentage}%` : "—"}
+          value={totalStats.totalQuestions > 0 ? formatPercent(totalStats.accuracyPercentage) : "—"}
         />
         <Metric label="Disciplinas" value={disciplines.length} />
         <div className="col-span-2 min-w-0 space-y-1.5 lg:col-span-1">
@@ -417,7 +425,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
 
       {/* PAINÉIS DE PRIORIDADE E DESEMPENHO */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+        <div className="flex h-full flex-col rounded-lg border border-border bg-card p-4">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
               <Target aria-hidden className="h-4 w-4 text-muted-foreground" />
@@ -426,7 +434,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
             {nextPriority && <StatusBadge status={nextPriority.classification} />}
           </div>
           {nextPriority ? (
-            <div className="space-y-3">
+            <div className="flex flex-1 flex-col gap-3 pt-3">
               <h3 className="type-h2 text-foreground truncate" title={nextPriority.name}>
                 {nextPriority.name}
               </h3>
@@ -440,27 +448,28 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                   {nextPriority.topicsStudied} / {nextPriority.topicsTotal}{" "}
                   {pluralWord(nextPriority.topicsTotal, "tópico", "tópicos")} ·{" "}
                   {pluralize(nextPriority.questionsSolved, "questão", "questões")} ·{" "}
-                  {formatHours(nextPriority.totalMinutes || 0)} estudados
+                  {formatHours(nextPriority.totalMinutes || 0)}{" "}
+                  {pluralWord(nextPriority.totalMinutes || 0, "estudado", "estudados")}
                 </p>
               </div>
-              <Button onClick={() => openDiscipline(nextPriority)} variant="outline" size="sm">
+              <Button onClick={() => openDiscipline(nextPriority)} variant="outline" size="sm" className="mt-auto self-start">
                 Ver disciplina
               </Button>
             </div>
           ) : (
-            <p className="text-[13px] text-muted-foreground">
+            <p className="pt-3 text-[13px] text-muted-foreground">
               Nenhuma disciplina com prioridade no momento. Bons estudos!
             </p>
           )}
         </div>
 
-        <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+        <div className="flex h-full flex-col rounded-lg border border-border bg-card p-4">
           <span className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
             <Trophy aria-hidden className="h-4 w-4 text-muted-foreground" />
             Melhor desempenho
           </span>
           {bestDiscipline ? (
-            <div className="space-y-3">
+            <div className="flex flex-1 flex-col gap-3 pt-3">
               <h3
                 className="type-h2 text-foreground truncate"
                 title={bestDiscipline.name}
@@ -470,7 +479,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
               <div className="flex items-end gap-6">
                 <div>
                   <span className="text-2xl font-semibold tabular-nums text-foreground block leading-none">
-                    {bestDiscipline.accuracy ?? 0}%
+                    {formatPercent(bestDiscipline.accuracy ?? 0)}
                   </span>
                   <span className="type-label">
                     Acerto
@@ -485,12 +494,12 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                   </span>
                 </div>
               </div>
-              <Button onClick={() => openDiscipline(bestDiscipline)} variant="outline" size="sm">
+              <Button onClick={() => openDiscipline(bestDiscipline)} variant="outline" size="sm" className="mt-auto self-start">
                 Ver disciplina
               </Button>
             </div>
           ) : (
-            <p className="text-[13px] text-muted-foreground">
+            <p className="pt-3 text-[13px] text-muted-foreground">
               Responda pelo menos 5 questões em uma disciplina para revelar seu melhor desempenho.
             </p>
           )}
@@ -526,7 +535,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                   type="button"
                   onClick={() => setFilterStatus(value)}
                   aria-pressed={filterStatus === value}
-                  className={`flex-1 whitespace-nowrap rounded-[5px] px-2 py-1 text-xs sm:flex-none sm:px-2.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`flex-1 rounded-[5px] px-2 py-1 text-xs sm:flex-none sm:px-2.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     filterStatus === value
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -617,19 +626,22 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                   </div>
                   <p className="min-w-0 text-xs tabular-nums text-muted-foreground lg:hidden">
                     {pluralize(disc.questionsSolved, "questão", "questões")} ·{" "}
-                    {disc.accuracy !== null && disc.accuracy !== undefined ? `${disc.accuracy}% de acerto` : "sem acerto"} ·{" "}
+                    {disc.accuracy !== null && disc.accuracy !== undefined ? `${formatPercent(disc.accuracy)} de acerto` : "sem acerto"} ·{" "}
                     {formatHours(disc.totalMinutes || 0)}
                   </p>
                   <span className="hidden text-right text-sm tabular-nums text-foreground lg:block">
                     {disc.questionsSolved}
                   </span>
                   <span className="hidden text-right text-sm tabular-nums text-foreground lg:block">
-                    {disc.accuracy !== null && disc.accuracy !== undefined ? `${disc.accuracy}%` : "—"}
+                    {disc.accuracy !== null && disc.accuracy !== undefined ? formatPercent(disc.accuracy) : "—"}
                   </span>
                   <span className="hidden text-right text-sm tabular-nums text-foreground lg:block">
                     {formatHours(disc.totalMinutes || 0)}
                   </span>
-                  <span className="hidden truncate text-xs text-muted-foreground lg:block">
+                  <span
+                    className="hidden truncate text-xs text-muted-foreground lg:block"
+                    title={disc.area || "Geral"}
+                  >
                     {disc.area || "Geral"}
                   </span>
                   <div className="flex items-center justify-end gap-0.5">

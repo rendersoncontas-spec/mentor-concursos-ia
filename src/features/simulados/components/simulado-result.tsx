@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { toast } from "sonner"
+import { pluralize } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 import type { SimuladoResultPayload, ScoreBand, TrendSummary } from "@/domain/simulados/types"
 import {
@@ -74,10 +75,10 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
             <p className="text-[13px] text-foreground font-semibold">Resultado</p>
             <h2 className="text-xl font-semibold tracking-tight">{header.name}</h2>
             <div className="flex flex-wrap gap-1.5">
-              <Badge variant="outline" className="text-[10px] font-semibold">{header.simuladoDate ?? ""}</Badge>
-              {header.examName && <Badge variant="outline" className="text-[10px] font-semibold text-muted-foreground">{header.examName}</Badge>}
+              <Badge variant="outline" className="text-[11px] font-semibold">{header.simuladoDate ?? ""}</Badge>
+              {header.examName && <Badge variant="outline" className="text-[11px] font-semibold text-muted-foreground">{header.examName}</Badge>}
               {scoreMeta && (
-                <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border", scoreMeta.bg, scoreMeta.color)}>
+                <span className={cn("text-[11px] font-semibold px-2 py-0.5 rounded-full border", scoreMeta.bg, scoreMeta.color)}>
                   {scoreMeta.label}
                 </span>
               )}
@@ -135,14 +136,14 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
           )}
 
           {payload.previousAvgAccuracy !== null && (
-            <p className="text-[11px] text-muted-foreground font-semibold flex items-center gap-1.5">
+            <p className="text-xs text-muted-foreground font-semibold flex items-center gap-1.5">
               <Target className="h-3.5 w-3.5" />
               Média dos seus últimos simulados: {Math.round(payload.previousAvgAccuracy)}%
             </p>
           )}
 
           {payload.bests.bestAccuracy && (
-            <p className={`text-[11px] ${TONE.warning} font-semibold flex items-center gap-1.5`}>
+            <p className={`text-xs ${TONE.warning} font-semibold flex items-center gap-1.5`}>
               <Trophy className="h-3.5 w-3.5" />
               Melhor resultado: {Math.round(payload.bests.bestAccuracy.value)}% — {payload.bests.bestAccuracy.name}
             </p>
@@ -160,8 +161,8 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
             {byDiscipline.map((d) => (
               <div key={d.disciplineId ?? d.disciplineName} className="rounded-xl border p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold truncate">{d.disciplineName}</span>
-                  <Badge variant="outline" className="text-[10px] tabular-nums shrink-0">
+                  <span className="text-xs font-semibold truncate" title={d.disciplineName}>{d.disciplineName}</span>
+                  <Badge variant="outline" className="text-[11px] tabular-nums shrink-0">
                     {d.correct}/{d.questions} {d.accuracy !== null ? `· ${Math.round(d.accuracy)}%` : ""}
                   </Badge>
                 </div>
@@ -187,10 +188,10 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
             {byTopic.map((t, i) => (
               <div key={`${t.topicId ?? "null"}-${i}`} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 bg-muted/30">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold truncate">{t.topicName ?? "Sem tópico"}</p>
-                  <p className="text-[10px] text-muted-foreground font-semibold">{t.disciplineName} · {t.questions} questões</p>
+                  <p className="text-xs font-semibold truncate" title={t.topicName ?? "Sem tópico"}>{t.topicName ?? "Sem tópico"}</p>
+                  <p className="text-[11px] text-muted-foreground font-semibold">{t.disciplineName} · {pluralize(t.questions, "questão", "questões")}</p>
                 </div>
-                <Badge variant={t.accuracy !== null && t.accuracy >= 70 ? "secondary" : "outline"} className="text-[10px] tabular-nums shrink-0">
+                <Badge variant={t.accuracy !== null && t.accuracy >= 70 ? "secondary" : "outline"} className="text-[11px] tabular-nums shrink-0">
                   {t.accuracy !== null ? `${Math.round(t.accuracy)}%` : "—"}
                 </Badge>
               </div>
@@ -205,7 +206,7 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
           <h3 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
             <BookOpenCheck className="h-4 w-4" /> Gabarito comentado
           </h3>
-          <Badge variant="outline" className="text-[10px] tabular-nums">{questions.length} questões</Badge>
+          <Badge variant="outline" className="text-[11px] tabular-nums">{pluralize(questions.length, "questão", "questões")}</Badge>
         </div>
 
         <div className="space-y-2">
@@ -237,8 +238,8 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
                     <span className="sr-only">{questionStatusLabel(correct, wrong)}</span>
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-semibold truncate">{q.statement}</span>
-                    <span className="block text-[10px] text-muted-foreground font-semibold">
+                    <span className="block text-xs font-semibold truncate" title={q.statement}>{q.statement}</span>
+                    <span className="block text-[11px] text-muted-foreground font-semibold">
                       {q.disciplineName}{q.topicName ? ` · ${q.topicName}` : ""} · {q.orderIndex + 1}ª
                     </span>
                   </span>
@@ -248,7 +249,7 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
                       <span className="sr-only">(marcada para revisão)</span>
                     </>
                   )}
-                  <span className="text-[10px] font-semibold text-muted-foreground shrink-0">ver detalhes</span>
+                  <span className="text-xs font-semibold text-muted-foreground shrink-0">ver detalhes</span>
                 </button>
 
                 {open && (
@@ -292,7 +293,7 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
                         )}
                       </p>
                       {q.responseTimeSeconds !== null && (
-                        <p className="text-muted-foreground text-[11px]">Tempo de resposta: {q.responseTimeSeconds}s</p>
+                        <p className="text-muted-foreground text-xs">Tempo de resposta: {q.responseTimeSeconds}s</p>
                       )}
                     </div>
 
@@ -307,7 +308,7 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
                       <Button
                         size="sm"
                         variant="outline"
-                        className="rounded-lg text-[11px] font-semibold"
+                        className="rounded-lg text-xs font-semibold"
                         disabled={busyQuestion === q.questionId}
                         onClick={() =>
                           runIntegration(addQuestionToStudyListAction, header.id, q.questionId, "Adicionada à lista de estudos!")
@@ -378,7 +379,7 @@ function TrendBadge({ value, label }: { value: "UP" | "STABLE" | "DOWN" | null; 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 text-[10px] font-semibold px-2.5 py-1 rounded-full border",
+        "inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border",
         value === "UP" && `bg-emerald-500/10 border-emerald-500/40 ${TONE.positive}`,
         value === "DOWN" && `bg-rose-500/10 border-rose-500/40 ${TONE.negative}`,
         value === "STABLE" && "bg-muted border-border text-muted-foreground"

@@ -230,8 +230,8 @@ export function WeeklyGoalsModal({ open, onOpenChange, profile }: WeeklyGoalsMod
               )}
             />
 
-            <div className="flex justify-end pt-4">
-              <Button type="button" variant="ghost" className="mr-2" onClick={() => onOpenChange(false)}>
+            <div className="flex flex-col gap-2 pt-4 sm:flex-row sm:justify-end [&>button]:max-sm:w-full">
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={isSubmitting}>

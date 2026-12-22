@@ -205,6 +205,9 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
     if (isLoading) {
       return (
         <div className="rounded-lg border border-border bg-card divide-y divide-border" aria-busy="true">
+          <div aria-hidden className="hidden border-b border-border bg-muted/40 px-4 py-2 md:block">
+            <div className="h-3 w-24 rounded bg-muted animate-skeleton" />
+          </div>
           {[0, 1, 2].map((i) => (
             <div key={i} className="flex items-center gap-4 px-4 py-3">
               <div className="h-3.5 w-1/3 rounded bg-muted animate-skeleton" />
@@ -281,17 +284,21 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-sm font-medium text-foreground hover:text-primary hover:underline underline-offset-2 line-clamp-1"
+                    title={item.title}
                   >
                     {item.title}
                   </a>
                 ) : (
-                  <span className="text-sm font-medium text-foreground line-clamp-1">{item.title}</span>
+                  <span className="text-sm font-medium text-foreground line-clamp-1" title={item.title}>{item.title}</span>
                 )}
-                <p className="md:hidden text-xs text-muted-foreground truncate">
+                <p
+                  className="md:hidden text-xs text-muted-foreground truncate"
+                  title={[item.disciplineName, item.type, item.dateAdded].filter(Boolean).join(" · ")}
+                >
                   {[item.disciplineName, item.type, item.dateAdded].filter(Boolean).join(" · ")}
                 </p>
               </div>
-              <span className="hidden md:block text-[13px] text-muted-foreground truncate">
+              <span className="hidden md:block text-[13px] text-muted-foreground truncate" title={item.disciplineName || undefined}>
                 {item.disciplineName || "—"}
               </span>
               <span className="hidden md:block">
@@ -363,11 +370,11 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
   const submitLabel = editingItem ? "Salvar alterações" : "Salvar material"
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Actions */}
       {/* Barra de ferramentas: busca + ações (o título está no cabeçalho fixo da página) */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative w-full sm:max-w-sm">
+        <div className="relative w-full sm:max-w-md lg:max-w-lg">
           <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             value={searchTerm}
@@ -378,7 +385,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={() => setIsImportOpen(true)} className="gap-2">
             <Import className="h-4 w-4" />
             Importar histórico
@@ -391,14 +398,14 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
 
       {/* Resumo da biblioteca: uma única superfície com divisórias (não 3 cards repetidos) */}
       <div className="grid grid-cols-3 border-y border-border divide-x divide-border">
-        <div className="px-4 py-2.5 space-y-0.5">
+        <div className="px-4 py-3 space-y-0.5">
           <span className="text-xs text-muted-foreground block">
             Materiais
           </span>
           <span className="text-lg font-semibold text-foreground tabular-nums block">{materials.length}</span>
         </div>
 
-        <div className="px-4 py-2.5 space-y-0.5">
+        <div className="px-4 py-3 space-y-0.5">
           <span className="text-xs text-muted-foreground block">
             PDFs e resumos
           </span>
@@ -407,7 +414,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
           </span>
         </div>
 
-        <div className="px-4 py-2.5 space-y-0.5">
+        <div className="px-4 py-3 space-y-0.5">
           <span className="text-xs text-muted-foreground block">
             Links e vídeos
           </span>

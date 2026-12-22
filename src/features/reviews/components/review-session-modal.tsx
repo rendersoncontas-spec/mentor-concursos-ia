@@ -17,6 +17,7 @@ import {
   type ReviewSourceType,
 } from "@/domain/reviews/models"
 import { useReviewActionsRef } from "@/features/reviews/review-actions"
+import { pluralWord } from "@/lib/plural"
 import { formatStudyDateInSaoPaulo } from "@/lib/sao-paulo"
 
 /** Identificador da resposta: o servidor usa isso para não aplicar duas vezes. */
@@ -41,7 +42,9 @@ function describeSession(
   // não pôde ser lida mostra "—", nunca "0 respondidas".
   const answered = session?.itemsAnswered ?? null
   const done = answered === null ? "—" : String(answered)
-  return `${done} respondidas · ${queue} na fila`
+  const doneLabel =
+    answered === null ? "respondidas" : pluralWord(answered, "respondida", "respondidas")
+  return `${done} ${doneLabel} · ${queue} na fila`
 }
 
 /** Convite do card: revelar, relembrar erros da disciplina ou o tópico. */
@@ -234,7 +237,7 @@ export function ReviewSessionModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Revisão</DialogTitle>
           <DialogDescription>{describeSession(report, card, session)}</DialogDescription>
@@ -339,7 +342,7 @@ export function ReviewSessionModal({
                       className="h-auto flex-col py-2"
                     >
                       <span className="text-[13px] font-medium">{preview?.label}</span>
-                      <span className="text-[11px] font-normal">{preview?.preview}</span>
+                      <span className="text-xs font-normal">{preview?.preview}</span>
                     </Button>
                   )
                 })}

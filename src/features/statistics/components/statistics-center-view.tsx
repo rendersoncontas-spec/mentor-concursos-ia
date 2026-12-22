@@ -12,7 +12,6 @@ import {
   Download,
   Info,
   ListChecks,
-  Loader2,
   RefreshCw,
   Clock3,
   XCircle,
@@ -74,6 +73,8 @@ import {
 } from "@/application/study-analytics/engine/stats-engine"
 import { type StatisticsCenterPayload } from "@/application/study-analytics/statistics-center.action"
 import { Button } from "@/components/ui/button"
+import { Metric, MetricStrip } from "@/components/ui/metric"
+import { Skeleton } from "@/components/ui/skeleton"
 import { buildStatisticsPdf } from "@/features/statistics/lib/statistics-pdf"
 import { pluralize, pluralWord } from "@/lib/plural"
 import { useStatisticsActionsRef } from "@/features/statistics/statistics-actions"
@@ -83,7 +84,6 @@ import {
   DeltaBadge,
   EmptyState,
   HeatmapCalendar,
-  Metric,
   ProgressBar,
   SectionCard,
 } from "./statistics-charts"
@@ -157,6 +157,11 @@ function formatPlanningSubtitle(planning: {
   // S1.3 — mesma terminologia do Planejamento: derivada dos itens = sugerida.
   const goalKind = planning.weeklyTargetSource === "suggested" ? "Meta sugerida" : "Meta semanal"
   return `${goalKind}: ${formatDurationRaw(planning.weeklyTargetMinutes)} · ${questionTarget}${dayTarget}`
+}
+
+/** Percentual/score em pt-BR (vírgula decimal), sem mudar o valor. */
+function formatDecimal(value: number): string {
+  return value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })
 }
 
 function adherenceClass(adherencePct: number): string {
@@ -700,16 +705,77 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
   }
 
   if (loading && !payload) {
+    // Skeleton espelhando o layout real: barra de filtros, seção de tempo
+    // com as duas faixas de métricas, cartões base e gráfico de evolução.
     return (
-      <div role="status" aria-label="Carregando estatísticas" className="flex items-center justify-center p-20">
-        <Loader2 aria-hidden className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div role="status" aria-label="Carregando estatísticas" aria-busy="true" className="space-y-5">
+        <span className="sr-only">Carregando estatísticas…</span>
+        <div className="flex flex-col gap-3 border-b border-border pb-4 2xl:flex-row 2xl:items-end 2xl:justify-between">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+            <div className="space-y-1">
+              <Skeleton className="h-3 w-14 rounded-md" />
+              <Skeleton className="h-8 w-72 max-w-full rounded-md" />
+            </div>
+            <div className="space-y-1">
+              <Skeleton className="h-3 w-16 rounded-md" />
+              <Skeleton className="h-8 w-48 max-w-full rounded-md" />
+            </div>
+            <div className="space-y-1">
+              <Skeleton className="h-3 w-20 rounded-md" />
+              <Skeleton className="h-8 w-40 max-w-full rounded-md" />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Skeleton className="h-8 w-24 rounded-md" />
+            <Skeleton className="h-8 w-20 rounded-md" />
+            <Skeleton className="h-8 w-20 rounded-md" />
+          </div>
+        </div>
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+          <div className="space-y-1.5">
+            <Skeleton className="h-4 w-32 rounded-md" />
+            <Skeleton className="h-3 w-72 max-w-full rounded-md" />
+          </div>
+          <MetricStrip className="-mx-4">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="space-y-1.5">
+                <Skeleton className="h-3 w-16 rounded-md" />
+                <Skeleton className="h-6 w-14 rounded-md" />
+                <Skeleton className="h-3 w-20 rounded-md" />
+              </div>
+            ))}
+          </MetricStrip>
+          <MetricStrip className="-mx-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="space-y-1.5">
+                <Skeleton className="h-3 w-24 rounded-md" />
+                <Skeleton className="h-6 w-14 rounded-md" />
+                <Skeleton className="h-3 w-28 rounded-md" />
+              </div>
+            ))}
+          </MetricStrip>
+        </section>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-3 rounded-lg border border-border bg-card p-4">
+              <Skeleton className="h-4 w-24 rounded-md" />
+              <Skeleton className="h-3 w-full rounded-md" />
+              <Skeleton className="h-3 w-full rounded-md" />
+              <Skeleton className="h-3 w-2/3 rounded-md" />
+            </div>
+          ))}
+        </div>
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+          <Skeleton className="h-4 w-36 rounded-md" />
+          <Skeleton className="h-56 w-full rounded-lg" />
+        </section>
       </div>
     )
   }
 
   if (error && !payload) {
     return (
-      <div role="alert" className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+      <div role="alert" className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
         <p className="font-semibold text-foreground mb-1">
           Não foi possível carregar suas estatísticas
         </p>
@@ -720,18 +786,18 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
   }
 
   return (
-    <div className="space-y-4 pb-8 print:space-y-4">
+    <div className="space-y-5 print:space-y-4">
       {/* ===================== FILTROS (toolbar) ===================== */}
       {/* Fase E — o título da página fica no cabeçalho fixo; aqui ficam só os
           filtros e as ações, numa única barra que quebra de forma previsível. */}
       <div className="flex flex-col gap-3 border-b border-border pb-4 2xl:flex-row 2xl:items-end 2xl:justify-between print:hidden">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <div className="space-y-1">
+          <div className="max-w-full min-w-0 space-y-1">
             <p id="stats-range-label" className="text-xs text-muted-foreground">Período</p>
             <div
               role="group"
               aria-labelledby="stats-range-label"
-              className="inline-flex items-center rounded-md bg-muted p-0.5"
+              className="flex max-w-full items-center overflow-x-auto rounded-md bg-muted p-0.5"
             >
               {RANGES.map((r) => (
                 <button
@@ -752,7 +818,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           </div>
 
           {range === "custom" && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="date"
                 value={customStart}
@@ -777,7 +843,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <select
               value={disciplineId}
               onChange={(e) => setDisciplineId(e.target.value)}
-              className="h-8 w-48 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+              className="h-8 w-48 max-w-[calc(100vw-2rem)] rounded-md border border-input bg-card px-2 text-xs text-foreground"
             >
               <option value="all">Todas</option>
               {disciplineOptions.map((d) => (
@@ -793,7 +859,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <select
               value={studyType}
               onChange={(e) => setStudyType(e.target.value)}
-              className="h-8 w-40 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+              className="h-8 w-40 max-w-[calc(100vw-2rem)] rounded-md border border-input bg-card px-2 text-xs text-foreground"
             >
               <option value="all">Todos</option>
               {typeOptions.map((t) => (
@@ -834,7 +900,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
       </div>
 
       {!hasAnyData && (
-        <div className="rounded-lg border border-dashed border-border p-6 text-center">
+        <div className="rounded-lg border border-dashed border-border p-4 text-center">
           <p className="text-sm font-medium text-foreground mb-1">
             Nenhum estudo registrado no período
           </p>
@@ -852,66 +918,62 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         title="Tempo de estudo"
         subtitle={`Hoje, semana, mês e janelas no período selecionado (fuso ${TIMEZONE.replace("_", " ")})`}
       >
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+        <MetricStrip className="-mx-4">
           <Metric
             label="Hoje"
             value={formatDurationRaw(timeCards.todayMinutes)}
-            sub="sessões de hoje"
-            accent
+            hint="sessões de hoje"
           />
           <Metric
             label="Semana"
             value={formatDurationRaw(timeCards.weekMinutes)}
-            sub={`${WEEK_START_LABEL[weekStartDay] ?? "domingo"} → hoje`}
-            accent
+            hint={`${WEEK_START_LABEL[weekStartDay] ?? "domingo"} → hoje`}
           />
           <Metric
             label="Mês"
             value={formatDurationRaw(timeCards.monthMinutes)}
-            sub="dia 1 → hoje"
-            accent
+            hint="dia 1 → hoje"
           />
           <Metric
             label="Últimos 30d"
             value={formatDurationRaw(timeCards.last30Minutes)}
-            sub="janela móvel"
+            hint="janela móvel"
           />
           <Metric
             label="Últimos 90d"
             value={formatDurationRaw(timeCards.last90Minutes)}
-            sub="janela móvel"
+            hint="janela móvel"
           />
           <Metric
             label="Total no período"
             value={formatDurationRaw(timeCards.totalMinutes)}
-            sub={`${pluralize(timeCards.studiedDayCount, "dia", "dias")} ${pluralWord(timeCards.studiedDayCount, "estudado", "estudados")}`}
-            accent
+            hint={`${pluralize(timeCards.studiedDayCount, "dia", "dias")} ${pluralWord(timeCards.studiedDayCount, "estudado", "estudados")}`}
           />
-        </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        </MetricStrip>
+        <MetricStrip className="-mx-4">
           <Metric
             label="Média por dia estudado"
             value={formatDurationRaw(timeCards.avgPerStudiedDay)}
-            sub="minutos ÷ dias com sessão"
+            hint="minutos ÷ dias com sessão"
           />
           <Metric
             label="Média por dia do período"
             value={formatDurationRaw(timeCards.avgPerPeriodDay)}
-            sub="minutos ÷ dias do período"
+            hint="minutos ÷ dias do período"
           />
           <Metric
             label="Maior dia"
             value={timeCards.bestDay ? formatDurationRaw(timeCards.bestDay.minutes) : "—"}
-            sub={timeCards.bestDay ? formatBRDate(timeCards.bestDay.date) : "sem estudo"}
+            hint={timeCards.bestDay ? formatBRDate(timeCards.bestDay.date) : "sem estudo"}
           />
           <Metric
             label="Menor dia"
             value={timeCards.worstDay ? formatDurationRaw(timeCards.worstDay.minutes) : "—"}
-            sub={timeCards.worstDay ? formatBRDate(timeCards.worstDay.date) : "—"}
+            hint={timeCards.worstDay ? formatBRDate(timeCards.worstDay.date) : "—"}
           />
-        </div>
+        </MetricStrip>
         {timeCards.totalMinutes === 0 && filteredSessions.length > 0 && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Há sessões registradas, mas nenhuma com duração válida no período.
           </p>
         )}
@@ -968,7 +1030,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             </div>
           </div>
           {questionStats.total === 0 && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Acurácia aparece quando houver questões respondidas (manual ou pela plataforma).
             </p>
           )}
@@ -1021,12 +1083,16 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <div className="flex justify-between">
               <span className="text-muted-foreground">Média semanal</span>
               <span className="font-semibold">
-                {frequency.weeklyAvgDays.toFixed(1)}{" "}
-                {pluralWord(frequency.weeklyAvgDays, "dia", "dias")}
+                {/* pt-BR: "0,3 dia" (singular até 1), "2,0 dias" */}
+                {frequency.weeklyAvgDays.toLocaleString("pt-BR", {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}{" "}
+                {frequency.weeklyAvgDays > 0 && frequency.weeklyAvgDays <= 1 ? "dia" : "dias"}
               </span>
             </div>
             {frequency.daysSinceLastStudy !== null && frequency.daysSinceLastStudy > 0 && (
-              <p className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold">
+              <p className="text-xs text-amber-700 dark:text-amber-400 font-semibold">
                 {pluralize(frequency.daysSinceLastStudy, "dia", "dias")} sem estudar
                 {streaks.current === 0 ? " — quebre o ciclo hoje" : ""}
               </p>
@@ -1075,8 +1141,8 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         {topicStats.length === 0 ? (
           <EmptyState title="Sem tópicos" message="Registre tópicos nas sessões (ex.: “Controle de Constitucionalidade”) para ver o desempenho por assunto." />
         ) : (
-          <div className="max-h-96 overflow-auto">
-            <table className="w-full text-xs min-w-[520px]">
+          <div className="overflow-x-auto sm:max-h-96 sm:overflow-auto">
+            <table className="w-full min-w-[640px] text-xs">
               <thead>
                 <tr className="type-label border-b">
                   <th className="py-2.5 px-3 text-left font-semibold">Tópico</th>
@@ -1137,14 +1203,14 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                   <XAxis
                     dataKey="date"
                     tickFormatter={shortDate}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                     tickLine={false}
                     axisLine={false}
                     minTickGap={24}
                   />
                   <YAxis
                     yAxisId="q"
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                     tickLine={false}
                     axisLine={false}
                     width={28}
@@ -1153,7 +1219,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                     yAxisId="a"
                     orientation="right"
                     domain={[0, 100]}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                     tickLine={false}
                     axisLine={false}
                     width={30}
@@ -1208,7 +1274,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         action={
           productivity.score !== null ? (
             <span className="metric-value text-3xl text-foreground">
-              {productivity.score}
+              {formatDecimal(productivity.score)}
             </span>
           ) : null
         }
@@ -1218,12 +1284,12 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <EmptyState title="Produtividade indisponível" message="Complete ao menos 3 sessões no período para calcular o índice de produtividade — a fórmula soma tempo ativo (40%), acurácia (30%), foco (20%) e constância (10%); com menos de 5 questões a acurácia sai e os pesos passam a 40%, 45% e 15%." />
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <MetricStrip className="-mx-4">
             {/* Fase H: pesos e valores conforme o cálculo realmente feito. */}
             <Metric
               label={`Tempo ativo (${productivity.weights?.activeRatio ?? 40}%)`}
-              value={`${productivity.breakdown.activeRatioScore}%`}
-              sub="minutos ativos ÷ duração total"
+              value={`${formatDecimal(productivity.breakdown.activeRatioScore)}%`}
+              hint="minutos ativos ÷ duração total"
             />
             <Metric
               label={
@@ -1234,9 +1300,9 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
               value={
                 productivity.weights?.hasAccuracy === false
                   ? "—"
-                  : `${productivity.breakdown.accuracyScore}%`
+                  : `${formatDecimal(productivity.breakdown.accuracyScore)}%`
               }
-              sub={
+              hint={
                 productivity.weights?.hasAccuracy === false
                   ? "menos de 5 questões no período"
                   : "com ≥5 questões no período"
@@ -1245,9 +1311,9 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <Metric
               label={`Foco (${productivity.weights?.focus ?? 20}%)`}
               value={
-                productivity.weights?.hasFocus === false ? "—" : `${productivity.breakdown.focusScore}%`
+                productivity.weights?.hasFocus === false ? "—" : `${formatDecimal(productivity.breakdown.focusScore)}%`
               }
-              sub={
+              hint={
                 productivity.weights?.hasFocus === false
                   ? "sem foco registrado (conta como 0 no índice)"
                   : "foco médio das sessões"
@@ -1255,10 +1321,10 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             />
             <Metric
               label={`Constância (${productivity.weights?.consistency ?? 10}%)`}
-              value={`${productivity.breakdown.consistencyScore}%`}
-              sub="dias estudados nos últimos 7"
+              value={`${formatDecimal(productivity.breakdown.consistencyScore)}%`}
+              hint="dias estudados nos últimos 7"
             />
-          </div>
+          </MetricStrip>
         )}
       </SectionCard>
 
@@ -1276,11 +1342,11 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
               const style = INSIGHT_STYLES[ins.severity]
               const Icon = style.icon
               return (
-                <div key={ins.id} className={`rounded-xl border p-3.5 flex gap-3 ${style.cls}`}>
+                <div key={ins.id} className={`rounded-lg border p-4 flex gap-3 ${style.cls}`}>
                   <Icon className="h-4 w-4 mt-0.5 shrink-0 text-foreground/70" />
                   <div>
                     <p className="text-xs font-semibold text-foreground">{ins.title}</p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5 leading-relaxed">
+                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
                       {ins.message}
                     </p>
                   </div>
@@ -1332,35 +1398,34 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           <EmptyState title="Sem plano ativo" message="Quando houver um plano ativo, o gráfico mostra o planejado por dia da semana (pela grade do plano) contra o realizado." />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <MetricStrip className="-mx-4">
               <Metric
                 label={planning.weeklyTargetSource === "suggested" ? "Meta sugerida" : "Meta semanal"}
                 value={formatDurationRaw(planning.weeklyTargetMinutes)}
-                sub="minutos planejados"
+                hint="minutos planejados"
               />
               <Metric
                 label="Realizado na semana"
                 value={formatDurationRaw(planning.actualWeekMinutes)}
-                sub={pluralize(planning.actualWeekDays, "dia", "dias")}
-                accent
+                hint={pluralize(planning.actualWeekDays, "dia", "dias")}
               />
               <Metric
                 label="Aderência"
                 value={
                   planning.adherencePct === null ? "—" : `${Math.round(planning.adherencePct)}%`
                 }
-                sub="realizado ÷ meta semanal"
+                hint="realizado ÷ meta semanal"
               />
               <Metric
                 label="Questões da semana"
                 value={String(planning.actualWeekQuestions)}
-                sub={
+                hint={
                   planning.weeklyTargetQuestions > 0
                     ? `meta ${planning.weeklyTargetQuestions}`
                     : "sem meta"
                 }
               />
-            </div>
+            </MetricStrip>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
@@ -1371,13 +1436,13 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                   <XAxis
                     dataKey="date"
                     tickFormatter={shortDate}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                     tickLine={false}
                     axisLine={false}
                     minTickGap={32}
                   />
                   <YAxis
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                     tickLine={false}
                     axisLine={false}
                     width={40}
@@ -1435,16 +1500,16 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           <EmptyState title="Sem edital" message="Adicione um concurso (edital) para acompanhar a cobertura por disciplina." />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <Metric label="Total" value={edital.total} sub="disciplinas no edital" />
+            <MetricStrip className="-mx-4">
+              <Metric label="Total" value={edital.total} hint="disciplinas no edital" />
               <Metric
                 label="Tópicos concluídos"
                 value={`${edital.topicsCompleted}/${edital.topicsTotal}`}
-                sub={edital.topicsTotal > 0 ? "cobertura por tópicos do edital" : "sem tópicos cadastrados"}
+                hint={edital.topicsTotal > 0 ? "cobertura por tópicos do edital" : "sem tópicos cadastrados"}
               />
-              <Metric label="Em estudo" value={edital.studying} sub="status EM_ESTUDO" />
-              <Metric label="Não iniciadas" value={edital.notStarted} sub="status NOT_STARTED" />
-            </div>
+              <Metric label="Em estudo" value={edital.studying} hint="status EM_ESTUDO" />
+              <Metric label="Não iniciadas" value={edital.notStarted} hint="status NOT_STARTED" />
+            </MetricStrip>
             <div role="region" aria-label="Disciplinas do edital (tabela rolável)" tabIndex={0} className="max-h-72 overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
               <table className="w-full text-xs min-w-[480px]">
                 <thead>
@@ -1700,7 +1765,7 @@ function HeatmapLegendNote({ weekStartUnknown = false }: { weekStartUnknown?: bo
     )
   }
   return (
-    <span className="text-[10px] text-muted-foreground">
+    <span className="type-caption">
       níveis por percentil de minutos por dia
     </span>
   )
@@ -1801,13 +1866,13 @@ function EvolutionChart({
               <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                 tickLine={false}
                 axisLine={false}
                 minTickGap={24}
               />
               <YAxis
-                tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                 tickLine={false}
                 axisLine={false}
                 width={38}
@@ -1936,21 +2001,21 @@ function PrioritiesList({ priorities }: { priorities: PriorityItem[] }) {
               {String(i + 1).padStart(2, "0")}
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-xs font-semibold truncate">{p.name}</span>
+              <span className="block text-xs font-semibold truncate" title={p.name}>{p.name}</span>
               {p.reasons.length > 0 && (
-                <span className="block text-[10px] text-muted-foreground truncate">
+                <span className="block text-[11px] text-muted-foreground truncate" title={p.reasons.join(" · ")}>
                   {p.reasons.join(" · ")}
                 </span>
               )}
-              <span className="block text-[11px] text-foreground/80 font-medium truncate">
+              <span className="block text-xs text-foreground/80 font-medium truncate" title={p.action}>
                 → {p.action}
               </span>
             </span>
             <span className="shrink-0 text-right">
               <span className="block text-sm font-semibold tabular-nums text-primary leading-none">
-                {p.score}
+                {formatDecimal(p.score)}
               </span>
-              <span className="block text-[10px] text-muted-foreground tabular-nums">
+              <span className="block text-[11px] text-muted-foreground tabular-nums">
                 /100
               </span>
             </span>
@@ -2044,7 +2109,7 @@ function DisciplinasSection({
           {/* Cabeçalho da lista (desktop; mobile usa linha compacta) */}
           <div
             aria-hidden="true"
-            className="hidden md:grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4.5rem_4rem_5.5rem_10rem] items-center gap-2 px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+            className="hidden md:grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4.5rem_4rem_5.5rem_10rem] items-center gap-2 px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
           >
             <span>Disciplina</span>
             <span className="text-right">Tempo</span>
@@ -2078,13 +2143,16 @@ function DisciplinasSection({
                   >
                     <span className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4.5rem_4rem_5.5rem_10rem] items-center gap-x-2 gap-y-0.5">
                       <span className="min-w-0">
-                        <span className="block text-xs font-semibold truncate">{d.name}</span>
-                        <span className="block text-[10px] text-muted-foreground truncate">
+                        <span className="block text-xs font-semibold truncate" title={d.name}>{d.name}</span>
+                        <span
+                          className="block text-[11px] text-muted-foreground truncate"
+                          title={`${d.area ?? "Geral"} · ${pluralize(d.sessions, "sessão", "sessões")} · ${Math.round(d.shareOfTotalMinutes)}% do tempo${lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}` : ""}`}
+                        >
                           {d.area ?? "Geral"} · {pluralize(d.sessions, "sessão", "sessões")} · {Math.round(d.shareOfTotalMinutes)}% do tempo
-                          {lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${lastStudy}`}` : ""}
+                          {lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}` : ""}
                         </span>
                         {/* Linha compacta mobile: Questões · Acurácia · Erros */}
-                        <span className="block text-[10px] text-muted-foreground md:hidden">
+                        <span className="block text-[11px] text-muted-foreground md:hidden">
                           Questões {d.questions} · Acurácia {d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`} · Erros {d.wrong}
                         </span>
                       </span>
@@ -2130,11 +2198,11 @@ function DisciplinasSection({
                         <div className="flex-1">
                           <ProgressBar pct={pct} height="h-1.5" />
                         </div>
-                        <span className="text-[10px] text-muted-foreground tabular-nums whitespace-nowrap">
-                          {Math.round(d.shareOfTotalMinutes)}% do tempo total · atenção {d.attentionScore}/100
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                          {Math.round(d.shareOfTotalMinutes)}% do tempo total · atenção {formatDecimal(d.attentionScore)}/100
                         </span>
                       </div>
-                      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-[11px]">
+                      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-xs">
                         <div><dt className="text-muted-foreground">Tempo total</dt><dd className="font-semibold">{formatDurationRaw(d.minutes)}</dd></div>
                         <div><dt className="text-muted-foreground">Sessões</dt><dd className="font-semibold">{d.sessions}</dd></div>
                         <div><dt className="text-muted-foreground">Questões</dt><dd className="font-semibold">{d.questions}</dd></div>
@@ -2142,17 +2210,17 @@ function DisciplinasSection({
                         <div><dt className="text-muted-foreground">Erros</dt><dd className="font-semibold text-rose-700 dark:text-rose-400">{d.wrong}</dd></div>
                         <div><dt className="text-muted-foreground">Foco</dt><dd className="font-semibold">{d.focusAvg === null ? "—" : `${Math.round(d.focusAvg)}%`}</dd></div>
                         <div><dt className="text-muted-foreground">Tendência</dt><dd className="font-semibold"><TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} /></dd></div>
-                        <div><dt className="text-muted-foreground">Atenção</dt><dd className="font-semibold">{d.attentionScore}/100</dd></div>
+                        <div><dt className="text-muted-foreground">Atenção</dt><dd className="font-semibold">{formatDecimal(d.attentionScore)}/100</dd></div>
                         <div><dt className="text-muted-foreground">Páginas</dt><dd className="font-semibold">{d.pages}</dd></div>
                         <div><dt className="text-muted-foreground">Flashcards</dt><dd className="font-semibold">{d.flashcards}</dd></div>
-                        <div><dt className="text-muted-foreground">Último estudo</dt><dd className="font-semibold">{lastStudy === null ? "nunca" : lastStudy === "hoje" ? "hoje" : `há ${lastStudy}`}</dd></div>
+                        <div><dt className="text-muted-foreground">Último estudo</dt><dd className="font-semibold">{lastStudy === null ? "nunca" : lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}</dd></div>
                       </dl>
                       <SimuladoDisciplineSummary
                         analysis={simuladoByDiscipline.get(d.disciplineId)}
                         unavailable={simuladosUnavailable}
                       />
                       {(mergedNames[d.disciplineId] ?? []).length > 0 && (
-                        <p className="mt-1.5 text-[10px] text-muted-foreground">
+                        <p className="mt-1.5 text-xs text-muted-foreground">
                           Inclui também: {(mergedNames[d.disciplineId] ?? []).join(", ")} (mesma matéria no catálogo).
                         </p>
                       )}
@@ -2177,14 +2245,14 @@ function SimuladoDisciplineSummary({
   unavailable: boolean
 }) {
   if (unavailable) {
-    return <p className="mt-1.5 text-[10px] text-muted-foreground">Simulados indisponíveis no momento.</p>
+    return <p className="mt-1.5 text-xs text-muted-foreground">Simulados indisponíveis no momento.</p>
   }
   if (!analysis) return null
   const evolution = analysis.evolutionPp
   let evolutionLabel = "—"
   if (evolution !== null) evolutionLabel = `${evolution > 0 ? "+" : ""}${evolution.toFixed(1).replace(".", ",")} p.p.`
   return (
-    <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1 border-t border-border/40 pt-1.5 text-[11px]">
+    <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1 border-t border-border/40 pt-1.5 text-xs">
       <div><dt className="text-muted-foreground">Simulados</dt><dd className="font-semibold">{analysis.simuladosCount}</dd></div>
       <div><dt className="text-muted-foreground">Média nos simulados</dt><dd className="font-semibold">{analysis.accuracy === null ? "—" : `${Math.round(analysis.accuracy)}%`}</dd></div>
       <div><dt className="text-muted-foreground">Evolução</dt><dd className="font-semibold">{evolutionLabel}</dd></div>
@@ -2255,7 +2323,7 @@ function ErrorMap({
         <div className="space-y-2">
           {byDiscipline.slice(0, 5).map((d) => (
             <div key={d.disciplineId} className="flex items-center gap-2 text-xs">
-              <span className="w-40 truncate font-semibold">{d.name}</span>
+              <span className="w-28 min-w-0 shrink truncate font-semibold sm:w-40" title={d.name}>{d.name}</span>
               <div className="flex-1 h-2 bg-muted/40 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-accent rounded-full"
@@ -2276,7 +2344,7 @@ function ErrorMap({
                 key={`${t.disciplineId}-${t.topicName}`}
                 className="flex items-center justify-between text-xs border border-border/40 rounded-md px-2.5 py-1.5"
               >
-                <span className="truncate font-medium">
+                <span className="truncate font-medium" title={`${t.topicName} · ${t.disciplineName}`}>
                   {t.topicName} <span className="text-muted-foreground">· {t.disciplineName}</span>
                 </span>
                 <span className="font-semibold text-rose-700 dark:text-rose-400">
@@ -2320,26 +2388,25 @@ function RevisionSection({
       )}
       {revision !== null && (revision.totalPending > 0 || revision.completedLast30 > 0) && (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <Metric label="Pendentes" value={revision.totalPending} sub="em fila" />
+          <MetricStrip className="-mx-4">
+            <Metric label="Pendentes" value={revision.totalPending} hint="em fila" />
             <Metric
               label="Atrasadas"
               value={revision.overdue}
-              sub="vencidas"
-              accent={revision.overdue > 0}
+              hint="vencidas"
             />
-            <Metric label="Para hoje" value={revision.dueToday} sub="vencimento de hoje" />
-            <Metric label="Concluídas 30d" value={revision.completedLast30} sub="últimos 30 dias" />
+            <Metric label="Para hoje" value={revision.dueToday} hint="vencimento de hoje" />
+            <Metric label="Concluídas 30d" value={revision.completedLast30} hint="últimos 30 dias" />
             <Metric
               label="Taxa de conclusão"
               value={
                 revision.completionRate === null ? "—" : `${Math.round(revision.completionRate)}%`
               }
-              sub="concluídas ÷ (concluídas + pendentes)"
+              hint="concluídas ÷ (concluídas + pendentes)"
             />
-          </div>
+          </MetricStrip>
           {revision.byDiscipline.length > 0 && (
-            <div role="region" aria-label="Revisões por disciplina (tabela rolável)" tabIndex={0} className="max-h-56 overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <div role="region" aria-label="Revisões por disciplina (tabela rolável)" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:max-h-56 sm:overflow-auto">
               <table className="w-full text-xs min-w-[380px]">
                 <thead>
                   <tr className="type-label border-b">
@@ -2387,7 +2454,7 @@ const CMP_COLUMNS: { key: CmpKey; label: string }[] = [
 function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
   return (
     <div role="region" aria-label="Comparação entre períodos (tabela rolável)" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-      <table className="w-full text-xs">
+      <table className="w-full min-w-[720px] text-xs">
         <thead>
           <tr className="type-label border-b">
             <th className="py-2.5 px-3 text-left font-semibold">Comparação</th>
@@ -2403,13 +2470,13 @@ function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
             <tr key={r.id} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
               <td className="py-2.5 px-3">
                 <p className="font-semibold">{r.label}</p>
-                <p className="text-[10px] text-muted-foreground">{r.detail}</p>
+                <p className="text-[11px] text-muted-foreground">{r.detail}</p>
               </td>
               {CMP_COLUMNS.map((c) => {
                 const m = r.metrics[c.key]
                 const isPp = c.key === "accuracy" || c.key === "focus"
                 return (
-                  <td key={c.key} className="py-2.5 px-1.5 text-right">
+                  <td key={c.key} className="whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums">
                     <p className="font-semibold">{metricCmpValue(m, c.key)}</p>
                     <p>
                       <DeltaBadge delta={m?.delta ?? null} suffix={isPp ? "pp" : ""} />
@@ -2430,12 +2497,12 @@ function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
 function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
   if (!analysis.hasEnoughData || !analysis.overallBest) {
     return (
-      <div className="rounded-xl border border-border/60 bg-muted/5 p-4 mb-4">
+      <div className="rounded-lg border border-border/60 bg-muted/5 p-4">
         <div className="flex items-center gap-2 mb-2">
           <Clock3 aria-hidden className="h-4 w-4 text-muted-foreground" />
           <p className="text-xs font-semibold">Análise de melhor horário</p>
         </div>
-        <p className="text-[11px] text-muted-foreground leading-relaxed">
+        <p className="text-xs text-muted-foreground leading-relaxed">
           {analysis.notEnoughDataMessage ??
             "Ainda não temos dados suficientes para identificar seu melhor horário."}
         </p>
@@ -2448,9 +2515,9 @@ function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
   const ba = analysis.bestByAccuracy
 
   return (
-    <div className="space-y-4 mb-4">
+    <div className="space-y-4">
       {/* === DESTAQUE: MELHOR HORÁRIO === */}
-      <div className="rounded-xl border border-primary/40 bg-primary/5 p-4">
+      <div className="rounded-lg border border-primary/40 bg-primary/5 p-4">
         <div className="flex items-center gap-2 mb-3">
           <Clock3 aria-hidden className="h-4 w-4 text-primary" />
           <p className="text-xs font-semibold text-foreground">Melhor horário para você</p>
@@ -2461,7 +2528,7 @@ function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
           <span className="text-sm tabular-nums text-muted-foreground">{ob.range}</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <p className="type-label">
               Foco médio
@@ -2494,14 +2561,14 @@ function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
           </div>
         </div>
 
-        <p className="text-[11px] text-muted-foreground mt-3 leading-relaxed">
+        <p className="text-xs text-muted-foreground mt-3 leading-relaxed">
           {analysis.recommendation}
         </p>
       </div>
 
       {/* === MELHOR FOCO & MELHOR ACERTO === */}
       {(bf || ba) && bf?.period !== ba?.period && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 divide-y sm:divide-y-0 sm:divide-x divide-border/60">
+        <div className={bf && ba ? "grid grid-cols-1 gap-3 divide-y divide-border/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0" : ""}>
           {bf && (
             <div className="pt-3 sm:pt-0 sm:pr-3">
               <p className="type-label">
@@ -2530,12 +2597,12 @@ function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
       )}
 
       {/* === TABELA COMPARATIVA === */}
-      <div className="rounded-xl border border-border/60 overflow-hidden">
+      <div className="rounded-lg border border-border/60 overflow-hidden">
         <div className="px-3 py-2 border-b border-border/40 bg-muted/5">
           <p className="text-xs font-semibold text-foreground">Desempenho por horário</p>
         </div>
         <div role="region" aria-label="Desempenho por horário (tabela rolável)" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-          <table className="w-full text-xs">
+          <table className="w-full min-w-[640px] text-xs">
             <thead>
               <tr className="type-label border-b">
                 <th className="py-2.5 px-3 text-left font-semibold">Horário</th>
@@ -2554,7 +2621,7 @@ function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
                     key={b.period}
                     className={`border-b border-border/20 transition-colors ${isBest ? "bg-primary/5" : "hover:bg-muted/20"}`}
                   >
-                    <td className="py-2.5 px-3 tabular-nums font-semibold">{b.range}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums">{b.range}</td>
                     <td className="py-2.5 px-3">
                       <span className="font-semibold">{b.label}</span>
                       {isBest && (
@@ -2577,7 +2644,7 @@ function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
                         {b.accuracy !== null ? `${Math.round(b.accuracy)}%` : "—"}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold">
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">
                       {formatDurationRaw(b.totalMinutes)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-semibold">{b.sessions}</td>
@@ -2595,7 +2662,7 @@ function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
             return (
               <div
                 key={b.period}
-                className={`text-[10px] ${isBest ? "text-primary font-semibold" : "text-muted-foreground"}`}
+                className={`text-xs ${isBest ? "text-primary font-semibold" : "text-muted-foreground"}`}
               >
                 <span className="tabular-nums">{b.range}</span>
                 {" — "}
@@ -2629,7 +2696,7 @@ function HoursSection({ hours, empty }: { hours: HourBucket[]; empty: boolean })
       {hours.map((h) => (
         <div
           key={h.period}
-          className={`rounded-lg border p-3 ${h.best ? "border-emerald-500/40 bg-emerald-500/5" : "border-border/60"}`}
+          className={`rounded-lg border p-4 ${h.best ? "border-emerald-500/40 bg-emerald-500/5" : "border-border/60"}`}
         >
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold">{h.label}</p>
@@ -2650,7 +2717,7 @@ function HoursSection({ hours, empty }: { hours: HourBucket[]; empty: boolean })
             </div>
             <span className="text-xs font-semibold tabular-nums">{formatDurationRaw(h.minutes)}</span>
           </div>
-          <div className="grid grid-cols-3 gap-2 mt-2 text-[11px]">
+          <div className="grid grid-cols-3 gap-2 mt-2 text-xs">
             <div>
               <p className="text-muted-foreground">Sessões</p>
               <p className="font-semibold">{h.sessions}</p>
@@ -2667,13 +2734,13 @@ function HoursSection({ hours, empty }: { hours: HourBucket[]; empty: boolean })
             </div>
           </div>
           {h.best && h.questions >= 5 && (
-            <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-1.5">
+            <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1.5">
               Melhor desempenho registrado (maior acurácia com ≥ 5 questões) — considere fixar a
               prática nesse horário.
             </p>
           )}
           {h.best && h.questions < 5 && (
-            <p className="text-[10px] text-muted-foreground mt-1.5">
+            <p className="text-xs text-muted-foreground mt-1.5">
               Período com mais tempo de estudo. Nenhum período tem 5 ou mais questões para comparar
               acurácia.
             </p>

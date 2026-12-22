@@ -107,7 +107,7 @@
     --sidebar-accent:      30 10% 93%;
     --sidebar-border:      30 8% 88%;
     --sidebar-width:       232px; /* V2.5: 256 → 232 (mais área útil em notebooks de 1366 px) */
-    --sidebar-width-collapsed: 76px;
+    --sidebar-width-collapsed: 60px; /* Fase 2 estética: igual ao w-[60px] forçado no sidebar recolhido */
 
     /* Fase E — largura máxima da área de conteúdo das páginas (depois da
        sidebar). Grande o suficiente para aproveitar monitores de 1600–1920px,

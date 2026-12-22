@@ -14,6 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { pluralize } from "@/lib/plural"
 
 export function PedirEditalView() {
   const [requests, setRequests] = useState<EditalRequestItem[]>([])
@@ -124,7 +125,7 @@ export function PedirEditalView() {
   const renderContent = () => {
     if (isLoading) {
       return (
-        <div className="rounded-xl border bg-card p-6 flex flex-col items-center justify-center text-center space-y-3 my-4">
+        <div className="rounded-lg border bg-card p-4 flex flex-col items-center justify-center text-center space-y-3">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
           <p className="text-xs text-muted-foreground font-medium">Carregando seus pedidos...</p>
         </div>
@@ -133,15 +134,12 @@ export function PedirEditalView() {
 
     if (loadError) {
       return (
-        <div className="rounded-xl border bg-card p-6 flex flex-col items-center justify-center text-center space-y-3 my-4">
+        <div className="rounded-lg border bg-card p-4 flex flex-col items-center justify-center text-center space-y-3">
           <h3 className="text-lg font-semibold text-foreground">
             Não foi possível carregar os pedidos
           </h3>
           <p className="text-xs text-muted-foreground font-medium">{loadError}</p>
-          <Button
-            onClick={loadRequests}
-            className="mt-2"
-          >
+          <Button onClick={loadRequests}>
             Tentar novamente
           </Button>
         </div>
@@ -150,7 +148,7 @@ export function PedirEditalView() {
 
     if (filteredRequests.length === 0) {
       return (
-        <div className="rounded-xl border bg-card p-6 flex flex-col items-center justify-center text-center space-y-3 my-4">
+        <div className="rounded-lg border bg-card p-4 flex flex-col items-center justify-center text-center space-y-3">
           <div className="space-y-1 max-w-md">
             <h3 className="text-lg font-semibold text-foreground">Nenhum pedido de edital ainda</h3>
             <p className="text-xs text-muted-foreground font-medium">
@@ -158,10 +156,7 @@ export function PedirEditalView() {
             </p>
           </div>
 
-          <Button
-            onClick={() => setIsModalOpen(true)}
-            className="mt-2"
-          >
+          <Button onClick={() => setIsModalOpen(true)}>
             Pedir agora
           </Button>
         </div>
@@ -169,13 +164,13 @@ export function PedirEditalView() {
     }
 
     return (
-      <div className="rounded-xl border bg-card overflow-hidden">
+      <div className="rounded-lg border bg-card overflow-hidden">
         <div className="p-4 border-b bg-card flex items-center justify-between">
           <h3 className="text-[13px] font-semibold text-foreground">
             MEUS PEDIDOS DE EDITAIS
           </h3>
-          <Badge variant="outline" className="text-[10px] font-semibold">
-            {filteredRequests.length} pedidos
+          <Badge variant="outline" className="text-[11px] font-semibold">
+            {pluralize(filteredRequests.length, "pedido", "pedidos")}
           </Badge>
         </div>
 
@@ -199,7 +194,7 @@ export function PedirEditalView() {
                   <td className="px-3 py-3 text-center">
                     <Badge
                       variant="secondary"
-                      className={`font-semibold text-[10px] ${statusBadgeClass(req.status)}`}
+                      className={`font-semibold text-[11px] ${statusBadgeClass(req.status)}`}
                     >
                       {req.status}
                     </Badge>
@@ -228,7 +223,7 @@ export function PedirEditalView() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold text-foreground">Pedidos de Editais</h1>
 
@@ -325,7 +320,7 @@ export function PedirEditalView() {
                   maxLength={100}
                   className="w-full bg-transparent border-b border-primary text-xs font-semibold text-foreground py-1.5 focus:outline-none resize-none h-16 placeholder:text-muted-foreground/50"
                 />
-                <div className="text-right text-[10px] text-muted-foreground tabular-nums">
+                <div className="text-right text-[11px] text-muted-foreground tabular-nums">
                   {description.length}/100
                 </div>
               </div>
@@ -350,7 +345,7 @@ export function PedirEditalView() {
                 </label>
               </div>
 
-              <p className="text-[11px] text-muted-foreground font-medium leading-relaxed pt-1">
+              <p className="text-xs text-muted-foreground font-medium leading-relaxed pt-1">
                 Preencha o nome do edital e informe ao menos o link ou um PDF. Isso ajuda nosso time
                 a localizar o edital correto com mais rapidez e precisão. O prazo de análise é de
                 até 5 dias úteis.

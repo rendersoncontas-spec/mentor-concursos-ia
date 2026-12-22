@@ -77,13 +77,13 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
   return (
     <div
       className={cn(
-        "p-3.5 space-y-2.5 flex flex-col h-full w-full",
+        "p-4 space-y-2.5 flex flex-col h-full w-full",
         !embedded && "rounded-lg border border-border bg-card",
         className,
       )}
     >
       {/* Card Header */}
-      <div className="flex items-center justify-between border-b pb-1.5">
+      <div className="flex min-h-8 items-center justify-between border-b pb-2">
         <div className="flex items-center gap-1.5">
           <BellRing className="h-3.5 w-3.5 text-muted-foreground" />
           <h3 className="text-[13px] font-semibold text-foreground">
@@ -111,7 +111,7 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
             <h4 className="font-medium text-[13px] text-foreground leading-snug">
               Nenhum lembrete criado
             </h4>
-            <p className="text-[11px] text-muted-foreground leading-snug">
+            <p className="text-xs text-muted-foreground leading-snug">
               Anote inscrições, provas, simulados ou metas.
             </p>
           </div>
@@ -149,9 +149,9 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
                   )}
                 </button>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold truncate text-foreground">{item.title}</p>
+                  <p className="text-xs font-semibold truncate text-foreground" title={item.title}>{item.title}</p>
                   {item.dueDate && (
-                    <span className="text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
                       <Calendar className="h-3 w-3" /> {item.dueDate}
                     </span>
                   )}

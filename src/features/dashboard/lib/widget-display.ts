@@ -8,10 +8,19 @@ import type { HeatmapDay, TimeSeriesDataPoint } from "@/application/study-analyt
 
 const WEEKDAY_SHORT = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"] as const
 
+/**
+ * Percentual exibido em pt-BR: decimal com vírgula ("12,5%"), inteiro sem
+ * casa decimal ("12%"). Só formata o texto — o valor calculado não muda, e
+ * larguras de barra (style) continuam usando o número bruto.
+ */
+export function formatPercentPtBr(value: number): string {
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+}
+
 /** "12%" ou "—" quando não existe base para o percentual. */
 export function percentOrDash(value: number | null | undefined, hasBase = true): string {
   if (!hasBase || value === null || value === undefined || !Number.isFinite(value)) return "—"
-  return `${value}%`
+  return formatPercentPtBr(value)
 }
 
 /**

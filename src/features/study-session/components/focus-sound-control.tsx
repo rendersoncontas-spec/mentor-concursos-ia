@@ -50,7 +50,7 @@ export function FocusSoundControl({
           onValueChange={(val) => onSelectSound(val as FocusSoundId)}
         >
           <SelectTrigger
-            className="h-7 text-[11px] flex-1 min-w-0"
+            className="h-7 text-xs flex-1 min-w-0"
             aria-label="Som de foco"
           >
             <SelectValue placeholder="Som de foco" />
@@ -98,7 +98,7 @@ export function FocusSoundControl({
             className="flex-1"
             aria-label="Volume do som de foco"
           />
-          <span className="text-[10px] tabular-nums font-semibold w-7 text-right shrink-0">
+          <span className="text-[11px] tabular-nums font-semibold w-8 text-right shrink-0">
             {volume}%
           </span>
         </div>

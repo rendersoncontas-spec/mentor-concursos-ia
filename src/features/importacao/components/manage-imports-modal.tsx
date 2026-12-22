@@ -135,18 +135,18 @@ export function ManageImportsModal({
           </p>
 
           {loading && (
-            <div className="flex items-center justify-center py-10">
+            <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           )}
           {!loading && imports.length === 0 && (
-            <div className="rounded-xl border bg-card p-8 text-center space-y-3">
+            <div className="rounded-xl border bg-card p-6 text-center space-y-3">
               <Database className="h-8 w-8 text-muted-foreground/30 mx-auto" />
               <p className="text-sm font-semibold text-foreground">Nenhuma importação encontrada</p>
               {loadError ? (
-                <p className="text-[11px] font-semibold text-rose-600">{loadError}</p>
+                <p className="text-xs font-semibold text-rose-600">{loadError}</p>
               ) : (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Importe seu histórico de outra plataforma para começar.
                 </p>
               )}
@@ -184,7 +184,7 @@ export function ManageImportsModal({
                       <Button
                         variant="outline"
                         size="sm"
-                        className="text-[10px] font-semibold gap-1 h-7"
+                        className="text-xs font-semibold gap-1 h-7"
                         onClick={() => {
                           window.location.assign(`/dashboard/history?import=${item.id}`)
                         }}
@@ -195,7 +195,7 @@ export function ManageImportsModal({
                       <Button
                         variant="outline"
                         size="sm"
-                        className="text-[10px] font-semibold gap-1 h-7 text-rose-600 border-rose-200 hover:bg-rose-50"
+                        className="text-xs font-semibold gap-1 h-7 text-rose-600 border-rose-200 hover:bg-rose-50"
                         onClick={() => setConfirmingDeleteId(item.id)}
                       >
                         <Trash2 className="h-3 w-3" />
@@ -209,7 +209,7 @@ export function ManageImportsModal({
                       <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
                         EXCLUIR IMPORTAÇÃO?
                       </p>
-                      <p className="text-[11px] text-rose-700 dark:text-rose-300 leading-relaxed">
+                      <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
                         Você está prestes a excluir {item.sessionCount} registro
                         {item.sessionCount !== 1 ? "s" : ""} importado
                         {item.sessionCount !== 1 ? "s" : ""} do{" "}
@@ -220,7 +220,7 @@ export function ManageImportsModal({
                         <Button
                           variant="outline"
                           size="sm"
-                          className="flex-1 text-[11px] font-semibold"
+                          className="flex-1 text-xs font-semibold"
                           onClick={() => setConfirmingDeleteId(null)}
                           disabled={deletingId !== null}
                         >
@@ -228,7 +228,7 @@ export function ManageImportsModal({
                         </Button>
                         <Button
                           size="sm"
-                          className="flex-1 text-[11px] font-semibold bg-rose-600 hover:bg-rose-700 text-white"
+                          className="flex-1 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white"
                           disabled={deletingId !== null}
                           onClick={() => void handleDeleteBatch(item.id)}
                         >
@@ -262,11 +262,11 @@ export function ManageImportsModal({
                   <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
                     Excluir todos os dados importados?
                   </p>
-                  <p className="text-[11px] text-rose-700 dark:text-rose-300 leading-relaxed">
+                  <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
                     Isso removerá as sessões importadas para sua conta de todas as origens (
                     {totalSessions} sessão{totalSessions !== 1 ? "es" : ""} no total):
                   </p>
-                  <ul className="text-[11px] text-rose-700 dark:text-rose-300 space-y-0.5">
+                  <ul className="text-xs text-rose-700 dark:text-rose-300 space-y-0.5">
                     {perOriginSummary().map(([name, count]) => (
                       <li key={name} className="flex justify-between font-semibold">
                         <span>{name}:</span>
@@ -277,7 +277,7 @@ export function ManageImportsModal({
                   <Button
                     size="sm"
                     variant="outline"
-                    className="text-[11px] font-semibold border-rose-300 text-rose-700 hover:bg-rose-100"
+                    className="text-xs font-semibold border-rose-300 text-rose-700 hover:bg-rose-100"
                     onClick={() => setConfirmAllStep(1)}
                   >
                     Continuar
@@ -291,7 +291,7 @@ export function ManageImportsModal({
                     Esta ação removerá todas as sessões importadas da sua conta e não poderá ser
                     desfeita.
                   </p>
-                  <p className="text-[11px] text-rose-700 dark:text-rose-300 leading-relaxed">
+                  <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
                     Estudos criados normalmente no Nomeia, sessões do cronômetro e dados de outros
                     usuários não serão afetados.
                   </p>
@@ -299,7 +299,7 @@ export function ManageImportsModal({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="flex-1 text-[11px] font-semibold"
+                      className="flex-1 text-xs font-semibold"
                       onClick={() => setConfirmAllStep(0)}
                       disabled={deletingAll}
                     >
@@ -307,7 +307,7 @@ export function ManageImportsModal({
                     </Button>
                     <Button
                       size="sm"
-                      className="flex-1 text-[11px] font-semibold bg-rose-600 hover:bg-rose-700 text-white"
+                      className="flex-1 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white"
                       disabled={deletingAll}
                       onClick={() => void handleDeleteAll()}
                     >

@@ -1158,7 +1158,7 @@ export function StudyRegisterModal({
               BODY (FORMULÁRIO PRINCIPAL)
               ═══════════════════════════════════════════════════════════════ */}
           {savedConfirmation ? (
-            <div className="flex flex-col items-center text-center gap-4 px-4 py-10">
+            <div className="flex flex-col items-center text-center gap-4 px-4 py-6">
               <CheckCircle2 aria-hidden className="w-8 h-8 text-success" />
               <div className="space-y-1.5">
                 <h3 className="text-[15px] font-semibold text-foreground">Sessão concluída</h3>
@@ -1169,7 +1169,7 @@ export function StudyRegisterModal({
               <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border border-y border-border w-full max-w-md">
                 <div className="p-3">
                   <div className="text-xs text-muted-foreground">Disciplina</div>
-                  <div className="font-semibold text-sm truncate">{savedConfirmation.disciplineName}</div>
+                  <div className="font-semibold text-sm truncate" title={savedConfirmation.disciplineName}>{savedConfirmation.disciplineName}</div>
                 </div>
                 <div className="p-3">
                   <div className="text-xs text-muted-foreground">Tempo</div>
@@ -1327,7 +1327,7 @@ export function StudyRegisterModal({
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: selectedColor }}
                           />
-                          <span className="text-[15px] font-semibold text-foreground truncate">
+                          <span className="text-[15px] font-semibold text-foreground truncate" title={watchDisciplineName}>
                             {watchDisciplineName}
                           </span>
                         </div>
@@ -1426,7 +1426,7 @@ export function StudyRegisterModal({
                               name="technique"
                               render={({ field }) => (
                                 <Select onValueChange={field.onChange} value={field.value} disabled={Boolean(session?.isActive)}>
-                                  <SelectTrigger id={techniqueId} disabled={Boolean(session?.isActive)} title={session?.isActive ? "Técnica da sessão em andamento" : undefined} className="h-7 text-[11px] w-[130px] rounded-lg">
+                                  <SelectTrigger id={techniqueId} disabled={Boolean(session?.isActive)} title={session?.isActive ? "Técnica da sessão em andamento" : undefined} className="h-7 text-xs w-[130px] rounded-lg">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent className="z-[200]">
@@ -1598,7 +1598,7 @@ export function StudyRegisterModal({
                     )}
 
                     {!isManualMode && timerConfig && session?.isActive && (
-                      <p className="text-[11px] text-muted-foreground text-center tabular-nums">
+                      <p className="text-xs text-muted-foreground text-center tabular-nums">
                         Ciclos concluídos: {completedCycles} · Descanso: {formatClock(breakSeconds)} (não conta como estudo nem pausa)
                       </p>
                     )}
@@ -1780,7 +1780,7 @@ export function StudyRegisterModal({
                         <FormItem className="space-y-1.5">
                           <FormLabel className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                             <span>Anotações</span>
-                            <span className="text-[10px] text-muted-foreground font-normal">
+                            <span className="text-[11px] text-muted-foreground font-normal">
                               (opcional)
                             </span>
                           </FormLabel>
@@ -1808,7 +1808,7 @@ export function StudyRegisterModal({
                           className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: selectedColor }}
                         />
-                        <span className="truncate max-w-[150px]">
+                        <span className="truncate max-w-[150px]" title={watchDisciplineName || "Sem disciplina"}>
                           {watchDisciplineName || "Sem disciplina"}
                         </span>
                       </div>

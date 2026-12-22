@@ -95,13 +95,18 @@ for (const size of SIZES) {
       await page.goto("/e2e-harness/dashboard")
       await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible()
       await page.waitForLoadState("networkidle")
-      // A grade chega do servidor com 3 colunas e passa para 1/2/3 conforme a
-      // largura assim que hidrata (dashboard-dnd-context.tsx) — espera a troca.
+      // Grade CSS única com largura real (22/12/2026): trilhas computadas
+      // 1 até lg, 2 em lg (1024), 3 em xl (1280) — filhos são os cards.
       let expectedColumns = 1
       if (size.width >= 1280) expectedColumns = 3
-      else if (size.width >= 768) expectedColumns = 2
+      else if (size.width >= 1024) expectedColumns = 2
       await expect
-        .poll(() => page.locator("[data-dashboard-grid]").first().evaluate((el) => el.children.length))
+        .poll(() =>
+          page
+            .locator("[data-dashboard-grid]")
+            .first()
+            .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length),
+        )
         .toBe(expectedColumns)
       await expectNoHorizontalOverflow(page)
       await expectControlsInsideViewport(page)

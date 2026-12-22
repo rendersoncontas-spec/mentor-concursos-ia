@@ -139,13 +139,17 @@ useEffect(() => {
   }
 
   return (
-     <header className="sticky top-0 z-40 flex h-14 w-full min-w-0 items-center gap-2 overflow-x-clip border-b border-border bg-background px-2 sm:px-3 md:px-6">
+     <header className="sticky top-0 z-40 w-full min-w-0 overflow-x-clip border-b border-border bg-background">
+       {/* Fase 1 estética (frente A): o conteúdo do header usa o mesmo
+           .page-container das páginas — alinhado ao conteúdo no celular
+           e sem esticar além dele em telas ultralargas. */}
+       <div className="page-container flex h-14 min-w-0 items-center gap-2">
        {/* Esquerda: Menu Hamburger — identidade fica só no Sidebar */}
        {onOpenMenu && (
          <button
            type="button"
            onClick={onOpenMenu}
-          className="h-9 w-9 shrink-0 rounded-md text-foreground hover:bg-muted transition-colors flex items-center justify-center cursor-pointer md:hidden"
+          className="h-9 w-9 shrink-0 rounded-md text-foreground hover:bg-muted transition-colors flex items-center justify-center cursor-pointer md:hidden max-md:h-10 max-md:w-10"
            aria-label="Abrir menu de navegação"
            title="Abrir menu"
          >
@@ -175,7 +179,7 @@ useEffect(() => {
         {/* Botão Notificações */}
         <button
           onClick={() => toast.info("Nenhuma nova notificação no momento.")}
-          className="h-9 w-9 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors relative shrink-0 flex items-center justify-center"
+          className="h-9 w-9 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors relative shrink-0 flex items-center justify-center max-md:h-10 max-md:w-10"
           title="Notificações"
           aria-label="Notificações"
         >
@@ -215,7 +219,7 @@ useEffect(() => {
           <button
             ref={menuButtonRef}
             onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-            className="ml-1 h-8 w-8 rounded-full border border-border bg-muted text-muted-foreground flex items-center justify-center hover:border-foreground/30 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background overflow-hidden"
+            className="ml-1 h-8 w-8 rounded-full border border-border bg-muted text-muted-foreground flex items-center justify-center hover:border-foreground/30 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background overflow-hidden max-md:h-10 max-md:w-10"
             title="Menu do usuário"
             aria-label="Menu do usuário"
             aria-haspopup="menu"
@@ -236,7 +240,7 @@ useEffect(() => {
           </button>
 
           {isUserMenuOpen && (
-            <div role="menu" className="absolute right-0 mt-2 w-60 rounded-lg border border-border bg-popover p-1 shadow-lg z-50 text-foreground">
+            <div role="menu" className="absolute right-0 mt-2 w-60 rounded-lg border border-border bg-popover p-1 shadow-lg z-50 text-foreground max-md:[&_button]:min-h-10">
               {/* Identificação da conta (nome + e-mail), sem saudação. */}
               <div className="px-2.5 py-2 mb-1 border-b border-border">
                 <p className="text-[13px] font-medium text-foreground truncate">{userName}</p>
@@ -364,7 +368,6 @@ useEffect(() => {
                 placeholder="Ex: Auditor Fiscal - Receita Federal 2026"
                 value={editalRequestInput}
                 onChange={(e) => setEditalRequestInput(e.target.value)}
-                className="text-sm"
                 autoFocus
               />
             </div>
@@ -398,6 +401,7 @@ useEffect(() => {
         logoutAction={logoutAction}
         onCloseAutoFocus={returnFocusToMenuButton}
       />
-    </header>
+       </div>
+     </header>
   )
 }

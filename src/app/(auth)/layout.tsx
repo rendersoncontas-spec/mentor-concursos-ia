@@ -5,7 +5,7 @@ import { Check } from "lucide-react"
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen grid lg:grid-cols-12 bg-background font-sans">
+    <div className="min-h-dvh grid lg:grid-cols-12 bg-background font-sans">
       {/* Lado esquerdo — apresentação sóbria do produto (Redesign 2.0).
           Removidos: gradiente radial, manchas desfocadas, selo com ícone de
           "brilho", depoimento sem fonte verificável ("Aluno Aprovado · 1º
@@ -66,7 +66,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </div>
 
       {/* Lado Direito - Container de Formulários (5 cols) */}
-      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-6 sm:p-12 lg:p-16 min-h-screen">
+      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-6 sm:p-12 lg:p-16 min-h-dvh">
         {/* Top Header Mobile */}
         <div className="flex items-center justify-between lg:hidden mb-8">
           <Link href="/login" className="flex items-center gap-3 font-semibold text-lg text-foreground">

@@ -204,14 +204,14 @@ export function TopicAutocomplete({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handlePick(index)}
                   className={cn(
-                    "w-full text-left px-3 py-1.5 text-sm transition-colors",
+                    "w-full text-left px-3 py-1.5 text-sm transition-colors max-md:min-h-10",
                     index === highlightIndex ? "bg-accent text-accent-foreground" : "text-popover-foreground"
                   )}
                 >
                   {candidate.isSubTopic ? (
                     <span className="flex flex-col">
                       <span>{candidate.label}</span>
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         Subtópico de {candidate.parentName}
                       </span>
                     </span>
@@ -226,7 +226,7 @@ export function TopicAutocomplete({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => void handleCreate()}
                   className={cn(
-                    "w-full flex items-center gap-1.5 px-3 py-1.5 text-sm text-primary font-medium transition-colors border-t mt-1",
+                    "w-full flex items-center gap-1.5 px-3 py-1.5 text-sm text-primary font-medium transition-colors border-t mt-1 max-md:min-h-10",
                     highlightIndex >= candidates.length && "bg-accent"
                   )}
                 >

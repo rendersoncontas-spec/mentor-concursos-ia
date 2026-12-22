@@ -24,11 +24,13 @@ export function SectionHeader({
 }: SectionHeaderProps) {
   return (
     <div className={cn("flex items-end justify-between gap-3", className)} {...props}>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <Heading className="text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">{title}</Heading>
         {description && <p className="type-secondary mt-0.5">{description}</p>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && (
+        <div className="shrink-0 max-sm:[&_button:has(svg)]:gap-0 max-sm:[&_button:has(svg)]:px-2.5 max-sm:[&_button:has(svg)]:text-[0px] max-sm:[&_a:has(svg)]:gap-0 max-sm:[&_a:has(svg)]:px-2.5 max-sm:[&_a:has(svg)]:text-[0px]">{action}</div>
+      )}
     </div>
   )
 }

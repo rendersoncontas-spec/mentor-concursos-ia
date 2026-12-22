@@ -52,7 +52,7 @@ export function DashboardCustomizationModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl flex flex-col max-h-[85vh] p-0">
+      <DialogContent className="max-w-2xl flex flex-col p-0">
         <DialogHeader className="p-6 pb-0">
           <DialogTitle>Personalizar Home</DialogTitle>
           <DialogDescription>
@@ -68,41 +68,44 @@ export function DashboardCustomizationModal({
               if (!widgetInfo) return null
 
               return (
-                <div key={item.widget_id} className="flex items-center justify-between p-3 border rounded-xl bg-muted/10 mb-3">
-                  <div className="flex-1">
+                <div key={item.widget_id} className="flex flex-col gap-3 p-3 border rounded-lg bg-muted/10 mb-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex-1 min-w-0">
                     <h4 className="font-semibold text-sm text-foreground">{widgetInfo.name}</h4>
                     <p className="text-xs text-muted-foreground">{widgetInfo.description}</p>
                   </div>
                   
-                  <div className="flex items-center gap-4">
-                    {/* Size Selector */}
-                    <div className="hidden sm:flex items-center gap-1 bg-muted p-1 rounded-lg">
+                  <div className="flex items-center justify-between gap-4 sm:justify-start">
+                    {/* Size Selector — Fase 1 estética (frente A): P/M/G visível
+                        também no celular (antes hidden abaixo de sm). */}
+                    <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
                       <button
                         onClick={() => handleColSpanChange(item.widget_id, 1)}
-                        className={`font-semibold px-2 py-1 text-[10px] rounded-md transition-colors ${item.col_span === 1 ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`font-semibold px-2 py-1 text-xs rounded-md transition-colors max-md:min-h-10 max-md:min-w-10 ${item.col_span === 1 ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                       >
                         P
                       </button>
                       <button
                         onClick={() => handleColSpanChange(item.widget_id, 2)}
-                        className={`font-semibold px-2 py-1 text-[10px] rounded-md transition-colors ${item.col_span === 2 ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`font-semibold px-2 py-1 text-xs rounded-md transition-colors max-md:min-h-10 max-md:min-w-10 ${item.col_span === 2 ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                       >
                         M
                       </button>
                       <button
                         onClick={() => handleColSpanChange(item.widget_id, 3)}
-                        className={`font-semibold px-2 py-1 text-[10px] rounded-md transition-colors ${item.col_span === 3 ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`font-semibold px-2 py-1 text-xs rounded-md transition-colors max-md:min-h-10 max-md:min-w-10 ${item.col_span === 3 ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                       >
                         G
                       </button>
                     </div>
 
-                      <input
-                        type="checkbox"
-                        checked={item.visible}
-                        onChange={(e) => handleToggleVisibility(item.widget_id, e.target.checked)}
-                        className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-                      />
+                      <label className="flex items-center justify-center max-md:h-10 max-md:w-10">
+                        <input
+                          type="checkbox"
+                          checked={item.visible}
+                          onChange={(e) => handleToggleVisibility(item.widget_id, e.target.checked)}
+                          className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary max-md:h-5 max-md:w-5"
+                        />
+                      </label>
                   </div>
                 </div>
               )

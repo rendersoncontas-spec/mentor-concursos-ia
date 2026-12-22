@@ -79,21 +79,21 @@ export function formatTimerClock(totalSeconds: number): string {
 }
 
 /**
- * Formata uma duração em MINUTOS como "Xh Ymin" / "Xh" / "Ymin" — extraída
+ * Formata uma duração em MINUTOS como "Xh Y min" / "Xh" / "Y min" — extraída
  * de duas implementações locais idênticas, uma em study-plan/page.tsx e
  * outra em study-plan-week.tsx (Fase 4 da auditoria de estabilização).
- * Comportamento preservado byte a byte em relação às implementações
- * originais. NÃO é a mesma convenção de formatDurationMinutes acima (essa
- * usa espaço antes de "min" e não faz padding do minuto) — mantida como
- * função separada de propósito para não alterar a apresentação visual
- * dessas duas telas.
+ * Espaço entre número e "min" desde a Fase 3 da estética.
+ * NÃO é a mesma convenção de formatDurationMinutes acima (essa é
+ * compacta, sem espaço, ex.: "1h30m", e faz padding do minuto) —
+ * mantida como função separada de propósito.
  *
- * Exemplos: 0 → "0min"; 45 → "45min"; 60 → "1h"; 90 → "1h 30min".
+ *
+ * Exemplos: 0 → "0 min"; 45 → "45 min"; 60 → "1h"; 90 → "1h 30 min".
  */
 export function formatPlanMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  if (h === 0) return `${m}min`
+  if (h === 0) return `${m} min`
   if (m === 0) return `${h}h`
-  return `${h}h ${m}min`
+  return `${h}h ${m} min`
 }

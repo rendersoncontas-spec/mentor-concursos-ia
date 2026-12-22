@@ -204,13 +204,13 @@ export function StudyHeaderControl() {
 
   if (!mounted) {
     return (
-      <Skeleton className="h-9 w-[200px] md:w-[280px] rounded-xl" />
+      <Skeleton className="h-11 md:h-9 w-[200px] md:w-[280px] rounded-xl" />
     )
   }
 
   return (
     <TooltipProvider>
-      <div className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-border/60 bg-card px-2 sm:px-2.5 py-1.5 h-9 min-w-0 w-auto max-w-[280px] md:max-w-[420px] transition-all duration-200">
+      <div className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-border/60 bg-card px-2 sm:px-2.5 py-1.5 h-11 md:h-9 min-w-0 w-auto max-w-[280px] md:max-w-[420px] transition-all duration-200">
         {!hasActiveCentralSession ? (
           <>
             <div className="flex-1 min-w-0 max-w-[160px] sm:max-w-[200px] md:max-w-[240px]">
@@ -218,7 +218,7 @@ export function StudyHeaderControl() {
                 value={effectiveName}
                 onSelect={handleSelect}
                 placeholder={isLoadingTarget ? "Carregando etapa atual..." : "Buscar matéria..."}
-                className="h-7 w-full border-0 bg-transparent text-xs font-semibold shadow-none hover:bg-muted/50"
+                className="h-7 w-full border-0 bg-transparent text-xs font-semibold shadow-none hover:bg-muted/50 max-md:min-h-10"
               />
             </div>
             <Tooltip>
@@ -253,7 +253,7 @@ export function StudyHeaderControl() {
             <button
               type="button"
               onClick={handleOpenCentral}
-              className="flex min-w-0 items-center gap-1.5 text-left"
+              className="flex min-w-0 items-center gap-1.5 text-left max-md:min-h-10"
               aria-label="Sessão de estudo ativa — clique para restaurar"
             >
               <span className="relative flex h-2 w-2 shrink-0">

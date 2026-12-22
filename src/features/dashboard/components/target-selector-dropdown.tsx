@@ -15,6 +15,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { RenderConcursoIcon } from "@/features/concursos/components/concursos-manager-view"
 import { cn } from "@/lib/utils"
+import { pluralize, pluralWord } from "@/lib/plural"
+import { formatPercentPtBr } from "@/features/dashboard/lib/widget-display"
 
 export interface TargetSelectorDropdownProps {
   initialActiveTargetName?: string | null
@@ -193,7 +195,7 @@ export function TargetSelectorDropdown({
               <GraduationCap className="h-3.5 w-3.5 shrink-0" />
             </div>
           )}
-          <span className="truncate flex-1 min-w-0 text-left text-foreground/90 font-semibold">{buttonLabel}</span>
+          <span className="truncate flex-1 min-w-0 text-left text-foreground/90 font-semibold" title={buttonLabel}>{buttonLabel}</span>
         </div>
         <ChevronDown
           className={cn(
@@ -215,8 +217,8 @@ export function TargetSelectorDropdown({
             <span className="type-label">
               MEUS CONCURSOS
             </span>
-            <span className="text-[10px] tabular-nums font-semibold bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
-              {targets.length} {targets.length === 1 ? "cadastrado" : "cadastrados"}
+            <span className="text-[11px] tabular-nums font-semibold bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
+              {targets.length} {pluralWord(targets.length, "cadastrado", "cadastrados")}
             </span>
           </div>
 
@@ -238,11 +240,11 @@ export function TargetSelectorDropdown({
                 let countdownStr = "Data não definida"
                 if (target.daysRemaining !== null && target.daysRemaining !== undefined) {
                   if (target.daysRemaining > 0) {
-                    countdownStr = `Prova em ${target.daysRemaining} ${target.daysRemaining === 1 ? "dia" : "dias"}`
+                    countdownStr = `Prova em ${pluralize(target.daysRemaining, "dia", "dias")}`
                   } else if (target.daysRemaining === 0) {
                     countdownStr = "Hoje é o dia da prova!"
                   } else {
-                    countdownStr = `Prova há ${Math.abs(target.daysRemaining)} dias`
+                    countdownStr = `Prova há ${pluralize(Math.abs(target.daysRemaining), "dia", "dias")}`
                   }
                 }
 
@@ -282,6 +284,7 @@ export function TargetSelectorDropdown({
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <p
+                          title={target.target_role ? `${displayName} - ${target.target_role}` : displayName}
                           className={cn(
                             "font-bold text-xs truncate",
                             isActive ? "text-foreground font-semibold" : "text-foreground/90",
@@ -304,14 +307,14 @@ export function TargetSelectorDropdown({
                       </div>
 
                       {/* Metadados: Data da prova + Progresso do Edital */}
-                      <div className="flex items-center gap-3 text-[10px] text-muted-foreground font-medium flex-wrap">
+                      <div className="flex items-center gap-3 text-[11px] text-muted-foreground font-medium flex-wrap">
                         <span className="flex items-center gap-1">
                           <Calendar className="h-3 w-3 text-primary" />
                           {countdownStr}
                         </span>
                         <span className="flex items-center gap-1">
                           <BookOpen className="h-3 w-3 text-primary" />
-                          {target.editalProgress ?? 0}% do edital
+                          {formatPercentPtBr(target.editalProgress ?? 0)} do edital
                         </span>
                       </div>
                     </div>
@@ -345,7 +348,7 @@ export function TargetSelectorDropdown({
               <button
                 type="button"
                 onClick={handleAddNewExam}
-                className="w-full flex items-center justify-center gap-2 p-2 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 p-2 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer max-md:min-h-10"
               >
                 <Plus className="h-4 w-4" />
                 Adicionar Novo Concurso

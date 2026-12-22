@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card"
 import type { CycleOverview } from "@/domain/study-cycle/study-cycle.types"
 import { cn } from "@/lib/utils"
 import { formatDurationMinutes } from "@/lib/format-duration"
+import { pluralWord } from "@/lib/plural"
 
 interface CycleCardProps {
   overview: CycleOverview
@@ -41,20 +42,23 @@ export function CycleCard({
   return (
     <Card
       className={cn(
-        "group relative overflow-hidden transition-colors duration-150 flex flex-col cursor-pointer hover:border-foreground/20",
+        "group relative flex h-full cursor-pointer flex-col overflow-hidden transition-colors duration-150 hover:border-foreground/20",
         isActive ? "border-l-2 border-l-primary" : ""
       )}
       onClick={() => onSelect(cycle.id)}
     >
-      <div className="p-3.5 space-y-2.5">
+      <div className="flex-1 space-y-2.5 p-4">
         {/* CABEÇALHO DO CARD */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-foreground truncate">
+            <h3 className="text-sm font-semibold text-foreground truncate" title={cycle.name}>
               {cycle.name}
             </h3>
             {(cycle.contest_name || cycle.edital_name) && (
-              <p className="text-[11px] font-semibold text-muted-foreground truncate mt-0.5">
+              <p
+                className="text-[11px] font-semibold text-muted-foreground truncate mt-0.5"
+                title={[cycle.contest_name, cycle.edital_name].filter(Boolean).join(" • ")}
+              >
                 {cycle.contest_name}
                 {cycle.edital_name && ` • ${cycle.edital_name}`}
               </p>
@@ -76,7 +80,9 @@ export function CycleCard({
 
         {/* METADADOS: MATÉRIAS E DURAÇÃO */}
         <p className="text-xs text-muted-foreground tabular-nums">
-          {items.length} {items.length === 1 ? "matéria" : "matérias"} · {formatDurationMinutes(totalPlannedMinutesPerRound)} por volta · {currentRound}ª volta · {totalRoundsDone} concluídas
+          {items.length} {pluralWord(items.length, "matéria", "matérias")} ·{" "}
+          {formatDurationMinutes(totalPlannedMinutesPerRound)} por volta · {currentRound}ª volta ·{" "}
+          {totalRoundsDone} {pluralWord(totalRoundsDone, "concluída", "concluídas")}
         </p>
 
         {/* BARRA DE PROGRESSO DA VOLTA */}
@@ -97,7 +103,10 @@ export function CycleCard({
 
         {/* PRÓXIMA MATÉRIA / MATÉRIA ATUAL */}
         {currentItem && (
-          <div className="text-xs text-muted-foreground truncate pt-0.5">
+          <div
+            className="text-xs text-muted-foreground truncate pt-0.5"
+            title={currentItem.disciplineName}
+          >
             <span className="font-medium text-foreground">Agora: </span>
             <span>{currentItem.disciplineName}</span>
             <span className="text-muted-foreground font-medium"> ({Math.round(currentItem.studiedMinutesInRound)}/{currentItem.plannedMinutes} min)</span>
@@ -107,7 +116,7 @@ export function CycleCard({
 
       {/* RODAPÉ DO CARD: BOTÕES DE AÇÃO */}
       <div
-        className="px-2.5 py-2 border-t border-border flex items-center justify-between gap-1.5"
+        className="mt-auto flex items-center justify-between gap-1.5 border-t border-border px-4 py-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-0.5">
@@ -146,7 +155,9 @@ export function CycleCard({
               <Edit3 className="h-3 w-3" />
             </Button>
           )}
+        </div>
 
+        <div className="flex items-center gap-1.5">
           <Button
             variant="ghost"
             size="icon"
@@ -157,17 +168,16 @@ export function CycleCard({
           >
             <Trash2 className="h-3 w-3" />
           </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onSelect(cycle.id)}
+            className="h-8 px-2.5 text-xs text-primary hover:text-primary hover:bg-primary/10 gap-0.5"
+          >
+            {isActive ? "Continuar" : "Ver"}
+            <ChevronRight className="h-3 w-3" />
+          </Button>
         </div>
-
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => onSelect(cycle.id)}
-          className="h-8 px-2.5 text-xs text-primary hover:text-primary hover:bg-primary/10 gap-0.5"
-        >
-          {isActive ? "Continuar" : "Ver"}
-          <ChevronRight className="h-3 w-3" />
-        </Button>
       </div>
     </Card>
   )

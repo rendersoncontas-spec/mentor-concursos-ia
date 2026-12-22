@@ -295,6 +295,23 @@ test("analyzeResult: compara com média histórica apenas com dado real", () => 
   assert.ok(insights.some((i) => i.message.includes("abaixo")))
 })
 
+test("analyzeResult: tempo em pt-BR (\"4 min\", \"3 min\" e \"1,5x\", sem ponto decimal)", () => {
+  const answers: RawAnswer[] = [
+    { questionId: "q1", orderIndex: 0, selectedAnswer: "A", isMarked: false, responseTimeSeconds: 200 },
+    { questionId: "q2", orderIndex: 1, selectedAnswer: "C", isMarked: false, responseTimeSeconds: 300 },
+  ]
+  const corrected = correctAnswers(RAW_QUESTIONS, answers) as CorrectedQuestion[]
+  const totals = computeResultTotals(corrected, 500)
+  const insights = analyzeResult(totals, [], null)
+  assert.ok(
+    insights.some((i) =>
+      i.message.includes("em média 4 min por questão — acima dos 3 min recomendados")
+    )
+  )
+  assert.ok(insights.some((i) => i.message.includes("gastou 1,5x mais tempo")))
+  assert.ok(!insights.some((i) => /1\.5x|\dmin/.test(i.message)))
+})
+
 // ─── Comparação e tendência ─────────────────────────────────────────────────
 
 test("buildComparison: compara série com tendência", () => {

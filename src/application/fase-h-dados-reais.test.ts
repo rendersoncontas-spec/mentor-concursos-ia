@@ -310,7 +310,9 @@ describe("Textos e fallbacks honestos", () => {
     const planos = code("src/features/planos/components/planos-view.tsx")
     assert.equal(planos.includes("adherencePercentage || 0}%"), false)
     const disc = code("src/features/disciplines/components/disciplines-view.tsx")
-    assert.ok(disc.includes('totalStats.totalQuestions > 0 ? `${totalStats.accuracyPercentage}%` : "—"'))
+    // Fase 3: percentual formatado em pt-BR (vírgula) via formatPercent,
+    // mas sem base continua "—", nunca 0% inventado.
+    assert.ok(disc.includes('totalStats.totalQuestions > 0 ? formatPercent(totalStats.accuracyPercentage) : "—"'))
   })
 
   it("onboarding não chama o gerador de cronograma de IA", () => {

@@ -169,7 +169,7 @@ export function ManualStudyTimeModal({
                     }}
                     className="h-9 text-center text-sm tabular-nums"
                   />
-                  <p className="text-[10px] text-muted-foreground text-center mt-0.5">horas</p>
+                  <p className="text-[11px] text-muted-foreground text-center mt-0.5">horas</p>
                 </div>
                 <span className="text-lg font-semibold text-muted-foreground mt-[-14px]">:</span>
                 <div className="flex-1">
@@ -185,11 +185,11 @@ export function ManualStudyTimeModal({
                     }}
                     className="h-9 text-center text-sm tabular-nums"
                   />
-                  <p className="text-[10px] text-muted-foreground text-center mt-0.5">minutos</p>
+                  <p className="text-[11px] text-muted-foreground text-center mt-0.5">minutos</p>
                 </div>
               </div>
               {totalMinutes > 0 && (
-                <p className="text-[11px] text-muted-foreground text-center">
+                <p className="text-xs text-muted-foreground text-center">
                   Total: {formatDurationMinutes(totalMinutes)}
                 </p>
               )}
@@ -197,13 +197,13 @@ export function ManualStudyTimeModal({
           </div>
         )}
 
-        <DialogFooter className="flex-row items-center gap-2 sm:gap-2">
+        <DialogFooter className="flex-row flex-wrap items-center gap-2">
           {existingSessionId && !showDeleteConfirm && (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setShowDeleteConfirm(true)}
-              className="h-8 px-2 text-[11px] text-muted-foreground hover:text-destructive mr-auto"
+              className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive mr-auto"
             >
               <Trash2 className="w-3.5 h-3.5 mr-1" />
               Remover
@@ -211,13 +211,13 @@ export function ManualStudyTimeModal({
           )}
           {showDeleteConfirm && (
             <div className="flex items-center gap-1.5 mr-auto">
-              <span className="text-[11px] text-muted-foreground">Remover?</span>
+              <span className="text-xs text-muted-foreground">Remover?</span>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={handleDelete}
                 disabled={loading}
-                className="h-7 px-2 text-[10px]"
+                className="h-7 px-2 text-xs"
               >
                 Sim
               </Button>
@@ -225,7 +225,7 @@ export function ManualStudyTimeModal({
                 variant="outline"
                 size="sm"
                 onClick={() => setShowDeleteConfirm(false)}
-                className="h-7 px-2 text-[10px]"
+                className="h-7 px-2 text-xs"
               >
                 Não
               </Button>
@@ -235,7 +235,7 @@ export function ManualStudyTimeModal({
             variant="outline"
             size="sm"
             onClick={() => onOpenChange(false)}
-            className="h-8 px-3 text-[11px] font-semibold"
+            className="h-8 px-3 text-xs font-semibold"
           >
             Cancelar
           </Button>
@@ -243,7 +243,7 @@ export function ManualStudyTimeModal({
             size="sm"
             onClick={handleSave}
             disabled={!canSave}
-            className="h-8 px-3 text-[11px] font-semibold"
+            className="h-8 px-3 text-xs font-semibold"
           >
             {loading ? "Salvando..." : "Salvar"}
           </Button>

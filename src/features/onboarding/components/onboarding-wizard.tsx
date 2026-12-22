@@ -253,7 +253,7 @@ export function OnboardingWizard() {
       </Dialog>
 
       {/* Stepper Header */}
-      <div className="mb-8 flex justify-between relative">
+      <div className="mb-6 flex justify-between relative">
         <div className="absolute top-1/2 left-0 w-full h-0.5 bg-border -z-10 -translate-y-1/2" />
         {steps.map((step, index) => {
           const Icon = step.icon
@@ -334,7 +334,7 @@ export function OnboardingWizard() {
                         </FormControl>
                       </PopoverTrigger>
                       <PopoverContent
-                        className="w-[320px] sm:w-[400px] p-0 shadow-lg border-muted/60"
+                        className="w-[min(320px,calc(100vw-2rem))] sm:w-[400px] p-0 shadow-lg border-muted/60"
                         align="start"
                         onTouchStart={(e) => e.stopPropagation()}
                         onTouchMove={(e) => e.stopPropagation()}
@@ -513,7 +513,7 @@ export function OnboardingWizard() {
           {/* STEP 3: BAGAGEM */}
           {currentStep === 2 && (
             <div className="space-y-4 text-center">
-              <div className="p-8 border border-dashed rounded-lg bg-muted/20">
+              <div className="p-6 border border-dashed rounded-lg bg-muted/20">
                 <p className="text-muted-foreground mb-4">
                   Ainda não temos disciplinas cadastradas no banco global. 
                   Você poderá adicionar suas matérias já estudadas posteriormente pelo painel.

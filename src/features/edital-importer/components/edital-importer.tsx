@@ -29,6 +29,7 @@ import type {
   EditalImportResult,
   MatchedEdital,
 } from "@/features/edital-importer/lib/types"
+import { pluralize } from "@/lib/plural"
 
 type EditTopic = { title: string; isNew: boolean; subtopics: { title: string }[] }
 type EditDiscipline = { name: string; isNew: boolean; topics: EditTopic[] }
@@ -129,7 +130,7 @@ export function EditalImporter({ targetId }: { targetId: string }) {
         return
       }
       toast.success(
-        `Edital importado: ${res.stats?.disciplines ?? 0} disciplinas, ${res.stats?.topics ?? 0} tópicos.`,
+        `Edital importado: ${pluralize(res.stats?.disciplines ?? 0, "disciplina", "disciplinas")}, ${pluralize(res.stats?.topics ?? 0, "tópico", "tópicos")}.`,
       )
       setOpen(false)
       reset()
@@ -172,7 +173,7 @@ export function EditalImporter({ targetId }: { targetId: string }) {
   const renderBody = () => {
     if (busy === "extracting") {
       return (
-        <div className="flex flex-col items-center justify-center gap-3 py-16">
+        <div className="flex flex-col items-center justify-center gap-3 py-10">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="text-sm font-semibold text-muted-foreground">
             Analisando o edital com o NomeIA…
@@ -183,7 +184,7 @@ export function EditalImporter({ targetId }: { targetId: string }) {
     if (!result || !draft) {
       return (
         <div
-          className={`flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-8 text-center transition-colors ${
+          className={`flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-6 text-center transition-colors ${
             dragOver ? "border-primary bg-primary/5" : "border-border"
           }`}
           onDragOver={(e) => {
@@ -404,6 +405,7 @@ function Preview({
                 <button
                   type="button"
                   className="flex-1 truncate text-left text-sm font-semibold text-foreground"
+                  title={d.name || "Sem nome"}
                   onClick={() => onToggle(i)}
                 >
                   {d.name || "Sem nome"}

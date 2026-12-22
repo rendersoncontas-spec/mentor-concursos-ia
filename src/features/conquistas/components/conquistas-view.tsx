@@ -51,13 +51,12 @@ import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Metric } from "@/components/ui/metric"
 import { Progress } from "@/components/ui/progress"
+import { pluralize, pluralWord } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
-/**
- * Função utilitária de pluralização em português
- */
-function pluralize(count: number, singular: string, plural: string): string {
-  return count === 1 ? `${count} ${singular}` : `${count} ${plural}`
+/** Percentual exibido em pt-BR: 72,5% (inteiro continua inteiro). */
+function formatPercent(value: number): string {
+  return value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })
 }
 
 function formatHours(minutes: number): number {
@@ -267,10 +266,10 @@ export function evaluateAchievement(
       currentValue = facts.streak
       unlocked = facts.streak >= def.targetValue
       if (unlocked) {
-        progressText = `Sequência atingida (${facts.streak} dias).`
+        progressText = `Sequência atingida (${pluralize(facts.streak, "dia", "dias")}).`
       } else {
         const remaining = def.targetValue - facts.streak
-        progressText = `Sequência atual: ${facts.streak} dias. Faltam ${pluralize(remaining, "dia", "dias")}.`
+        progressText = `Sequência atual: ${pluralize(facts.streak, "dia", "dias")}. ${pluralWord(remaining, "Falta", "Faltam")} ${pluralize(remaining, "dia", "dias")}.`
       }
       break
 
@@ -291,7 +290,7 @@ export function evaluateAchievement(
         progressText = `Você já acumulou ${totalHours}h de estudo.`
       } else {
         const remaining = def.targetValue - totalHours
-        progressText = `Você já acumulou ${totalHours}h. Faltam ${remaining}h.`
+        progressText = `Você já acumulou ${totalHours}h. ${pluralWord(remaining, "Falta", "Faltam")} ${remaining}h.`
       }
       break
 
@@ -308,10 +307,10 @@ export function evaluateAchievement(
       currentValue = facts.totalQuestions
       unlocked = facts.totalQuestions >= def.targetValue
       if (unlocked) {
-        progressText = `Você já resolveu ${facts.totalQuestions.toLocaleString("pt-BR")} questões.`
+        progressText = `Você já resolveu ${facts.totalQuestions.toLocaleString("pt-BR")} ${pluralWord(facts.totalQuestions, "questão", "questões")}.`
       } else {
         const remaining = def.targetValue - facts.totalQuestions
-        progressText = `Você já resolveu ${facts.totalQuestions}. Faltam ${pluralize(remaining, "questão", "questões")}.`
+        progressText = `Você já resolveu ${facts.totalQuestions}. ${pluralWord(remaining, "Falta", "Faltam")} ${pluralize(remaining, "questão", "questões")}.`
       }
       break
 
@@ -326,12 +325,12 @@ export function evaluateAchievement(
       const hasSample = facts.totalQuestions >= minSample
       unlocked = hasSample && facts.overallAccuracy >= def.targetValue
       if (unlocked) {
-        progressText = `Acurácia comprovada: ${facts.overallAccuracy}% (${facts.totalQuestions} questões).`
+        progressText = `Acurácia comprovada: ${formatPercent(facts.overallAccuracy)}% (${pluralize(facts.totalQuestions, "questão", "questões")}).`
       } else if (!hasSample) {
         const remainingSample = minSample - facts.totalQuestions
-        progressText = `Amostra atual: ${facts.totalQuestions}/${minSample} questões (faltam ${remainingSample}).`
+        progressText = `Amostra atual: ${facts.totalQuestions}/${minSample} ${pluralWord(minSample, "questão", "questões")} (${pluralWord(remainingSample, "falta", "faltam")} ${remainingSample}).`
       } else {
-        progressText = `Acurácia atual: ${facts.overallAccuracy}% (meta: ${def.targetValue}%).`
+        progressText = `Acurácia atual: ${formatPercent(facts.overallAccuracy)}% (meta: ${def.targetValue}%).`
       }
       break
     }
@@ -347,10 +346,10 @@ export function evaluateAchievement(
       currentValue = facts.reviews
       unlocked = facts.reviews >= def.targetValue
       if (unlocked) {
-        progressText = `Você já respondeu ${facts.reviews.toLocaleString("pt-BR")} revisões.`
+        progressText = `Você já respondeu ${facts.reviews.toLocaleString("pt-BR")} ${pluralWord(facts.reviews, "revisão", "revisões")}.`
       } else {
         const remaining = def.targetValue - facts.reviews
-        progressText = `Você já respondeu ${facts.reviews}. Faltam ${pluralize(remaining, "revisão", "revisões")}.`
+        progressText = `Você já respondeu ${facts.reviews}. ${pluralWord(remaining, "Falta", "Faltam")} ${pluralize(remaining, "revisão", "revisões")}.`
       }
       break
 
@@ -364,10 +363,10 @@ export function evaluateAchievement(
       currentValue = facts.simulados
       unlocked = facts.simulados >= def.targetValue
       if (unlocked) {
-        progressText = `Você já realizou ${facts.simulados} simulados.`
+        progressText = `Você já realizou ${pluralize(facts.simulados, "simulado", "simulados")}.`
       } else {
         const remaining = def.targetValue - facts.simulados
-        progressText = `Você já realizou ${facts.simulados}. Faltam ${pluralize(remaining, "simulado", "simulados")}.`
+        progressText = `Você já realizou ${facts.simulados}. ${pluralWord(remaining, "Falta", "Faltam")} ${pluralize(remaining, "simulado", "simulados")}.`
       }
       break
 
@@ -387,15 +386,15 @@ export function evaluateAchievement(
       unlocked = facts.planDaysTotal > 0 && facts.planDaysDone >= facts.planDaysTotal
       progressText = unlocked
         ? "Semana planejada concluída."
-        : `Você cumpriu ${facts.planDaysDone} de ${facts.planDaysTotal || 0} dias planejados.`
+        : `Você cumpriu ${facts.planDaysDone} de ${facts.planDaysTotal || 0} ${pluralWord(facts.planDaysTotal || 0, "dia planejado", "dias planejados")}.`
       break
     case "PLAN_ADHERENCE_80":
     case "PLAN_ADHERENCE_90":
       currentValue = facts.adherencePercentage
       unlocked = facts.adherencePercentage >= def.targetValue
       progressText = unlocked
-        ? `Aderência semanal de ${facts.adherencePercentage}%.`
-        : `Aderência atual: ${facts.adherencePercentage}% (meta: ${def.targetValue}%).`
+        ? `Aderência semanal de ${formatPercent(facts.adherencePercentage)}%.`
+        : `Aderência atual: ${formatPercent(facts.adherencePercentage)}% (meta: ${def.targetValue}%).`
       break
     case "PLAN_MASTER_4_WEEKS": {
       // Fase H: não existe histórico de aderência semana a semana. O critério
@@ -451,8 +450,8 @@ export function evaluateAchievement(
       currentValue = pct
       unlocked = pct >= def.targetValue
       progressText = unlocked
-        ? `Cobertura de ${pct}% (${facts.editalTopicsStudied} de ${facts.editalTopicsTotal} tópicos).`
-        : `Cobertura atual: ${pct}% (${facts.editalTopicsStudied} de ${facts.editalTopicsTotal} tópicos do edital).`
+        ? `Cobertura de ${pct}% (${facts.editalTopicsStudied} de ${facts.editalTopicsTotal} ${pluralWord(facts.editalTopicsTotal, "tópico", "tópicos")}).`
+        : `Cobertura atual: ${pct}% (${facts.editalTopicsStudied} de ${facts.editalTopicsTotal} ${pluralWord(facts.editalTopicsTotal, "tópico", "tópicos")} do edital).`
       break
     }
 
@@ -461,46 +460,46 @@ export function evaluateAchievement(
       currentValue = facts.morningSessions
       unlocked = facts.morningSessions >= 5
       progressText = unlocked
-        ? `${facts.morningSessions} sessões matinais realizadas.`
-        : `Sessões matinais: ${facts.morningSessions}/5 (faltam ${5 - facts.morningSessions}).`
+        ? `${pluralize(facts.morningSessions, "sessão matinal realizada", "sessões matinais realizadas")}.`
+        : `Sessões matinais: ${facts.morningSessions}/5 (${pluralWord(5 - facts.morningSessions, "falta", "faltam")} ${5 - facts.morningSessions}).`
       break
     case "TIME_AFTERNOON":
       currentValue = facts.afternoonSessions
       unlocked = facts.afternoonSessions >= 5
       progressText = unlocked
-        ? `${facts.afternoonSessions} sessões vespertinas realizadas.`
-        : `Sessões vespertinas: ${facts.afternoonSessions}/5 (faltam ${5 - facts.afternoonSessions}).`
+        ? `${pluralize(facts.afternoonSessions, "sessão vespertina realizada", "sessões vespertinas realizadas")}.`
+        : `Sessões vespertinas: ${facts.afternoonSessions}/5 (${pluralWord(5 - facts.afternoonSessions, "falta", "faltam")} ${5 - facts.afternoonSessions}).`
       break
     case "TIME_NIGHT":
       currentValue = facts.nightSessions
       unlocked = facts.nightSessions >= 5
       progressText = unlocked
-        ? `${facts.nightSessions} sessões noturnas realizadas.`
-        : `Sessões noturnas: ${facts.nightSessions}/5 (faltam ${5 - facts.nightSessions}).`
+        ? `${pluralize(facts.nightSessions, "sessão noturna realizada", "sessões noturnas realizadas")}.`
+        : `Sessões noturnas: ${facts.nightSessions}/5 (${pluralWord(5 - facts.nightSessions, "falta", "faltam")} ${5 - facts.nightSessions}).`
       break
     case "DISCIPLINE_STRONG_POINT":
       currentValue = facts.bestDisciplineAcc30
       unlocked = facts.bestDisciplineAcc30 >= 85
       progressText = unlocked
-        ? `Desempenho forte: ${facts.bestDisciplineAcc30}% em matéria com ≥30 questões.`
-        : `Melhor aproveitamento em matéria com 30+ questões: ${facts.bestDisciplineAcc30}% (meta: 85%).`
+        ? `Desempenho forte: ${formatPercent(facts.bestDisciplineAcc30)}% em matéria com ≥30 questões.`
+        : `Melhor aproveitamento em matéria com 30+ questões: ${formatPercent(facts.bestDisciplineAcc30)}% (meta: 85%).`
       break
     case "DISCIPLINE_SPECIALIST":
       currentValue = facts.bestDisciplineAcc50
       unlocked = facts.bestDisciplineAcc50 >= 90
       progressText = unlocked
-        ? `Especialista: ${facts.bestDisciplineAcc50}% em matéria com ≥50 questões.`
-        : `Melhor aproveitamento em matéria com 50+ questões: ${facts.bestDisciplineAcc50}% (meta: 90%).`
+        ? `Especialista: ${formatPercent(facts.bestDisciplineAcc50)}% em matéria com ≥50 questões.`
+        : `Melhor aproveitamento em matéria com 50+ questões: ${formatPercent(facts.bestDisciplineAcc50)}% (meta: 90%).`
       break
     case "PERFORMANCE_APPROVAL_RANGE":
       currentValue = facts.simuladoAvgScore
       unlocked = facts.simulados >= 3 && facts.simuladoAvgScore >= 90
       if (unlocked) {
-        progressText = `Média em simulados: ${facts.simuladoAvgScore}%.`
+        progressText = `Média em simulados: ${formatPercent(facts.simuladoAvgScore)}%.`
       } else if (facts.simulados < 3) {
         progressText = `Simulados realizados: ${facts.simulados}/3 para validação estatística.`
       } else {
-        progressText = `Média atual em simulados: ${facts.simuladoAvgScore}% (meta: 90%).`
+        progressText = `Média atual em simulados: ${formatPercent(facts.simuladoAvgScore)}% (meta: 90%).`
       }
       break
 
@@ -713,7 +712,7 @@ export function ConquistasView() {
           ESTADOS DE CARREGAMENTO / ERRO / CONTEÚDO
           ═══════════════════════════════════════════════════════════════ */}
       {isLoading && (
-        <div className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
+        <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
           <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
           <p className="text-[13px]">Carregando conquistas…</p>
         </div>
@@ -739,7 +738,7 @@ export function ConquistasView() {
       )}
 
       {!isLoading && !loadError && facts && categoriesWithItems.length > 0 && (
-        <div className="space-y-8">
+        <div className="space-y-6">
           {categoriesWithItems.map((cat) => (
             <section key={cat.id} aria-label={cat.title} className="space-y-3">
               {/* Header da Categoria */}
@@ -831,16 +830,17 @@ export function ConquistasView() {
 
                       {/* Barra de Progresso & Rótulo de Status */}
                       <div className="space-y-1.5 border-t border-border pt-2.5">
-                        <div className="flex items-center justify-between gap-3 text-[11px] leading-none">
+                        <div className="flex items-center justify-between gap-3 text-xs leading-tight">
                           <span
                             className={cn(
                               "min-w-0 truncate",
                               unlocked ? "text-success" : "text-muted-foreground",
                             )}
+                            title={unlockedAtText ? `Conquistada em ${unlockedAtText}` : progressText}
                           >
                             {unlockedAtText ? `Conquistada em ${unlockedAtText}` : progressText}
                           </span>
-                          <span className="tabular-nums font-semibold text-foreground shrink-0 text-[11px]">
+                          <span className="tabular-nums font-semibold text-foreground shrink-0">
                             {progressPct}%
                           </span>
                         </div>

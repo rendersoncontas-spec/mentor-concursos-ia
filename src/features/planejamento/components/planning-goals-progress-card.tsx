@@ -162,15 +162,15 @@ export function PlanningGoalsProgressCard({
   const formatHoursMinutesShort = (mins: number) => {
     const h = Math.floor(mins / 60)
     const m = Math.round(mins % 60)
-    if (h === 0) return `${m}m`
+    if (h === 0) return `${m} min`
     if (m === 0) return `${h}h`
-    return `${h}h ${m}m`
+    return `${h}h ${m} min`
   }
 
   return (
-    <div className="bg-card border rounded-lg p-5 sm:p-6 space-y-5">
+    <div className="space-y-4 rounded-lg border bg-card p-4">
       {/* Top Header: Period Selector & Date Range */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b pb-5">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b pb-4">
         <div className="flex items-center gap-3 self-start">
           <div>
             <h3 className="text-lg font-semibold tracking-[-0.01em] text-foreground">
@@ -235,10 +235,12 @@ export function PlanningGoalsProgressCard({
       </div>
 
       {/* Overall Period Progress Overview (Parte Superior) */}
-      <div className="space-y-3 border-b pb-5">
+      <div className="space-y-3 border-b pb-4">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <div>
-            <div className="metric-value text-2xl sm:text-3xl text-foreground">{totalPercentage}%</div>
+            <div className="metric-value text-2xl text-foreground">
+              {totalPercentage.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
+            </div>
             <p className="text-xs text-muted-foreground font-medium">
               Tempo total cumprido em {periodGoal?.periodLabel || getDateRangeLabel()}
             </p>
@@ -289,7 +291,9 @@ export function PlanningGoalsProgressCard({
                     className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: d.color }}
                   />
-                  <h4 className="text-sm font-semibold text-foreground">{d.name}</h4>
+                  <h4 className="truncate text-sm font-semibold text-foreground" title={d.name}>
+                    {d.name}
+                  </h4>
                 </div>
 
                 <div className="flex items-center gap-3 text-xs font-medium">

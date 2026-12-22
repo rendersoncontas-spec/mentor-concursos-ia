@@ -13,6 +13,9 @@ export function MetricStrip({ className, children, ...props }: React.HTMLAttribu
       className={cn(
         "grid grid-cols-2 border-y border-border [&>*]:border-border [&>*]:px-4 [&>*]:py-3",
         "max-lg:[&>*:nth-child(even)]:border-l max-lg:[&>*:nth-child(n+3)]:border-t",
+        // Fase 2 estética (frente A): grade ímpar (3, 5…) não deixa célula
+        // vazia no mobile — a última métrica ocupa a linha inteira.
+        "max-lg:[&>*:last-child:nth-child(odd)]:col-span-2",
         "lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr lg:divide-x lg:divide-border",
         className,
       )}

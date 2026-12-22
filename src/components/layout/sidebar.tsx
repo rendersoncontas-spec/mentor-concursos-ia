@@ -162,8 +162,10 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
     <TooltipProvider delayDuration={0}>
       <aside
         className={cn(
-          "relative flex h-screen flex-col shrink-0 border-r border-border bg-[hsl(var(--sidebar-background))] transition-[width,transform] duration-200 ease-out",
-          effectiveCollapsed ? "w-[var(--sidebar-width-collapsed)]" : "w-[280px] max-w-[85vw] md:w-[var(--sidebar-width)]",
+          "relative flex h-dvh flex-col shrink-0 border-r border-border bg-[hsl(var(--sidebar-background))] transition-[width,transform] duration-200 ease-out",
+          // Fase 2 estética (frente A): recolhida em 60px fixos, iguais à
+          // variável --sidebar-width-collapsed do globals.css.
+          effectiveCollapsed ? "w-[60px]" : "w-[280px] max-w-[85vw] md:w-[var(--sidebar-width)]",
           // Mobile/tablet: drawer fixo com overlay. Desktop: estático.
           "fixed inset-y-0 left-0 z-50 md:relative",
           isOpen ? "translate-x-0 shadow-xl md:shadow-none" : "-translate-x-full md:translate-x-0",
@@ -174,7 +176,7 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
         {isOpen && (
           <button
             onClick={onClose}
-            className="absolute top-3.5 right-3 z-10 h-9 w-9 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors md:hidden flex items-center justify-center"
+            className="absolute top-3.5 right-3 z-10 h-9 w-9 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors md:hidden flex items-center justify-center max-md:top-2 max-md:h-10 max-md:w-10"
             aria-label="Fechar menu"
           >
             <X className="w-5 h-5" />
@@ -251,7 +253,11 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
         {/* ── Navegação agrupada ─────────────────────────────────────────── */}
         <nav
           aria-label="Menu principal"
-          className="relative flex-1 overflow-y-auto overflow-x-hidden px-2 py-2.5 space-y-3"
+          className={cn(
+            "relative flex-1 overflow-y-auto overflow-x-hidden py-2.5 space-y-3",
+            // Recolhida: um único respiro lateral (o item já é px-0 centrado).
+            effectiveCollapsed ? "px-1.5" : "px-2",
+          )}
         >
           {navGroups.map((group, groupIndex) => (
             <div key={group.label} className="space-y-0.5">
@@ -276,7 +282,7 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "group relative flex items-center gap-2.5 h-10 md:h-8 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 outline-none",
-                      effectiveCollapsed ? "justify-center px-0" : "",
+                      effectiveCollapsed ? "justify-center gap-0 px-0" : "",
                       active
                         ? "bg-primary/[0.08] text-foreground"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
