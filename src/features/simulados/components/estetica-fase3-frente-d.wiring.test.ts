@@ -141,5 +141,8 @@ test("vazios reduzidos sem baixar dos tokens: mentor e importação", () => {
   assert.ok(mentorFeed.includes('className="space-y-8"'))
   assert.ok(!mentorFeed.includes('className="space-y-12"'))
   assert.ok(importModal.includes("py-8 flex flex-col items-center justify-center gap-3"))
-  assert.ok(conquistas.includes("gap-2 py-12 text-muted-foreground"))
+  // Fase 2 (conquistas): o vazio usa o EmptyState do projeto (que já traz
+  // o respiro padrão), sem bloco solto com py-12 na tela.
+  assert.ok(conquistas.includes("<EmptyState"))
+  assert.ok(conquistas.includes('title="Nenhuma conquista encontrada"'))
 })

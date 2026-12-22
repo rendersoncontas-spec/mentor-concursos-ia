@@ -51,9 +51,17 @@ describe("G2.22 — Dashboard sem flash de 3 colunas no celular", () => {
     assert.match(src, /DASHBOARD_GRID_CLASS/)
     // Fase 1 estética: 2 colunas só a partir de lg (1024px) — em md (768px)
     // a sidebar expandida espremia os cards; xl segue com 3 colunas.
-    assert.match(grid, /grid-cols-1 items-stretch gap-3 lg:grid-cols-2 xl:grid-cols-3/)
+    // Home compacta: o gap da grade fica no teto de 2.5 (antes 3).
+    const grade = grid.match(
+      /grid-cols-1 items-stretch gap-([\d.]+) lg:grid-cols-2 xl:grid-cols-3/,
+    )
+    const gradeGap = grade?.[1]
+    assert.ok(gradeGap !== undefined && Number(gradeGap) <= 2.5)
     assert.doesNotMatch(grid, /md:grid-cols-2/)
-    // Ordem do DOM = ordem visual: filhos na ordem dos itens, sem `order`.
+    // Ordem do DOM = ordem visual: filhos na ordem dos itens, sem `order`
+    // e sem grid-flow-dense puxando widget de baixo para preencher buraco.
+    const gridClass = grid.match(/DASHBOARD_GRID_CLASS =\s*"([^"]+)"/)?.[1]
+    assert.ok(gridClass !== undefined && !gridClass.includes("dense"))
     assert.match(src, /\{children\}/)
     assert.doesNotMatch(src, /style=\{\{ order:/)
   })

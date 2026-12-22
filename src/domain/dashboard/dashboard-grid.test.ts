@@ -11,6 +11,8 @@ describe("grade do dashboard com largura real", () => {
     assert.match(DASHBOARD_GRID_CLASS, /items-stretch/)
     // Dense preencheria buraco dessincronizando ordem visual x DOM.
     assert.doesNotMatch(DASHBOARD_GRID_CLASS, /dense/)
+    // Home compacta (22/12/2026): gap entre widgets <= 10px.
+    assert.match(DASHBOARD_GRID_CLASS, /gap-(?:2|2\.5)(?:\s|$)/)
   })
 
   it("P ocupa 1 coluna em lg e xl", () => {

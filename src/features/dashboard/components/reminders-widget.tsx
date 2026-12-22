@@ -77,13 +77,13 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
   return (
     <div
       className={cn(
-        "p-4 space-y-2.5 flex flex-col h-full w-full",
+        "p-3 space-y-1.5 flex flex-col h-full w-full",
         !embedded && "rounded-lg border border-border bg-card",
         className,
       )}
     >
       {/* Card Header */}
-      <div className="flex min-h-8 items-center justify-between border-b pb-2">
+      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
         <div className="flex items-center gap-1.5">
           <BellRing className="h-3.5 w-3.5 text-muted-foreground" />
           <h3 className="text-[13px] font-semibold text-foreground">
@@ -95,7 +95,7 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
           variant="ghost"
           size="sm"
           onClick={() => setIsModalOpen(true)}
-          className="h-7 text-xs gap-1 text-primary hover:text-primary hover:bg-primary/10"
+          className="h-7 px-2 text-xs gap-1 text-primary hover:text-primary hover:bg-primary/10 [&_svg]:size-3.5"
         >
           <Plus className="h-3.5 w-3.5" />
           <span>Criar lembrete</span>
@@ -104,8 +104,8 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
 
       {/* Lista ou Estado Vazio */}
       {reminders.length === 0 ? (
-        <div className="flex flex-col items-center justify-center text-center py-3 px-2 gap-2 w-full">
-          <BellRing aria-hidden className="h-4 w-4 text-muted-foreground/70" />
+        <div className="flex flex-col items-center justify-center text-center py-2 px-2 gap-1.5 w-full">
+          <BellRing aria-hidden className="h-3.5 w-3.5 text-muted-foreground/70" />
 
           <div className="space-y-0.5 max-w-[280px]">
             <h4 className="font-medium text-[13px] text-foreground leading-snug">
@@ -120,24 +120,24 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
             onClick={() => setIsModalOpen(true)}
             size="sm"
             variant="outline"
-            className="h-7 text-xs px-3 cursor-pointer gap-1"
+            className="h-7 text-xs px-2.5 cursor-pointer gap-1 [&_svg]:size-3"
           >
             <Plus className="h-3 w-3" />
             Criar lembrete
           </Button>
         </div>
       ) : (
-        <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+        <div className="space-y-1.5 max-h-[188px] overflow-y-auto pr-1">
           {reminders.map((item) => (
             <div
               key={item.id}
-              className={`flex items-center justify-between p-3 rounded-lg border transition-all ${
+              className={`flex items-center justify-between px-2.5 py-2 rounded-lg border transition-all ${
                 item.completed
                   ? "bg-muted/30 border-muted text-muted-foreground line-through opacity-75"
                   : "bg-card border-border hover:border-primary/40 shadow-2xs"
               }`}
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <button
                   onClick={() => toggleReminder(item.id)}
                   className="inline-flex items-center justify-center text-primary transition-transform shrink-0 max-md:h-10 max-md:w-10"
@@ -160,7 +160,7 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
 
               <button
                 onClick={() => deleteReminder(item.id)}
-                className="text-muted-foreground/50 hover:text-rose-500 p-1 rounded transition-colors"
+                className="inline-flex items-center justify-center text-muted-foreground/50 hover:text-rose-500 p-1 rounded transition-colors max-md:h-10 max-md:w-10"
                 title="Excluir"
               >
                 <Trash2 className="h-3.5 w-3.5" />

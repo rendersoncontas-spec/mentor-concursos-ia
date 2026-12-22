@@ -184,14 +184,15 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
   const openGoalsModal = () => window.dispatchEvent(new CustomEvent("open-dashboard-goals-modal"))
 
   return (
-    // Fase 2 estética (frente A): wrapper único em space-y-5 entre as
-    // seções (antes o fragmento deixava "Foco de hoje" colado em "Visão
-    // geral", só com pt-1). O skeleton espelha este mesmo wrapper.
-    <div className="space-y-5">
+    // Fase 2 estética (frente A): wrapper único entre as seções (antes o
+    // fragmento deixava "Foco de hoje" colado em "Visão geral", só com
+    // pt-1). Home compacta (22/12/2026): space-y-3.5 (antes space-y-5) e
+    // título de seção 14px/18px só na home. O skeleton espelha o wrapper.
+    <div className="space-y-3.5">
       {/* Área de destaque: foco de hoje (fora da grade arrastável) */}
       {heroWidgets.length > 0 && (
-        <section aria-labelledby="foco-de-hoje" className="space-y-2.5">
-          <SectionHeader id="foco-de-hoje" title="Foco de hoje" />
+        <section aria-labelledby="foco-de-hoje" className="space-y-1.5">
+          <SectionHeader id="foco-de-hoje" title="Foco de hoje" className="[&_h2]:text-sm [&_h2]:leading-[18px]" />
           {heroWidgets.map((item) => {
             const widgetInfo = WIDGET_REGISTRY[item.widget_id]
             if (!widgetInfo) return null
@@ -214,8 +215,8 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
       )}
 
       {/* Grade personalizável (arrastar-e-soltar, redimensionar, ocultar) */}
-      <section aria-label="Visão geral" className="space-y-2.5">
-        {gridWidgets.length > 0 && <SectionHeader title="Visão geral" />}
+      <section aria-label="Visão geral" className="space-y-1.5">
+        {gridWidgets.length > 0 && <SectionHeader title="Visão geral" className="[&_h2]:text-sm [&_h2]:leading-[18px]" />}
         <DashboardDndContext items={gridWidgets} onReorder={handleReorder}>
           {gridWidgets.map((item) => {
             const widgetInfo = WIDGET_REGISTRY[item.widget_id]

@@ -22,6 +22,9 @@ const sidebar = read("src/components/layout/sidebar.tsx")
 const header = read("src/components/layout/header.tsx")
 const authLayout = read("src/app/(auth)/layout.tsx")
 const dashboardLayout = read("src/features/dashboard/components/dashboard-layout.tsx")
+const targetSelector = read(
+  "src/features/dashboard/components/target-selector-dropdown.tsx",
+)
 const dashboardGrid = read("src/features/dashboard/components/dashboard-dnd-context.tsx")
 const dashboardGridDomain = read("src/domain/dashboard/dashboard-grid.ts")
 const sortableWidget = read("src/features/dashboard/components/sortable-widget.tsx")
@@ -79,8 +82,21 @@ describe("Fase 1 frente A — dashboard", () => {
   })
 
   it("cabeçalho empilha no celular sem truncar o seletor de concurso", () => {
-    assert.ok(dashboardLayout.includes("flex flex-col gap-2 w-full sm:flex-row"))
+    // Garantia: no celular seletor e botão empilham em largura total (o
+    // nome do concurso não trunca) e o seletor mantém 40px de toque
+    // abaixo de md — a altura compacta (h-8) só vale a partir de md.
+    const stack = dashboardLayout.match(
+      /flex flex-col gap-([\d.]+) w-full sm:flex-row/,
+    )
+    assert.ok(stack && Number(stack[1]) <= 2)
     assert.ok(dashboardLayout.includes("max-sm:w-full"))
+    assert.ok(
+      dashboardLayout.includes(
+        'className="w-full sm:flex-1 md:flex-initial md:w-[240px] lg:w-[270px] min-w-0"',
+      ),
+    )
+    assert.ok(targetSelector.includes("h-10 md:h-8"))
+    assert.doesNotMatch(targetSelector, /sm:h-/)
   })
 
   it("P/M/G visível no celular, com piso de toque", () => {

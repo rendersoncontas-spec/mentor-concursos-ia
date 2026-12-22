@@ -6,8 +6,25 @@ import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 
 import { createClient } from "@/infrastructure/supabase/server"
 import { getEditalTopicCoverage } from "@/application/disciplines/disciplines.service"
-import { computeStreak, localDateKey } from "@/utils/study-streak"
+import { calculateStreaks } from "@/application/study-analytics/aggregations"
+import { sessionMinutes } from "@/application/study-analytics/metrics"
+import { computeStudyTimeFromHistory } from "@/lib/study-time-calculator"
+import { localDateKey } from "@/utils/study-streak"
 import { getDayInSaoPaulo, daysAgoKeyInSaoPaulo, dayOfWeekForDateKey, getHourInSaoPaulo } from "@/lib/sao-paulo"
+import {
+  derivedUnlockedAchievementIds,
+  mergeUnlockedAchievementIds,
+  newlyUnlockedAchievementIds,
+  type AchievementSourceId,
+  type AchievementUnlockPersistence,
+  type PersistedAchievementUnlock,
+} from "@/domain/achievements/achievements-evaluation"
+
+export type {
+  AchievementSourceId,
+  AchievementUnlockPersistence,
+  PersistedAchievementUnlock,
+}
 
 export interface AchievementsFacts {
   /**
@@ -17,7 +34,18 @@ export interface AchievementsFacts {
    * Opcional para os fixtures de teste antigos continuarem válidos.
    */
   userId?: string
+  /**
+   * Fase 2: sequência ATUAL pela definição única de Dashboard/
+   * Estatísticas/Ranking (dia America/Sao_Paulo com tempo real > 0;
+   * hoje ainda não estudou não quebra; sessão futura não conta).
+   */
   streak: number
+  /**
+   * Fase 2: RECORDE de sequência (maior já atingida). É ele que avalia
+   * STREAK_* e PLAN_MASTER_4_WEEKS — quebrar a sequência não re-bloqueia.
+   * Opcional para fixtures antigos; a action sempre preenche.
+   */
+  longestStreak?: number
   totalMinutes: number
   totalQuestions: number
   totalCorrect: number
@@ -50,11 +78,42 @@ export interface AchievementsFacts {
   editalTopicsTotal: number
   editalTopicsStudied: number
   /**
-   * G1.6 (G-42): true quando a leitura de cobertura falhou. Sem isso, a
-   * falha virava "0/0" e a UI dizia "sem edital cadastrado" para quem tem
-   * edital de sobra — erro mascarado de vazio.
+   * G1.6 (G-42): falha de cobertura não vira "0/0". Fase 2: a falha
+   * agora torna o resultado inteiro indisponível (data null +
+   * unavailableSources com "editalCoverage"), então em `data` presente
+   * este flag vem sempre false; mantido para compatibilidade da tela.
    */
   editalCoverageUnavailable?: boolean
+  /**
+   * Fase 2: lista AUTORITATIVA de conquistas desbloqueadas (derivação
+   * atual ∪ desbloqueios persistidos). Persistida não volta a cinza
+   * quando sequência/acurácia caem ou simulado é excluído. A tela usa
+   * esta lista; ver contrato em domain/achievements/achievements-
+   * evaluation.ts. Opcional para fixtures antigos; a action preenche.
+   */
+  unlockedAchievementIds?: string[]
+  /** Fase 2: desbloqueios persistidos (id + quando), quando disponíveis. */
+  persistedUnlocks?: PersistedAchievementUnlock[]
+  /**
+   * Fase 2: "persisted" = permanência ativa; "unavailable" = migração
+   * ainda não aplicada ou leitura/gravação falhou (só derivação atual,
+   * sem prometer permanência na tela).
+   */
+  unlockPersistence?: AchievementUnlockPersistence
+}
+
+/**
+ * Fase 2 — retorno da action. Contrato completo no topo de
+ * src/domain/achievements/achievements-evaluation.ts. Resumo: `data`
+ * só vem quando TODAS as fontes responderam; qualquer falha devolve
+ * `data: null` + `unavailableSources` (falha nunca vira zero, e a tela
+ * não marca vistas nem celebra com `data: null`). Conta nova sem dados
+ * é `data` presente com zeros legítimos e `unavailableSources: []`.
+ */
+export interface AchievementsActionResult {
+  data: AchievementsFacts | null
+  error: string | null
+  unavailableSources?: AchievementSourceId[]
 }
 
 /** Percentual de um simulado registrado: `score_percentage` ou acertos ÷ questões. */
@@ -73,10 +132,37 @@ function simuladoPercentage(s: {
   return null
 }
 
-export async function getAchievementsAction(): Promise<{
-  data: AchievementsFacts | null
-  error: string | null
-}> {
+/**
+ * Fase 2: tabela/RPC de desbloqueios ainda não existe (migração não
+ * aplicada) — degradação esperada, sem ruído de erro. PGRST205/PGRST202
+ * são os códigos do PostgREST para tabela/função fora do schema cache;
+ * 42P01/42883 são os equivalentes do Postgres.
+ */
+function isUnlockPersistenceMissing(error: { code?: string } | null): boolean {
+  return (
+    error?.code === "PGRST205" ||
+    error?.code === "PGRST202" ||
+    error?.code === "42P01" ||
+    error?.code === "42883"
+  )
+}
+
+/** Fase 2: falha de fonte é indisponibilidade explícita, nunca zero. */
+function unavailableResult(sources: AchievementSourceId[]): AchievementsActionResult {
+  const err = new Error(`Fontes de conquistas indisponíveis: ${sources.join(", ")}`)
+  logServerError("getAchievementsAction", err)
+  Sentry.captureException(err, {
+    tags: { feature: "achievements" },
+    extra: { unavailableSources: sources },
+  })
+  return {
+    data: null,
+    error: "Não foi possível carregar suas conquistas agora. Tente de novo em instantes.",
+    unavailableSources: sources,
+  }
+}
+
+export async function getAchievementsAction(): Promise<AchievementsActionResult> {
   try {
     const supabase = await createClient()
     const {
@@ -138,9 +224,30 @@ export async function getAchievementsAction(): Promise<{
         ),
       ])
 
+    // Fase 2: FALHA DE LEITURA NÃO É ZERO. Antes, erro de qualquer fonte
+    // caía nos `?? 0`/`?? []` abaixo: medalhas "re-bloqueavam", a
+    // primeira visita marcava vistas parciais e a celebração vinha errada
+    // na visita seguinte. Agora, qualquer fonte que falhe (ou volte sem
+    // dados sem erro, o que também não é um zero confiável) torna o
+    // resultado inteiro indisponível. Cobertura do edital entra na mesma
+    // regra: o flag parcial antigo marcava vistas sem as conquistas de
+    // cobertura. Zeros legítimos (conta nova) continuam vindo como data.
+    const unavailableSources: AchievementSourceId[] = []
+    if (historyRes.error || historyRes.data === null) unavailableSources.push("history")
+    if (attemptsRes.error || attemptsRes.data === null) unavailableSources.push("attempts")
+    if (reviewsRes.error || reviewsRes.count === null) unavailableSources.push("reviews")
+    if (simuladosRes.error || simuladosRes.data === null) unavailableSources.push("simulados")
+    if (plansRes.error || plansRes.data === null) unavailableSources.push("plans")
+    if (profileRes.error) unavailableSources.push("profile")
+    if (coverage.unavailable) unavailableSources.push("editalCoverage")
+    if (unavailableSources.length > 0) {
+      return unavailableResult(unavailableSources)
+    }
+
     const facts: AchievementsFacts = {
       userId: user.id,
       streak: 0,
+      longestStreak: 0,
       totalMinutes: 0,
       totalQuestions: 0,
       totalCorrect: 0,
@@ -168,7 +275,6 @@ export async function getAchievementsAction(): Promise<{
       editalCoverageUnavailable: coverage.unavailable === true,
     }
 
-    const days = new Map<string, number>()
     const distinctTopics = new Set<string>()
     const disciplineStats = new Map<string, { answered: number; correct: number }>()
 
@@ -188,7 +294,10 @@ export async function getAchievementsAction(): Promise<{
 
     for (const row of historyRes.data ?? []) {
       const startedAt = row.started_at as string | null
-      const minutes = Number(row.duration_minutes) || 0
+      // Fase 2/A1: tempo pela definição única (sessionMinutes: inteiro
+      // >= 0). Antes, duração negativa subtraía do total aqui e não nas
+      // outras telas.
+      const minutes = sessionMinutes(row.duration_minutes)
       facts.totalMinutes += minutes
 
       const meta = (row.metadata ?? {}) as Record<string, unknown>
@@ -230,7 +339,6 @@ export async function getAchievementsAction(): Promise<{
         const date = new Date(startedAt)
         if (!Number.isNaN(date.getTime())) {
           const key = localDateKey(date)
-          days.set(key, (days.get(key) ?? 0) + minutes)
 
           if (!firstAt || date.getTime() < new Date(firstAt).getTime()) firstAt = startedAt
           if (!lastAt || date.getTime() > new Date(lastAt).getTime()) lastAt = startedAt
@@ -240,7 +348,12 @@ export async function getAchievementsAction(): Promise<{
           if (hour >= 12 && hour < 18) facts.afternoonSessions += 1
           if (hour >= 18 && hour <= 22) facts.nightSessions += 1
 
-          if (key >= weekStartKey && key <= todayKey) studiedDow.add(dayOfWeekForDateKey(key))
+          // Fase 2: dia só conta como estudado com tempo real > 0, a
+          // mesma regra da sequência das outras telas (sessão zerada não
+          // cumpre dia do plano nem mantém sequência).
+          if (minutes > 0) {
+            if (key >= weekStartKey && key <= todayKey) studiedDow.add(dayOfWeekForDateKey(key))
+          }
         }
       }
     }
@@ -257,7 +370,23 @@ export async function getAchievementsAction(): Promise<{
     }
 
     facts.distinctTopicsStudied = distinctTopics.size
-    facts.streak = computeStreak(new Set(days.keys()))
+    // Fase 2 — SEQUÊNCIA FONTE ÚNICA. Conquistas montava o próprio
+    // conjunto de dias (qualquer sessão, mesmo com 0 minuto) e mostrava
+    // 2 dias contra 1 em Dashboard/Estatísticas/Ranking. Agora usa as
+    // MESMAS funções das outras telas: uniqueDaysStudied de
+    // computeStudyTimeFromHistory (dia em America/Sao_Paulo, só com
+    // duration_minutes > 0) + calculateStreaks (hoje ainda não estudou
+    // não quebra). Dia futuro é descartado antes (A1: sessão futura não
+    // pontua nem desbloqueia). `streak` = atual; `longestStreak` =
+    // recorde, que avalia as medalhas de constância.
+    const studiedDays = new Set(
+      [...computeStudyTimeFromHistory(historyRes.data ?? [], now).uniqueDaysStudied].filter(
+        (dayKey) => dayKey <= todayKey,
+      ),
+    )
+    const streaks = calculateStreaks(studiedDays, todayKey)
+    facts.streak = streaks.currentStreak
+    facts.longestStreak = streaks.longestStreak
     facts.firstSessionAt = firstAt
     facts.lastSessionAt = lastAt
 
@@ -296,10 +425,15 @@ export async function getAchievementsAction(): Promise<{
     // Plano ativo e aderência
     const activePlan = plansRes.data?.find((p) => p.active)
     if (activePlan) {
-      const { data: planItems } = await supabase
+      const { data: planItems, error: planItemsError } = await supabase
         .from("study_plan_items")
         .select("day_of_week")
         .eq("study_plan_id", activePlan.id)
+
+      // Fase 2: erro aqui também não vira "0 dias planejados".
+      if (planItemsError || planItems === null) {
+        return unavailableResult(["planItems"])
+      }
 
       const plannedDow = new Set(
         (planItems ?? []).map((i) => Number((i as { day_of_week: unknown }).day_of_week)),
@@ -313,7 +447,93 @@ export async function getAchievementsAction(): Promise<{
       }
     }
 
-    return { data: facts, error: null }
+    // Fase 2 — CONQUISTA PERMANENTE. Deriva dos fatos, lê os
+    // desbloqueios persistidos e grava os novos de forma idempotente
+    // (RPC security definer, on conflict do nothing). A lista final é a
+    // união: persistida continua desbloqueada mesmo se os fatos caírem
+    // depois. ENQUANTO a migração 20261222_fase2_conquistas_
+    // desbloqueios_permanentes.sql não for aplicada, a leitura falha
+    // com tabela/função inexistente e degradamos honestamente: vale só
+    // a derivação atual (com recorde de sequência) e
+    // unlockPersistence="unavailable" avisa a tela a não prometer
+    // permanência. Falha de leitura/gravação por outro motivo também
+    // degrada assim (com registro no Sentry), sem derrubar a tela nem
+    // transformar fato bom em zero.
+    const derivedIds = derivedUnlockedAchievementIds(facts)
+    let persistedUnlocks: PersistedAchievementUnlock[] = []
+    let unlockPersistence: AchievementUnlockPersistence = "unavailable"
+
+    const { data: unlockRows, error: unlockReadError } = await supabase
+      .from("achievement_unlocks")
+      .select("achievement_id, unlocked_at")
+      .eq("user_id", user.id)
+
+    if (!unlockReadError && unlockRows !== null) {
+      persistedUnlocks = (unlockRows as { achievement_id: unknown; unlocked_at: unknown }[])
+        .filter(
+          (row) => typeof row.achievement_id === "string" && typeof row.unlocked_at === "string",
+        )
+        .map((row) => ({
+          achievementId: row.achievement_id as string,
+          unlockedAt: row.unlocked_at as string,
+        }))
+
+      const newIds = newlyUnlockedAchievementIds(
+        derivedIds,
+        persistedUnlocks.map((unlock) => unlock.achievementId),
+      )
+
+      if (newIds.length === 0) {
+        unlockPersistence = "persisted"
+      } else {
+        const { data: recordedRows, error: recordError } = await supabase.rpc(
+          "record_achievement_unlocks",
+          { p_achievement_ids: newIds },
+        )
+        if (!recordError && recordedRows !== null) {
+          unlockPersistence = "persisted"
+          const recorded = (
+            recordedRows as { achievement_id: unknown; unlocked_at: unknown }[]
+          )
+            .filter(
+              (row) =>
+                typeof row.achievement_id === "string" && typeof row.unlocked_at === "string",
+            )
+            .map((row) => ({
+              achievementId: row.achievement_id as string,
+              unlockedAt: row.unlocked_at as string,
+            }))
+          const byId = new Map(persistedUnlocks.map((unlock) => [unlock.achievementId, unlock]))
+          for (const unlock of recorded) byId.set(unlock.achievementId, unlock)
+          persistedUnlocks = [...byId.values()]
+        } else if (!isUnlockPersistenceMissing(recordError)) {
+          logServerError("getAchievementsAction.recordUnlocks", recordError)
+          Sentry.captureException(
+            recordError instanceof Error
+              ? recordError
+              : new Error("Erro ao persistir desbloqueios de conquistas."),
+            { tags: { feature: "achievements" } },
+          )
+        }
+      }
+    } else if (!isUnlockPersistenceMissing(unlockReadError)) {
+      logServerError("getAchievementsAction.readUnlocks", unlockReadError)
+      Sentry.captureException(
+        unlockReadError instanceof Error
+          ? unlockReadError
+          : new Error("Erro ao ler desbloqueios de conquistas."),
+        { tags: { feature: "achievements" } },
+      )
+    }
+
+    facts.persistedUnlocks = persistedUnlocks
+    facts.unlockPersistence = unlockPersistence
+    facts.unlockedAchievementIds = mergeUnlockedAchievementIds(
+      derivedIds,
+      persistedUnlocks.map((unlock) => unlock.achievementId),
+    )
+
+    return { data: facts, error: null, unavailableSources: [] }
   } catch (err) {
     logServerError("getAchievementsAction", err)
     Sentry.captureException(err instanceof Error ? err : new Error("Erro ao carregar conquistas."), {

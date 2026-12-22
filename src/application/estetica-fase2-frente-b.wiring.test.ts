@@ -60,9 +60,14 @@ describe("Estética Fase 2 frente B — faixas de métricas", () => {
   })
 
   it("grade ímpar sem célula vazia: último item ocupa a linha no mobile", () => {
+    // Garantia: o último item ímpar ocupa a linha inteira no mobile e
+    // volta a 1 coluna no desktop — sem célula vazia. O padding da faixa
+    // do dia acompanha a home compacta (abaixo de px-4/py-3).
     assert.ok(activeCycle.includes('className="col-span-2 lg:col-span-1"'))
-    assert.ok(daily.includes("col-span-2 flex min-w-0 flex-col px-4 py-3"))
-    assert.ok(daily.includes("sm:col-span-1"))
+    const last = daily.match(
+      /"col-span-2 flex min-w-0 flex-col px-([\d.]+) py-([\d.]+) transition-colors sm:col-span-1"/,
+    )
+    assert.ok(last && Number(last[1]) <= 3 && Number(last[2]) <= 2)
     assert.ok(!daily.includes("grid-cols-3 sm:grid-cols-5"))
   })
 

@@ -691,8 +691,8 @@ export function DailyPlanningView({
     if (blocks.length > 0) {
       if (isDutyDay) {
         return (
-          <div className="py-12 text-center space-y-4">
-            <Coffee aria-hidden className="w-5 h-5 mx-auto text-muted-foreground/70" />
+          <div className={cn("text-center", embedded ? "py-5 space-y-2" : "py-12 space-y-4")}>
+            <Coffee aria-hidden className="w-4 h-4 mx-auto text-muted-foreground/70" />
             <div className="space-y-1 max-w-sm mx-auto">
               <h4 className="text-sm font-medium text-foreground">Dia de plantão — sem estudos agendados</h4>
               <p className="text-[13px] text-muted-foreground leading-relaxed">
@@ -713,8 +713,8 @@ export function DailyPlanningView({
         )
       }
       return (
-        <div className="py-12 text-center space-y-4">
-          <Coffee aria-hidden className="w-5 h-5 mx-auto text-muted-foreground/70" />
+        <div className={cn("text-center", embedded ? "py-5 space-y-2" : "py-12 space-y-4")}>
+          <Coffee aria-hidden className="w-4 h-4 mx-auto text-muted-foreground/70" />
           <div className="space-y-1 max-w-sm mx-auto">
             <h4 className="text-sm font-medium text-foreground">Dia de descanso programado</h4>
             <p className="text-[13px] text-muted-foreground leading-relaxed">
@@ -735,8 +735,8 @@ export function DailyPlanningView({
       )
     }
     return (
-      <div className="py-12 text-center space-y-2">
-        <BookOpen aria-hidden className="w-5 h-5 mx-auto text-muted-foreground/70" />
+      <div className={cn("text-center space-y-2", embedded ? "py-5" : "py-12")}>
+        <BookOpen aria-hidden className="w-4 h-4 mx-auto text-muted-foreground/70" />
         <p className="text-sm font-medium text-foreground">
           Nenhum planejamento criado
         </p>
@@ -759,7 +759,9 @@ export function DailyPlanningView({
   return (
     <div
       className={cn(
-        "w-full space-y-4 p-4",
+        // Home compacta (22/12/2026): embutido no "Foco de hoje" usa
+        // p-3/space-y-2.5; na página de planejamento mantém p-4/space-y-4.
+        embedded ? "w-full space-y-2.5 p-3" : "w-full space-y-4 p-4",
         !embedded && "bg-card border border-border rounded-lg",
         className,
       )}
@@ -771,11 +773,11 @@ export function DailyPlanningView({
         </div>
       )}
       {/* Linha 1: Controles de Data e Navegação */}
-      <div className="flex min-h-8 items-start justify-between gap-3 border-b pb-2">
+      <div className="flex min-h-7 items-start justify-between gap-2.5 border-b pb-1.5">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-[15px] font-semibold text-foreground first-letter:uppercase leading-tight">
+              <h2 className="text-sm font-semibold text-foreground first-letter:uppercase leading-tight">
                 {dateFormatted}
               </h2>
               {isToday && (
@@ -802,7 +804,7 @@ export function DailyPlanningView({
             variant="outline"
             size="icon"
             onClick={handlePrevDay}
-            className="h-9 w-9"
+            className="h-8 w-8 max-md:h-10 max-md:w-10 [&_svg]:size-3.5"
             aria-label="Dia anterior"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -812,7 +814,7 @@ export function DailyPlanningView({
               variant="outline"
               size="sm"
               onClick={handleGoToday}
-              className="h-9 hidden sm:flex"
+              className="h-8 hidden sm:flex"
             >
               Hoje
             </Button>
@@ -821,7 +823,7 @@ export function DailyPlanningView({
             variant="outline"
             size="icon"
             onClick={handleNextDay}
-            className="h-9 w-9"
+            className="h-8 w-8 max-md:h-10 max-md:w-10 [&_svg]:size-3.5"
             aria-label="Próximo dia"
           >
             <ChevronRight className="h-4 w-4" />
@@ -949,21 +951,21 @@ export function DailyPlanningView({
           antes eram 5 "pílulas" coloridas, uma cor por métrica). */}
       <div className="grid grid-cols-2 border-y border-border sm:grid-cols-5 sm:divide-x sm:divide-border [&>*]:border-border max-sm:[&>*:nth-child(even)]:border-l max-sm:[&>*:nth-child(n+3)]:border-t">
         {/* Meta (semanal) */}
-        <div className="flex min-w-0 flex-col px-4 py-3">
+        <div className="flex min-w-0 flex-col px-3 py-2">
           <span className="text-xs text-muted-foreground truncate">
             {periodGoal?.goalSource === "suggested" ? "Meta sugerida" : "Meta"}
           </span>
-          <span className="text-lg font-semibold text-foreground tabular-nums truncate mt-0.5">
+          <span className="text-[15px] leading-5 font-semibold text-foreground tabular-nums truncate mt-0.5">
             {periodGoal ? formatMinutes(periodGoal.goalMinutes) : "—"}
           </span>
         </div>
 
         {/* Estudado (período) */}
-        <div className="flex min-w-0 flex-col px-4 py-3">
+        <div className="flex min-w-0 flex-col px-3 py-2">
           <span className="text-xs text-muted-foreground truncate">
             Estudado
           </span>
-          <span className="text-lg font-semibold text-primary tabular-nums truncate mt-0.5">
+          <span className="text-[15px] leading-5 font-semibold text-primary tabular-nums truncate mt-0.5">
             {periodGoal
               ? formatMinutes(periodGoal.studiedMinutes)
               : loadingGoal
@@ -973,11 +975,11 @@ export function DailyPlanningView({
         </div>
 
         {/* Falta (meta - estudado) */}
-        <div className="flex min-w-0 flex-col px-4 py-3">
+        <div className="flex min-w-0 flex-col px-3 py-2">
           <span className="text-xs text-muted-foreground truncate">
             Falta
           </span>
-          <span className="text-lg font-semibold text-foreground tabular-nums truncate mt-0.5">
+          <span className="text-[15px] leading-5 font-semibold text-foreground tabular-nums truncate mt-0.5">
             {periodGoal
               ? periodGoal.remainingMinutes <= 0
                 ? "Meta cumprida"
@@ -989,11 +991,11 @@ export function DailyPlanningView({
         </div>
 
         {/* Planejado para hoje */}
-        <div className="flex min-w-0 flex-col px-4 py-3">
+        <div className="flex min-w-0 flex-col px-3 py-2">
           <span className="text-xs text-muted-foreground truncate">
             Hoje
           </span>
-          <span className="text-lg font-semibold text-foreground tabular-nums truncate mt-0.5">
+          <span className="text-[15px] leading-5 font-semibold text-foreground tabular-nums truncate mt-0.5">
             {formatMinutes(totalMinutes)}
           </span>
         </div>
@@ -1007,7 +1009,7 @@ export function DailyPlanningView({
             }
           }}
           className={cn(
-            "col-span-2 flex min-w-0 flex-col px-4 py-3 transition-colors sm:col-span-1",
+            "col-span-2 flex min-w-0 flex-col px-3 py-2 transition-colors sm:col-span-1",
             (replanInfo?.totalPendingMinutes ?? 0) > 0 &&
               "cursor-pointer hover:bg-muted/60",
           )}
@@ -1028,7 +1030,7 @@ export function DailyPlanningView({
             )}
           </div>
           <span className={cn(
-            "text-lg font-semibold tabular-nums truncate mt-0.5",
+            "text-[15px] leading-5 font-semibold tabular-nums truncate mt-0.5",
             (replanInfo?.totalPendingMinutes ?? 0) > 0 ? "text-destructive" : "text-foreground",
           )}>
             {pendingLabel}
@@ -1037,8 +1039,8 @@ export function DailyPlanningView({
       </div>
 
       {/* Linha 3: Cronograma do Dia */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between border-b pb-1.5">
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between border-b pb-1">
           <h3 className="text-[13px] font-semibold text-foreground">
             Cronograma do dia
           </h3>
@@ -1084,10 +1086,10 @@ export function DailyPlanningView({
               return (
                 <div
                   key={task.id}
-                  className="flex flex-col gap-1.5 py-2 px-1 hover:bg-muted/30 transition-colors"
+                  className="flex flex-col gap-1 py-1.5 px-1 hover:bg-muted/30 transition-colors"
                 >
                   {/* Header: color bar + discipline + time slot + badges */}
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-2.5">
                     <div
                       className="w-1 self-stretch rounded-full shrink-0"
                       style={{ backgroundColor: task.color }}
@@ -1129,7 +1131,7 @@ export function DailyPlanningView({
                           {/* Linhas 2-4 (V2.5 compacto): nome da disciplina + progresso + "faltam" na mesma linha */}
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
                             <h4
-                              className="text-sm font-semibold text-foreground truncate max-w-full"
+                              className="text-[13px] font-semibold text-foreground truncate max-w-full"
                               title={task.disciplineName}
                             >
                               {task.disciplineName}
@@ -1176,7 +1178,7 @@ export function DailyPlanningView({
                                 )
                               }}
                               size="sm"
-                              className="h-8 w-24 px-0 text-xs cursor-pointer justify-center sm:w-[110px]"
+                              className="h-8 w-24 px-0 text-xs cursor-pointer justify-center sm:w-[110px] [&_svg]:size-3.5"
                             >
                               <PlayCircle className="w-3.5 h-3.5 mr-1" />
                               {task.studiedMinutes > 0 ? "Continuar" : "Iniciar"}
@@ -1186,7 +1188,7 @@ export function DailyPlanningView({
                                 variant="outline"
                                 size="sm"
                                 onClick={() => setBlockToClose(task)}
-                                className="h-8 w-24 sm:w-[110px] px-0 text-xs cursor-pointer justify-center"
+                                className="h-8 w-24 sm:w-[110px] px-0 text-xs cursor-pointer justify-center [&_svg]:size-3.5"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                                 Concluir

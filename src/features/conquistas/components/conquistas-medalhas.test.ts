@@ -55,15 +55,16 @@ describe("Conquistas — medalha realista por raridade", () => {
     assert.ok(src.includes("src={RARITY_MEDALS[def.rarity]}"))
     assert.ok(src.includes('loading="lazy"'))
     assert.ok(src.includes("width={332}") && src.includes("height={512}"))
-    assert.ok(src.includes('size="card"') && src.includes("h-20"), "medalha em destaque no card")
+    assert.ok(src.includes('size="card"') && src.includes("h-[92px]"), "medalha em destaque no card")
     // Emblema próprio no centro do disco, com metal da raridade e traço grosso.
     assert.ok(src.includes("getAchievementEmblem(def)"))
     assert.ok(src.includes("top-[66%]"), "emblema no centro do disco")
     assert.ok(src.includes("RARITY_EMBLEM_STYLES[def.rarity]"))
     assert.ok(src.includes("strokeWidth={2.5}"))
     assert.ok(src.includes("emblem.engraving"))
-    // Bloqueada: medalha + emblema esmaecidos em cinza, com cadeado.
-    assert.ok(src.includes('!unlocked && "opacity-50 grayscale"'))
+    // Bloqueada sem progresso: medalha + emblema em cinza, com cadeado.
+    // Em andamento não leva cadeado (ver testes da Fase 2).
+    assert.ok(src.includes('visualState === "bloqueada" && "opacity-50 grayscale"'))
     assert.ok(src.includes('<Lock aria-label="Bloqueada"'))
     // Modal celebra com a mesma medalha + emblema, em tamanho grande.
     assert.ok(src.includes('<AchievementMedal def={celebrating} unlocked size="modal" />'))

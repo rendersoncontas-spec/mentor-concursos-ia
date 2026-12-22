@@ -116,7 +116,9 @@ describe("Fase 3 frente A — piso de fonte e acabamento na partição", () => {
   })
 
   it("linha de stats do calendário quebra em 320px (flex-wrap, sem nowrap)", () => {
-    assert.match(catalog, /flex flex-wrap items-center justify-center gap-x-1\.5 gap-y-0\.5 mb-2 text-xs/)
+    // Home compacta (22/12/2026): margem inferior enxuta (mb-1.5); a trava
+    // é a garantia — quebra de linha + respiro curto — não a classe exata.
+    assert.match(catalog, /flex flex-wrap items-center justify-center gap-x-1\.5 gap-y-0\.5 mb-(?:1\.5|2) text-xs/)
   })
 
   it("truncate ganha title com o texto completo", () => {

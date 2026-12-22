@@ -1768,14 +1768,14 @@ function WeeklyWinnersCard({
   }
 
   return (
-    <section className="rounded-lg border bg-card p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <span className="type-label flex items-center gap-1.5">
-          <Crown className="h-4 w-4 text-amber-500" /> Histórico de Campeões
+    <section className="rounded-lg border bg-card p-3 space-y-3 sm:p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="type-label flex min-w-0 items-center gap-1.5">
+          <Crown className="h-4 w-4 shrink-0 text-amber-500" /> Histórico de Campeões
         </span>
 
         {/* Navegação entre semanas */}
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             onClick={goOlder}
             disabled={loading}
@@ -1801,9 +1801,9 @@ function WeeklyWinnersCard({
       {loading && !current && (
         <div className="space-y-2" aria-busy="true" role="status">
           <span className="sr-only">Carregando campeões das semanas anteriores…</span>
-          <div className="skeleton h-[68px] rounded-lg" />
-          <div className="skeleton h-9 rounded-lg" />
-          <div className="skeleton h-9 rounded-lg" />
+          <div className="skeleton h-[60px] rounded-lg" />
+          <div className="skeleton h-10 rounded-lg" />
+          <div className="skeleton h-10 rounded-lg" />
         </div>
       )}
 
@@ -1812,7 +1812,7 @@ function WeeklyWinnersCard({
       )}
 
       {current && current.podium.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           {/* Campeão da Semana passada */}
           {(() => {
             const champion = current.podium[0]
@@ -1830,13 +1830,13 @@ function WeeklyWinnersCard({
                     onSelectStudent?.(champion)
                   }
                 }}
-                className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer group transition-all focus:outline-none focus:ring-2 ${
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer group transition-all focus:outline-none focus:ring-2 ${
                   isChampion
                     ? "bg-amber-500/10 border-amber-500/25 hover:bg-amber-500/20 focus:ring-amber-500"
                     : "bg-muted/20 border-border hover:bg-muted/40 focus:ring-primary"
                 }`}
               >
-                <div className="relative">
+                <div className="relative shrink-0">
                   <Avatar
                     student={champion}
                     sizeClass={`h-10 w-10 text-xs border ${
@@ -1850,7 +1850,7 @@ function WeeklyWinnersCard({
                 </div>
                 <div className="min-w-0 flex-1">
                   <span
-                    className={`text-[11px] font-semibold block ${
+                    className={`block truncate text-[11px] font-bold uppercase leading-tight tracking-wide ${
                       isChampion
                         ? "text-amber-600 dark:text-amber-400"
                         : "text-muted-foreground"
@@ -1858,12 +1858,12 @@ function WeeklyWinnersCard({
                   >
                     {isChampion ? "1º Lugar da Semana" : `${champion.rank}º Lugar da Semana`}
                   </span>
-                  <p className="text-sm font-semibold text-foreground truncate group-hover:text-amber-600 transition-colors" title={cleanStudentName(champion.name)}>
+                  <p className="truncate text-sm font-semibold leading-tight text-foreground transition-colors group-hover:text-amber-600" title={cleanStudentName(champion.name)}>
                     {cleanStudentName(champion.name)}
                   </p>
                 </div>
                 <span
-                  className={`text-xs font-semibold tabular-nums ${
+                  className={`shrink-0 whitespace-nowrap text-xs font-medium leading-tight tabular-nums ${
                     isChampion
                       ? "text-amber-600 dark:text-amber-400"
                       : "text-muted-foreground"
@@ -1889,22 +1889,22 @@ function WeeklyWinnersCard({
                   onSelectStudent?.(student)
                 }
               }}
-              className="flex items-center justify-between px-3 py-2 rounded-lg bg-muted/20 text-xs cursor-pointer group hover:bg-muted/40 transition-all focus:outline-none focus:ring-1 focus:ring-primary"
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-muted/20 cursor-pointer group hover:bg-muted/40 transition-all focus:outline-none focus:ring-1 focus:ring-primary"
             >
-              <div className="flex items-center gap-2 truncate">
-                <span className="font-semibold text-muted-foreground">{student.rank}º</span>
-                <span className="font-semibold text-foreground truncate group-hover:text-primary transition-colors" title={cleanStudentName(student.name)}>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="w-6 shrink-0 text-center text-[11px] font-bold uppercase leading-tight tracking-wide text-muted-foreground">{student.rank}º</span>
+                <span className="min-w-0 truncate text-sm font-semibold leading-tight text-foreground transition-colors group-hover:text-primary" title={cleanStudentName(student.name)}>
                   {cleanStudentName(student.name)}
                 </span>
               </div>
-              <span className="font-semibold text-muted-foreground tabular-nums">{student.hours}</span>
+              <span className="shrink-0 whitespace-nowrap text-xs font-medium leading-tight text-muted-foreground tabular-nums">{student.hours}</span>
             </div>
           ))}
         </div>
       )}
 
       {current && current.podium.length === 0 && (
-        <div className="py-6 text-center text-xs text-muted-foreground">
+        <div className="py-4 text-center text-xs text-muted-foreground">
           Sem registros de campeões para {current.rangeLabel}.
         </div>
       )}

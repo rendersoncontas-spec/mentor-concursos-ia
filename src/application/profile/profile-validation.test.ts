@@ -89,6 +89,36 @@ describe("A3 — avatar_url gravável", () => {
     assert.equal(validateAvatarUrl("https://lh3.googleusercontent.com/a/foto", CONTEXT).ok, true)
   })
 
+  it("aceita avatar.jpeg do próprio bucket (mesmo caminho seguro do .jpg)", () => {
+    const ownJpeg =
+      "https://projeto.supabase.co/storage/v1/object/public/avatars/user-123/avatar.jpeg?t=123"
+    assert.deepEqual(validateAvatarUrl(ownJpeg, CONTEXT), { ok: true, value: ownJpeg })
+    assert.equal(
+      validateAvatarUrl(
+        "https://projeto.supabase.co/storage/v1/object/public/avatars/user-123/avatar.jpeg",
+        CONTEXT,
+      ).ok,
+      true,
+    )
+    assert.equal(sanitizeProfileUpdate({ avatar_url: ownJpeg }, CONTEXT).ok, true)
+  })
+
+  it("rejeita avatar.jpeg de outro dono, de outro host ou com query fora do padrão", () => {
+    const rejected = [
+      "https://projeto.supabase.co/storage/v1/object/public/avatars/outro/avatar.jpeg?t=123",
+      "https://outro-projeto.supabase.co/storage/v1/object/public/avatars/user-123/avatar.jpeg?t=123",
+      "https://evil.example/storage/v1/object/public/avatars/user-123/avatar.jpeg?t=123",
+      "https://projeto.supabase.co/storage/v1/object/public/avatars/user-123/avatar.jpeg?t=abc",
+      "https://projeto.supabase.co/storage/v1/object/public/avatars/user-123/avatar.jpeg?x=1",
+      "https://projeto.supabase.co/storage/v1/object/public/avatars/user-123/avatar.jpegg",
+      "https://projeto.supabase.co/storage/v1/object/public/avatars/user-123/foto.jpeg",
+    ]
+    for (const value of rejected) {
+      assert.equal(validateAvatarUrl(value, CONTEXT).ok, false, "deveria rejeitar: " + value)
+      assert.equal(sanitizeProfileUpdate({ avatar_url: value }, CONTEXT).ok, false)
+    }
+  })
+
   it("rejeita URL arbitrária, http, outro usuário e esquemas perigosos", () => {
     const rejected = [
       "https://evil.example/avatar.png",

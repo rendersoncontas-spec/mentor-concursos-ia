@@ -3,6 +3,8 @@ import { cache } from "react"
 import { cookies } from "next/headers"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { validateAvatarUrl } from "../profile/profile-validation"
+
 export type UserRole = "user" | "moderator" | "admin"
 
 export const SUPPORT_SESSION_COOKIE_NAME = "mentor_support_session_token"
@@ -29,6 +31,47 @@ export interface EffectiveUser {
   isSupportMode: boolean
   operatorId: string
   supportSession: ActiveSupportSession | null
+}
+
+/**
+ * Foto do header (usuário efetivo) segue a MESMA regra do ranking/perfil:
+ *
+ * - preferences.avatarType === "iniciais" esconde a foto (null), mesmo
+ *   havendo avatar_url gravado ou fallback nos metadados;
+ * - qualquer URL exibida passa por validateAvatarUrl com o id do próprio
+ *   usuário (bucket avatars do próprio Supabase na pasta do dono —
+ *   incluindo avatar.jpeg —, avatar do Google ou data URL validada);
+ *   URL fora dessa regra nunca vai para a tela;
+ * - o fallback user_metadata.avatar_url é validado do mesmo jeito, e só
+ *   entra se a foto do perfil estiver ausente ou inválida.
+ *
+ * Função pura (sem I/O) para teste isolado; quem chama passa a URL do
+ * Supabase do ambiente do servidor.
+ */
+export function resolveEffectiveAvatarUrl(input: {
+  profileAvatarUrl: unknown
+  metadataAvatarUrl: unknown
+  preferences: unknown
+  userId: string
+  supabaseUrl: string | null | undefined
+}): string | null {
+  const preferences =
+    typeof input.preferences === "object" &&
+    input.preferences !== null &&
+    !Array.isArray(input.preferences)
+      ? (input.preferences as Record<string, unknown>)
+      : null
+  if (preferences?.["avatarType"] === "iniciais") return null
+
+  for (const candidate of [input.profileAvatarUrl, input.metadataAvatarUrl]) {
+    if (typeof candidate !== "string" || candidate === "") continue
+    const validated = validateAvatarUrl(candidate, {
+      userId: input.userId,
+      supabaseUrl: input.supabaseUrl,
+    })
+    if (validated.ok && validated.value) return validated.value
+  }
+  return null
 }
 
 /**
@@ -59,7 +102,7 @@ export const getEffectiveSessionUser = cache(async function getEffectiveSessionU
     getUserRole(supabase, user.id),
     supabase
       .from("profiles")
-      .select("name, full_name, avatar_url")
+      .select("name, full_name, avatar_url, preferences")
       .eq("id", user.id)
       .maybeSingle(),
   ])
@@ -95,10 +138,18 @@ export const getEffectiveSessionUser = cache(async function getEffectiveSessionU
     id: user.id,
     email: user.email || "",
     name: profileName,
-    avatarUrl:
-      profileData?.avatar_url ||
-      (user.user_metadata?.["avatar_url"] as string | undefined) ||
-      null,
+    // Mesma regra do ranking: iniciais escondem a foto e só URL validada
+    // (pasta do próprio usuário, incl. avatar.jpeg) chega ao header; o
+    // fallback dos metadados também é validado. A URL do Supabase é lida
+    // direto do ambiente do servidor (sem importar @/config/env, que
+    // lança na importação e quebraria os testes deste módulo sem .env).
+    avatarUrl: resolveEffectiveAvatarUrl({
+      profileAvatarUrl: profileData?.avatar_url,
+      metadataAvatarUrl: user.user_metadata?.["avatar_url"],
+      preferences: profileData?.preferences,
+      userId: user.id,
+      supabaseUrl: process.env["NEXT_PUBLIC_SUPABASE_URL"],
+    }),
     role: userRole,
     isSupportMode: false,
     operatorId: user.id,

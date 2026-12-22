@@ -26,7 +26,7 @@ export type WidgetColSpan = 1 | 2 | 3
 
 /** Classes da grade única (mobile-first, sem medir a janela em JS). */
 export const DASHBOARD_GRID_CLASS =
-  "grid w-full max-w-none grid-cols-1 items-stretch gap-3 lg:grid-cols-2 xl:grid-cols-3"
+  "grid w-full max-w-none grid-cols-1 items-stretch gap-2.5 lg:grid-cols-2 xl:grid-cols-3"
 
 const SPAN_CLASS: Record<WidgetColSpan, string> = {
   1: "lg:col-span-1 xl:col-span-1",

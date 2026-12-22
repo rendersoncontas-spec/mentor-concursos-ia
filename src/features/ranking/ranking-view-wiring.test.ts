@@ -53,6 +53,22 @@ describe("ranking-view — wiring seguro", () => {
   it("campeão da semana só ganha coroa se for o 1º real", () => {
     assert.match(view, /const isChampion = champion\.rank === 1/)
   })
+
+  it("histórico de campeões: nome truncado com título e tempo sem quebrar", () => {
+    const champions = view.slice(
+      view.indexOf("Histórico de Campeões"),
+      view.indexOf("function ordinalLabelFor"),
+    )
+    // 1º e 2º/3º usam o mesmo tamanho/peso de nome, com title completo
+    assert.equal(
+      champions.match(/truncate text-sm font-semibold/g)?.length,
+      2,
+    )
+    assert.match(champions, /title=\{cleanStudentName\(champion\.name\)\}/)
+    assert.match(champions, /title=\{cleanStudentName\(student\.name\)\}/)
+    // tempo dos três lugares fica numa linha só
+    assert.equal(champions.match(/whitespace-nowrap/g)?.length, 2)
+  })
 })
 
 describe("public-study-profile-modal — wiring seguro", () => {

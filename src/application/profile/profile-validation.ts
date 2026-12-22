@@ -122,7 +122,9 @@ export function validateAvatarUrl(
   }
 
   // Bucket avatars do próprio projeto, caminho do próprio usuário:
-  // /storage/v1/object/public/avatars/<userId>/avatar.(jpg|png|webp)[?t=123]
+  // /storage/v1/object/public/avatars/<userId>/avatar.(jpg|jpeg|png|webp)[?t=123]
+  // (.jpeg é o mesmo JPEG do .jpg: arquivo já gravado com essa extensão
+  // na pasta do dono não pode sumir do ranking/header por causa do nome.)
   if (context.supabaseUrl) {
     let supabaseHost: string | null = null
     try {
@@ -131,7 +133,7 @@ export function validateAvatarUrl(
       supabaseHost = null
     }
     const ownAvatarPath = new RegExp(
-      `^/storage/v1/object/public/avatars/${context.userId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/avatar\\.(jpg|png|webp)$`,
+      `^/storage/v1/object/public/avatars/${context.userId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/avatar\\.(jpg|jpeg|png|webp)$`,
     )
     if (supabaseHost && url.host === supabaseHost && ownAvatarPath.test(url.pathname)) {
       const queryOk = url.search === "" || /^\?t=\d+$/.test(url.search)

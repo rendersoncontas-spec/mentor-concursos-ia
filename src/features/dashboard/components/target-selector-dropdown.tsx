@@ -181,17 +181,17 @@ export function TargetSelectorDropdown({
         disabled={isPending}
         title={buttonLabel}
         className={cn(
-          "w-full justify-between bg-card/90 hover:bg-muted dark:bg-card/70 border border-border/80 hover:border-primary/40 text-foreground font-semibold text-xs sm:text-[13px] gap-2 cursor-pointer transition-all shadow-xs rounded-xl h-9 sm:h-10 px-2.5 sm:px-3 min-w-0 max-w-full group",
+          "w-full justify-between bg-card/90 hover:bg-muted dark:bg-card/70 border border-border/80 hover:border-primary/40 text-foreground font-semibold text-xs sm:text-[13px] gap-2 cursor-pointer transition-all shadow-xs rounded-lg h-10 md:h-8 px-2.5 min-w-0 max-w-full group",
           isOpen && "border-primary/60 ring-2 ring-primary/20 bg-primary/10",
         )}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {isPending ? (
-            <div className="w-6 h-6 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+            <div className="w-5 h-5 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />
             </div>
           ) : (
-            <div className="w-6 h-6 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 transition-transform">
+            <div className="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0 transition-transform">
               <GraduationCap className="h-3.5 w-3.5 shrink-0" />
             </div>
           )}

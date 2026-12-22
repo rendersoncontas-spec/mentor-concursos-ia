@@ -1,8 +1,9 @@
 // ============================================================================
 // Fase 2 estética, frente A (ordem e espaçamento) — 22/12/2026.
 // Por inspeção de fonte, no padrão dos wiring tests do repo: trava os tokens
-// únicos (seção space-y-5, cartão p-4, rounded-lg), a densidade dos widgets
-// pelo colSpan (sem sm: medindo a janela), a célula única do calendário, o
+// únicos (seção space-y-5 fora da home; home compacta abaixo disso,
+// cartão p-4, rounded-lg), a densidade dos widgets pelo colSpan (sem sm:
+// aumentando pela janela), a célula compacta do calendário, o
 // 2×2 com divisória nth-child, a sidebar recolhida em 60px, o PageHeader sem
 // truncar e o skeleton espelhando a grade real. Se um padrão antigo voltar,
 // o teste quebra aqui.
@@ -33,17 +34,24 @@ describe("Fase 2 frente A — tokens únicos", () => {
     assert.doesNotMatch(card, /p-5/)
   })
 
-  it("seções em space-y-5 e respiro inferior só na página", () => {
-    assert.ok(dashboardLayout.includes('className="flex-1 page-container pt-4 space-y-5"'))
+  it("home compacta abaixo do token; fora dela, seções em space-y-5", () => {
+    // Garantia: a home (pedido de ver tudo de relance) fica abaixo do
+    // token geral pt-4/space-y-5, sem respiro inferior próprio; o Mentor
+    // não foi compactado e mantém space-y-5.
+    const home = dashboardLayout.match(
+      /page-container pt-([\d.]+) space-y-([\d.]+)/,
+    )
+    assert.ok(home && Number(home[1]) <= 3 && Number(home[2]) <= 3.5)
     assert.doesNotMatch(dashboardLayout, /pb-8|pb-12/)
     assert.ok(mentorOverview.includes('<div className="space-y-5">'))
     assert.doesNotMatch(mentorOverview, /space-y-6/)
   })
 
-  it("raízes dos widgets em p-4, sem p-3/p-3.5", () => {
-    assert.doesNotMatch(catalog, /className="p-3[ "]/)
+  it("raízes dos widgets da home em p-3, nenhuma acima do token", () => {
+    const roots = [...catalog.matchAll(/className="p-([\d.]+)[ "]/g)]
+    assert.ok(roots.length > 0)
+    for (const root of roots) assert.ok(Number(root[1]) <= 3)
     assert.doesNotMatch(catalog, /p-3\.5/)
-    assert.ok(catalog.includes('className="p-4 flex'))
   })
 })
 
@@ -52,21 +60,57 @@ describe("Fase 2 frente A — widgets pelo colSpan, não pela janela", () => {
     // A4 frente toque ampliou os quadradinhos da Constância no celular
     // (h-7 e h-8 w-8) e o sm: só devolve o tamanho denso original
     // (sm:h-5, sm:h-6 sm:w-6) — redução, nunca aumento pela janela.
+    // Home compacta: no calendário largo (colSpan >= 2) tempo e % dividem
+    // a linha a partir de sm (sm:flex-row/sm:gap-1, separador max-sm:hidden)
+    // — layout do conteúdo, sem aumentar padding/fonte/alvo pela janela;
+    // a célula só cai abaixo de 40px a partir de md (ver teste do calendário).
     // Qualquer outro sm: no catálogo quebra aqui.
     const smTokens = catalog.match(/sm:[\w-]+/g) ?? []
-    assert.deepEqual([...smTokens].sort(), ["sm:h-5", "sm:h-6", "sm:w-6"])
+    assert.deepEqual([...smTokens].sort(), [
+      "sm:flex-row",
+      "sm:gap-1",
+      "sm:h-5",
+      "sm:h-6",
+      "sm:hidden",
+      "sm:w-6",
+    ])
+    assert.ok(catalog.includes('isWideCalendar ? "sm:flex-row sm:gap-1"'))
+    assert.doesNotMatch(catalog, /sm:(p-|px-|py-|text-)/)
     assert.ok(catalog.includes("colSpan === 1"))
     assert.ok(catalog.includes("colSpan === 2"))
   })
 
-  it("cabeçalho de widget com slot de altura fixa", () => {
-    assert.ok(catalog.includes("flex min-h-8 items-center justify-between border-b pb-2"))
-    assert.doesNotMatch(catalog, /"flex items-center justify-between border-b pb-2"/)
+  it("cabeçalho de widget com slot de altura fixa compacto", () => {
+    // Todo cabeçalho de widget tem slot min-h (não pula com/sem ação) e
+    // nenhum passa do teto compacto da home (min-h-7 + pb-1.5).
+    const headers = [
+      ...catalog.matchAll(
+        /flex min-h-([\d.]+) items-center justify-between border-b pb-([\d.]+)/g,
+      ),
+    ]
+    assert.ok(headers.length > 0)
+    for (const header of headers) {
+      assert.ok(Number(header[1]) <= 7 && Number(header[2]) <= 1.5)
+    }
+    assert.doesNotMatch(catalog, /"flex items-center justify-between border-b/)
   })
 
-  it("calendário com célula única h-12 (dia, vazio e legenda sem sm:)", () => {
-    assert.ok(catalog.includes("h-12 p-1"))
-    assert.ok(catalog.includes('<div key={`empty-${i}`} className="h-12"'))
+  it("calendário com célula compacta única, 40px no toque", () => {
+    // Garantia: dia e vazio usam a mesma altura (cellHeightClass), no
+    // máximo 40px, e abaixo de md o alvo de toque não cai de 40px — a
+    // redução para 36px do cartão largo só vale a partir de md.
+    assert.ok(
+      catalog.includes(
+        'const cellHeightClass = isWideCalendar ? "h-10 md:h-9" : "h-10"',
+      ),
+    )
+    assert.ok(
+      catalog.includes(
+        '<div key={`empty-${i}`} className={cellHeightClass} aria-hidden />',
+      ),
+    )
+    assert.ok(catalog.includes("${cellHeightClass} p-0.5"))
+    assert.doesNotMatch(catalog, /"h-12 |sm:h-9/)
     assert.doesNotMatch(catalog, /min-h-\[(56|50|34|30)px\]/)
   })
 
@@ -107,11 +151,22 @@ describe("Fase 2 frente A — containers", () => {
 })
 
 describe("Fase 2 frente A — skeleton espelhando o layout real", () => {
-  it("mesmo wrapper space-y-5 e mesma grade (lg 2 colunas, xl 3)", () => {
-    assert.ok(widgetsGrid.includes('<div className="space-y-5">'))
-    assert.ok(widgetsGrid.includes('<section aria-label="Visão geral" className="space-y-2.5">'))
-    assert.ok(skeleton.includes('<div className="space-y-5"'))
-    assert.ok(skeleton.includes("grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2 xl:grid-cols-3"))
+  it("skeleton espelha wrapper e grade compactos reais (lg 2, xl 3)", () => {
+    // Garantia: o skeleton usa o mesmo space-y do wrapper real (sem salto)
+    // e fica no teto compacto da home; a grade é lg 2 / xl 3, gap <= 2.5.
+    const real = widgetsGrid.match(/<div className="space-y-([\d.]+)">/)
+    const fake = skeleton.match(/<div className="space-y-([\d.]+)"/)
+    assert.ok(real && fake)
+    assert.equal(fake[1], real[1])
+    assert.ok(Number(real[1]) <= 3.5)
+    const section = widgetsGrid.match(
+      /<section aria-label="Visão geral" className="space-y-([\d.]+)">/,
+    )
+    assert.ok(section && Number(section[1]) <= 1.5)
+    const grade = skeleton.match(
+      /grid grid-cols-1 items-stretch gap-([\d.]+) lg:grid-cols-2 xl:grid-cols-3/,
+    )
+    assert.ok(grade && Number(grade[1]) <= 2.5)
     assert.doesNotMatch(skeleton, /md:grid-cols-2/)
   })
 })

@@ -209,7 +209,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   // Loading state
   if (isLoading) {
     return (
-      <div aria-hidden className="space-y-3 p-4">
+      <div aria-hidden className="space-y-2 p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="h-4 w-44 max-w-full rounded bg-muted animate-skeleton" />
           <div className="h-8 w-8 shrink-0 rounded-lg bg-muted animate-skeleton" />
@@ -219,7 +219,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
           <div className="h-4 w-56 max-w-full rounded bg-muted animate-skeleton" />
           <div className="h-1.5 w-full rounded-full bg-muted animate-skeleton" />
         </div>
-        <div className="flex items-center gap-2 border-t border-border pt-2">
+        <div className="flex items-center gap-2 border-t border-border pt-1.5">
           <div className="h-3 w-16 rounded bg-muted animate-skeleton" />
           <div className="h-3.5 w-48 max-w-full rounded bg-muted animate-skeleton" />
         </div>
@@ -234,7 +234,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   // Error state — erro de leitura não pode parecer "nenhum ciclo ativo".
   if (loadError) {
     return (
-      <div role="alert" className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div role="alert" className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="min-w-0">
           <p className="text-sm font-medium text-foreground">Erro ao carregar o ciclo ativo</p>
           <p className="text-xs text-muted-foreground mt-0.5 break-words">{loadError}</p>
@@ -250,7 +250,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   // No cycle state
   if (!overview) {
     return (
-      <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="min-w-0">
           <p className="text-sm font-medium text-foreground">Nenhum ciclo ativo</p>
           <p className="text-[13px] text-muted-foreground mt-0.5">
@@ -258,7 +258,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
           </p>
         </div>
         <Button onClick={handleNavigate} size="sm" className="shrink-0">
-          <Layers aria-hidden className="h-4 w-4" />
+          <Layers aria-hidden className="h-3.5 w-3.5" />
           Criar ciclo
         </Button>
       </div>
@@ -295,13 +295,13 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   }
 
   const content = (
-    <div className="space-y-3 p-4">
+    <div className="space-y-2 p-3">
       {/* HEADER */}
-      <div className="flex min-h-8 items-center justify-between gap-2">
+      <div className="flex min-h-7 items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="min-w-0 flex-1">
             <p
-              className="text-sm font-semibold text-foreground truncate leading-tight"
+              className="text-[13px] font-semibold text-foreground truncate leading-tight"
               title={cycle.name}
             >
               {/* V2.5: nomes como "Ciclo Receita Federal" viravam "Ciclo Ciclo …". */}
@@ -323,7 +323,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground max-md:h-10 max-md:w-10 [&_svg]:size-3.5"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
             aria-label="Opções do ciclo"
             aria-haspopup="menu"
@@ -335,7 +335,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
             <div role="menu" className="absolute right-0 top-full mt-1 z-50 w-44 bg-popover border border-border rounded-lg shadow-lg overflow-hidden p-1">
               <button
                 onClick={handleNavigate}
-                className="w-full px-2.5 py-2 text-left text-[13px] text-foreground rounded-md hover:bg-muted flex items-center gap-2 transition-colors"
+                className="w-full px-2.5 py-2 max-md:min-h-10 text-left text-[13px] text-foreground rounded-md hover:bg-muted flex items-center gap-2 transition-colors"
               >
                 <Edit3 className="h-3.5 w-3.5 text-muted-foreground" />
                 Editar ciclo
@@ -343,7 +343,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
               {isPaused ? (
                 <button
                   onClick={handleResumeCycle}
-                  className="w-full px-2.5 py-2 text-left text-[13px] text-foreground rounded-md hover:bg-muted flex items-center gap-2 transition-colors"
+                  className="w-full px-2.5 py-2 max-md:min-h-10 text-left text-[13px] text-foreground rounded-md hover:bg-muted flex items-center gap-2 transition-colors"
                 >
                   <Play className="h-3.5 w-3.5 text-muted-foreground" />
                   Retomar ciclo
@@ -352,7 +352,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
                 <button
                   onClick={handlePauseCycle}
                   disabled={isPausing}
-                  className="w-full px-2.5 py-2 text-left text-[13px] text-foreground rounded-md hover:bg-muted flex items-center gap-2 transition-colors disabled:opacity-50"
+                  className="w-full px-2.5 py-2 max-md:min-h-10 text-left text-[13px] text-foreground rounded-md hover:bg-muted flex items-center gap-2 transition-colors disabled:opacity-50"
                 >
                   <Pause className="h-3.5 w-3.5 text-muted-foreground" />
                   Pausar ciclo
@@ -365,7 +365,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
                   setShowDeleteConfirm(true)
                 }}
                 disabled={isDeleting}
-                className="w-full px-2.5 py-2 text-left text-[13px] text-destructive rounded-md hover:bg-destructive/10 flex items-center gap-2 transition-colors disabled:opacity-50"
+                className="w-full px-2.5 py-2 max-md:min-h-10 text-left text-[13px] text-destructive rounded-md hover:bg-destructive/10 flex items-center gap-2 transition-colors disabled:opacity-50"
               >
                 Excluir ciclo
               </button>
@@ -376,7 +376,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
 
       {/* CURRENT SUBJECT — matéria em foco: filete teal à esquerda, sem caixa */}
       <div className={cn(
-        "border-l-2 pl-3 py-0 space-y-1",
+        "border-l-2 pl-2.5 py-0 space-y-0.5",
         currentItem ? "border-primary" : "border-border"
       )}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -400,7 +400,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
         {currentItem ? (
           <>
             <div className="flex items-baseline justify-between gap-2">
-              <p className="truncate text-base font-semibold text-foreground leading-tight" title={currentItem.disciplineName}>
+              <p className="truncate text-[15px] font-semibold text-foreground leading-tight" title={currentItem.disciplineName}>
                 {currentItem.disciplineName}
               </p>
               <span className="text-[13px] font-medium text-foreground whitespace-nowrap shrink-0 tabular-nums">
@@ -431,7 +431,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
       </div>
 
       {/* NEXT — linha simples, separada por divisória */}
-      <div className="flex items-center gap-2 border-t border-border pt-2">
+      <div className="flex items-center gap-2 border-t border-border pt-1.5">
         <span className="type-label shrink-0 w-16">
           Próxima
         </span>
@@ -482,7 +482,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
         <Button
           onClick={buttonAction}
           disabled={isDeleting}
-          className="h-8 shrink-0 text-[13px] px-3 bg-primary hover:bg-primary/90 text-primary-foreground"
+          className="h-8 shrink-0 text-[13px] px-3 bg-primary hover:bg-primary/90 text-primary-foreground [&_svg]:size-3.5"
         >
           {buttonIcon}
           {buttonLabel}

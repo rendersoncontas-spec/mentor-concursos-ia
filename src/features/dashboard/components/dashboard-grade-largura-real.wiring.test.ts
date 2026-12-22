@@ -71,7 +71,9 @@ describe("grade com largura real — span e altura da linha", () => {
 describe("grade com largura real — skeletons espelham a grade", () => {
   it("skeleton de widgets e loading usam itens planos com span", () => {
     for (const source of [skeleton, loading]) {
-      assert.match(source, /grid-cols-1 items-stretch gap-3 lg:grid-cols-2 xl:grid-cols-3/)
+      // Home compacta (22/12/2026): gap da grade <= 10px (gap-2.5),
+      // espelhado nos skeletons — garantia de densidade, não classe exata.
+      assert.match(source, /grid-cols-1 items-stretch gap-(?:2|2\.5) lg:grid-cols-2 xl:grid-cols-3/)
       assert.match(source, /lg:col-span-2 xl:col-span-2/)
       // Sem pilhas de coluna do round-robin antigo.
       assert.doesNotMatch(source, /\[0, 1, 2\]\.map/)
