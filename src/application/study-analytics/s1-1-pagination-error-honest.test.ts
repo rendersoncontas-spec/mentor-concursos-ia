@@ -140,7 +140,11 @@ describe("S1.1-B/D erro de leitura vira indisponibilidade, nunca []", () => {
   it("wiring: recente com erro retorna {data:null, error} (sem `rows ?? []` mascarando)", () => {
     const fnStart = source.indexOf("export async function getRecentStudyHistoryAction")
     const fn = source.slice(fnStart)
-    assert.match(fn, /if \(historyResult\.error\) return \{ data: null, error:/)
+    // Fase 1 ranking seguro: o erro agora é logado no servidor e a
+    // mensagem ao cliente é genérica fixa — garantia mais forte que o
+    // retorno em uma linha; continua {data:null, error} sem mascarar.
+    assert.match(fn, /if \(historyResult\.error\) \{\s*logServerError\("study-analytics\.recent-history", historyResult\.error\)\s*return \{\s*data: null,\s*error: "Não foi possível carregar seu histórico recente\. Tente novamente\.",\s*\}\s*\}/)
+    assert.doesNotMatch(fn, /historyResult\.data \?\? \[\]/)
   })
 })
 

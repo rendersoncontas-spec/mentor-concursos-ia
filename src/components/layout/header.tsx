@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { AccountSettingsModal } from "@/features/profile/components/account-settings-modal"
-import { clearUserLocalData } from "@/utils/user-data"
+import { clearLegacyAvatarStorage, clearUserLocalData } from "@/utils/user-data"
 import { clearOfflinePrivateDataForLogout } from "@/infrastructure/offline"
 import { StudyHeaderControl } from "@/components/study/study-header-control"
 import { ConnectionStatusIndicator } from "@/components/layout/connection-status-indicator"
@@ -65,7 +65,10 @@ export function AppHeader({
   const [editalRequestInput, setEditalRequestInput] = useState("")
   // UX-PWA-01: instruções de instalação (fora do menu, que fecha ao tocar no item).
   const [installHelp, setInstallHelp] = useState<InstallHelpVariant | null>(null)
-  // Fonte de verdade: avatar_url do banco ou cache persistente
+  // Fase 1 ranking seguro (frente C): a foto exibida vem só do servidor
+  // nesta sessão (prop avatarUrl ou payload validado do evento abaixo).
+  // Cache local nunca é lido/gravado — em aparelho compartilhado ele podia
+  // mostrar a foto da conta anterior e ressuscitar foto após 'iniciais'.
   const [avatarImg, setAvatarImg] = useState<string | null>(avatarUrl ?? null)
 
   const menuRef = useRef<HTMLDivElement>(null)
@@ -83,27 +86,30 @@ useEffect(() => {
   }, [])
 
   useEffect(() => {
-    const avatarKey = userId ? `mentor_user_avatar_${userId}` : "mentor_user_avatar"
-    const saved = localStorage.getItem(avatarKey) || localStorage.getItem("mentor_user_avatar")
+    // Apaga o cache legado (genérico, escopado e avatar_url) sem exibir nada
+    // dele; a foto da sessão é exatamente a que o servidor mandou — nula
+    // quando avatarType='iniciais' (o servidor já esvazia avatar_url).
+    clearLegacyAvatarStorage()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAvatarImg(avatarUrl ?? null)
 
-    if (avatarUrl) {
-       setAvatarImg(avatarUrl)
-       try {
-         localStorage.setItem(avatarKey, avatarUrl)
-         localStorage.setItem("mentor_user_avatar", avatarUrl)
-       } catch { /* localStorage indisponível (modo privado/cota cheia): segue sem o cache local */ }
-     } else if (saved) {
-       setAvatarImg(saved)
-     }
-
-    // Escutar atualizações de outros componentes (ex: modal de perfil)
-    const handleAvatarUpdate = () => {
-      const updated = localStorage.getItem(avatarKey) || localStorage.getItem("mentor_user_avatar")
-      setAvatarImg(updated || null)
+    // Atualização vinda do modal de conta: o evento carrega no payload a URL
+    // nova já validada pelo servidor (ou null ao remover/usar iniciais).
+    // Sem payload válido, relê do servidor via router.refresh() — nunca do
+    // cache local.
+    const handleAvatarUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ avatarUrl?: unknown }>).detail
+      if (detail && "avatarUrl" in detail) {
+        setAvatarImg(
+          typeof detail.avatarUrl === "string" && detail.avatarUrl ? detail.avatarUrl : null,
+        )
+      } else {
+        router.refresh()
+      }
     }
     window.addEventListener("avatarUpdated", handleAvatarUpdate)
     return () => window.removeEventListener("avatarUpdated", handleAvatarUpdate)
-  }, [userId, avatarUrl])
+  }, [userId, avatarUrl, router])
 
   // Fechar menu ao clicar fora
   useEffect(() => {

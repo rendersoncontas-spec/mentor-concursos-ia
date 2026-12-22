@@ -9,6 +9,11 @@ import type { StudyHistory } from "@/domain/study-history/study-history.types"
 import { resolveWeekStartDay } from "@/lib/study-time-calculator"
 import { isFutureSession, rankingPeriodRange } from "@/application/ranking/ranking-period"
 import { clampCount, combineQuestionTotals, percentOf, sessionMinutes } from "./metrics"
+import { validateAvatarUrl } from "@/application/profile/profile-validation"
+import { formatRankingDisplayName } from "@/features/ranking/lib/ranking-display"
+import { initialsForName } from "@/lib/initials"
+import { UserFacingError, logServerError, safeErrorMessage } from "@/lib/safe-error"
+import { isPublicProfileEnabled } from "@/application/ranking/public-study-profile.utils"
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
 
@@ -71,12 +76,29 @@ function formatHours(mins: number): string {
   return `${h}h ${m}min`
 }
 
+// Fase 1 (ranking seguro): iniciais SEMPRE recomputadas pela fonte
+// única (src/lib/initials.ts — primeira + última palavra) a partir do
+// nome exibido. As iniciais da RPC (primeira + segunda palavra) são
+// ignoradas: servidor e tela divergiam ("Maria da Silva" virava MD
+// num lugar e MS no outro). O sufixo "(Você)" é rótulo, não nome.
 function initialsFor(name: string): string {
-  const nameParts = name.trim().split(/\s+/)
-  if (nameParts.length > 1) {
-    return `${nameParts[0]?.[0] ?? ''}${nameParts[nameParts.length - 1]?.[0] ?? ''}`.toUpperCase()
-  }
-  return (nameParts[0]?.substring(0, 2) || 'ES').toUpperCase()
+  const clean = name.replace(/\s*\(você\)\s*$/i, "").trim()
+  return initialsForName(formatRankingDisplayName(clean))
+}
+
+// Foto do ranking passa pela MESMA validação da A3 (data URL validada,
+// bucket avatars no caminho do dono ou Google), com o id do DONO da
+// foto — nunca o do espectador. URL legada fora da regra vira iniciais,
+// sem afrouxar nada. Causa do avatar sumido (22/12/2026): a RPC
+// get_global_ranking devolvia avatar_url sempre NULL e o enriquecimento
+// lia profiles direto, onde a RLS só deixa ver o próprio perfil.
+function safeRankingAvatar(ownerId: string, value: unknown): string {
+  if (!ownerId || typeof value !== 'string' || !value) return ''
+  const result = validateAvatarUrl(value, {
+    userId: ownerId,
+    supabaseUrl: process.env['NEXT_PUBLIC_SUPABASE_URL'],
+  })
+  return result.ok && result.value ? result.value : ''
 }
 
 // Normaliza o retorno da RPC para o shape esperado pelo cliente (RankingStudent).
@@ -87,7 +109,7 @@ function normalizeRankingList(rows: unknown): RankingEntry[] {
   return rows
     .filter((row): row is RankingRowLike => !!row && typeof row === 'object')
     .map((row, idx) => {
-      const name = firstString(row['name'], row['display_name']) || 'Estudante'
+      const name = formatRankingDisplayName(firstString(row['name'], row['display_name']))
       // Bug: userStats.tempo/questoes/paginas da RPC get_global_ranking vêm
       // com a chave 'totalMinutes' (camelCase), enquanto as listas
       // rankingTempo/rankingQuestions/rankingPages vêm com 'total_minutes'
@@ -103,13 +125,13 @@ function normalizeRankingList(rows: unknown): RankingEntry[] {
         rank: toNumber(row['rank'] ?? row['rank_tempo']),
         id: firstString(row['id'], row['user_id']),
         name,
-        avatar: firstString(row['avatar'], row['avatar_url']),
+        avatar: safeRankingAvatar(firstString(row['id'], row['user_id']), firstString(row['avatar'], row['avatar_url'])),
         targetContest: firstString(row['targetContest']) || 'Global',
         hours: typeof rawHours === 'string' ? rawHours : formatHours(totalMinutes),
         totalMinutes,
         questions: toNumber(row['questions'] ?? row['questions_count']),
         pages: toNumber(row['pages'] ?? row['pages_count']),
-        initials: firstString(row['initials']) || initialsFor(name),
+        initials: initialsFor(name),
         bgColor: firstString(row['bgColor'], row['bg_color']) || bgColors[idx % bgColors.length] || 'bg-blue-600',
         hasActivity: typeof row['hasActivity'] === 'boolean' ? row['hasActivity'] : totalMinutes > 0,
       }
@@ -126,7 +148,7 @@ export async function getUserStatisticsAction(periodDays: number = 365) {
     const effectiveUserId = await getEffectiveUserId(supabase)
 
     if (!effectiveUserId) {
-      throw new Error("Usuário não autenticado")
+      throw new UserFacingError("Usuário não autenticado.")
     }
 
     const history = await getStudyHistoryForAnalytics(supabase, effectiveUserId, periodDays)
@@ -179,7 +201,15 @@ export async function getUserStatisticsAction(periodDays: number = 365) {
       error: null
     }
   } catch (error) {
-    return { data: null, error: (error as { message?: string }).message }
+    // Fase 1: erro cru (Postgres/PostgREST/rede) nunca vai ao cliente.
+    logServerError("study-analytics.user-statistics", error)
+    return {
+      data: null,
+      error: safeErrorMessage(
+        error,
+        "Não foi possível carregar suas estatísticas. Tente novamente.",
+      ),
+    }
   }
 }
 
@@ -301,22 +331,34 @@ export async function getGlobalRankingAction(period: RankingPeriod = 'this_week'
       const enrichStudent = (student: RankingEntry | null): RankingEntry | null => {
         if (!student) return null
         const prof = profileMap.get(student.id)
-        if (!prof) return student
+        if (!prof) {
+          // Sem perfil legível (RLS), a identidade vem da RPC/fallback,
+          // mas as iniciais são sempre recomputadas do nome exibido.
+          return { ...student, initials: initialsFor(student.name) }
+        }
 
         const prefs = prof.preferences || {}
+        const isUserSelf = currentUser?.id && student.id === currentUser.id
+        // Fase 1: perfil privado de terceiro nunca é enriquecido com
+        // nome/foto reais (degradação até a migração endurecer a RPC:
+        // legado "true"/"yes" ainda entra pela RPC antiga, mas sai
+        // daqui genérico). O dono vê o próprio nome/foto.
+        if (!isUserSelf && !isPublicProfileEnabled(prefs)) {
+          return { ...student, name: "Estudante", avatar: "", initials: "ES" }
+        }
         const avatarType = (prefs['avatarType'] as string) || 'foto'
         const nameType = (prefs['nameType'] as string) || 'nome'
 
-        const chosenName =
+        const chosenName = formatRankingDisplayName(
           nameType === 'apelido' && prof.nickname
             ? prof.nickname
-            : prof.name || prof.full_name || student.name
+            : prof.name || prof.full_name || student.name,
+        )
 
-        const isUserSelf = currentUser?.id && student.id === currentUser.id
         const displayName = isUserSelf ? `${chosenName} (Você)` : chosenName
 
         const avatarUrl =
-          avatarType === 'iniciais' ? '' : prof.avatar_url || student.avatar || ''
+          avatarType === 'iniciais' ? '' : safeRankingAvatar(student.id, prof.avatar_url || student.avatar)
 
         return {
           ...student,
@@ -338,8 +380,14 @@ export async function getGlobalRankingAction(period: RankingPeriod = 'this_week'
 
     return { data: rankingData, error: null }
   } catch (error) {
-    console.error("Erro em getGlobalRankingAction:", error)
-    return { data: null, error: (error as { message?: string }).message }
+    logServerError("study-analytics.global-ranking", error)
+    return {
+      data: null,
+      error: safeErrorMessage(
+        error,
+        "Não foi possível carregar o ranking agora. Tente novamente em instantes.",
+      ),
+    }
   }
 }
 
@@ -380,7 +428,7 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
     [{ column: 'id', ascending: true }],
   )
   if (historyResult.error) {
-    console.error("[RANKING] Erro ao carregar o histórico do ranking:", historyResult.error)
+    logServerError("study-analytics.ranking-fallback.history", historyResult.error)
     return {
       data: null,
       error: "Não foi possível calcular o ranking agora. Tente novamente em instantes.",
@@ -412,7 +460,7 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
   })
 
   const rlsLimited = activeUserIds.size <= 1
-  const publicInfoMap = new Map<string, { name: string }>()
+  const publicInfoMap = new Map<string, { name: string; avatar: string }>()
   if (rlsLimited) {
     interface PublicStudyStatsRow {
       user_id: string
@@ -420,17 +468,28 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
       total_minutes: number
       questions_count: number
       pages_count: number
+      avatar_url?: string | null
     }
-    const { data: statsRows, error: statsError } = await supabase
+    // avatar_url na view veio com a migração do pódio (22/12/2026);
+    // antes dela a coluna não existe e o select falha — nesse caso
+    // repete sem a coluna e o ranking degrada para iniciais, sem quebrar.
+    let statsResult = await supabase
       .from('public_study_stats')
-      .select('user_id, display_name, total_minutes, questions_count, pages_count')
+      .select('user_id, display_name, total_minutes, questions_count, pages_count, avatar_url')
       .returns<PublicStudyStatsRow[]>()
+    if (statsResult.error) {
+      statsResult = await supabase
+        .from('public_study_stats')
+        .select('user_id, display_name, total_minutes, questions_count, pages_count')
+        .returns<PublicStudyStatsRow[]>()
+    }
+    const { data: statsRows, error: statsError } = statsResult
 
     // Fase I.8: neste caminho (RLS limitando o histórico a um usuário) a visão
     // pública É o ranking. Se ela falha, não existe ranking para mostrar — e
     // seguir em frente deixaria o aluno sozinho no quadro, com 0 minutos.
     if (statsError) {
-      console.error("[RANKING] Erro ao carregar public_study_stats:", statsError)
+      logServerError("study-analytics.ranking-fallback.public-stats", statsError)
       return {
         data: null,
         error: "Não foi possível calcular o ranking agora. Tente novamente em instantes.",
@@ -446,6 +505,7 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
       if (row.user_id) {
         publicInfoMap.set(row.user_id, {
           name: row.display_name || '',
+          avatar: row.avatar_url || '',
         })
       }
       activeUserIds.add(row.user_id)
@@ -488,25 +548,40 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
     })
   }
 
+  // Fase 1: o fallback direto filtra perfil privado de terceiro —
+  // antes ele não lia publicProfile e um privado com histórico legível
+  // entrava no ranking com nome/foto. Regra segura compartilhada
+  // (ausência = público; presente só `true` booleano é público) e o
+  // próprio usuário sempre permanece. Quem veio só da view
+  // public_study_stats (já filtrada no banco) e cujo perfil a RLS não
+  // deixa ler não é removido por falta de prova de privacidade.
+  const visibleUserIds = userIdsArray.filter((uid) => {
+    if (currentUserId && uid === currentUserId) return true
+    const profile = profilesMap.get(uid)
+    if (!profile) return true
+    return isPublicProfileEnabled(profile.preferences)
+  })
+
   const userMap = new Map<string, {
     id: string; name: string; avatar: string; initials: string; bgColor: string;
     totalMinutes: number; questionsCount: number; pagesCount: number;
   }>()
 
-  userIdsArray.forEach((uid, idx) => {
+  visibleUserIds.forEach((uid, idx) => {
     const profile = profilesMap.get(uid)
     const publicInfo = publicInfoMap.get(uid)
     const pPrefs = (profile?.preferences as Record<string, unknown>) || {}
     const avatarType = (pPrefs['avatarType'] as string) || 'foto'
     const nameType = (pPrefs['nameType'] as string) || 'nome'
 
-    const chosenName =
+    const chosenName = formatRankingDisplayName(
       nameType === 'apelido' && profile?.nickname
         ? profile.nickname
-        : profile?.name || profile?.full_name || publicInfo?.name || (currentUserId && uid === currentUserId ? 'Você' : `Estudante #${uid.substring(0, 4)}`)
+        : profile?.name || profile?.full_name || publicInfo?.name || (currentUserId && uid === currentUserId ? 'Você' : 'Estudante'),
+    )
 
     const initials = initialsFor(chosenName)
-    const avatar = avatarType === 'iniciais' ? '' : profile?.avatar_url || ''
+    const avatar = avatarType === 'iniciais' ? '' : safeRankingAvatar(uid, profile?.avatar_url || publicInfo?.avatar)
     const totals = totalsByUser.get(uid) || { totalMinutes: 0, questionsCount: 0, pagesCount: 0 }
 
     userMap.set(uid, {
@@ -539,7 +614,7 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
     if (!currentUserId) return null
     const found = ranking.find(r => r.id === currentUserId)
     const ownProf = profilesMap.get(currentUserId)
-    const ownAvatar = (ownProf?.preferences?.['avatarType'] === 'iniciais') ? '' : (ownProf?.avatar_url || '')
+    const ownAvatar = (ownProf?.preferences?.['avatarType'] === 'iniciais') ? '' : safeRankingAvatar(currentUserId, ownProf?.avatar_url)
     return found || {
       rank: ranking.length + 1, id: currentUserId, name: 'Você', avatar: ownAvatar,
       targetContest: 'Global', hours: '0min', totalMinutes: 0, questions: 0, pages: 0,
@@ -595,7 +670,7 @@ export async function getRankingPersonalContextAction(now: Date = new Date()): P
     const effectiveUserId = await getEffectiveUserId(supabase)
 
     if (!effectiveUserId) {
-      throw new Error("Usuário não autenticado")
+      throw new UserFacingError("Usuário não autenticado.")
     }
 
     const [profileResult, history, top1Result] = await Promise.all([
@@ -660,7 +735,14 @@ export async function getRankingPersonalContextAction(now: Date = new Date()): P
       error: null,
     }
   } catch (error) {
-    return { data: null, error: (error as { message?: string }).message ?? "Erro inesperado." }
+    logServerError("study-analytics.ranking-personal-context", error)
+    return {
+      data: null,
+      error: safeErrorMessage(
+        error,
+        "Não foi possível carregar seu contexto no ranking. Tente novamente.",
+      ),
+    }
   }
 }
 
@@ -714,7 +796,13 @@ export async function getRecentStudyHistoryAction(
       { maxRows: 50_000, perfLabel: "study_history.recent_14d" },
     )
 
-    if (historyResult.error) return { data: null, error: historyResult.error.message }
+    if (historyResult.error) {
+      logServerError("study-analytics.recent-history", historyResult.error)
+      return {
+        data: null,
+        error: "Não foi possível carregar seu histórico recente. Tente novamente.",
+      }
+    }
 
     const entries: RecentHistoryEntry[] = []
     for (const r of historyResult.data) {
@@ -734,6 +822,13 @@ export async function getRecentStudyHistoryAction(
 
     return { data: entries, error: null }
   } catch (error) {
-    return { data: null, error: (error as { message?: string }).message ?? "Erro inesperado." }
+    logServerError("study-analytics.recent-history", error)
+    return {
+      data: null,
+      error: safeErrorMessage(
+        error,
+        "Não foi possível carregar seu histórico recente. Tente novamente.",
+      ),
+    }
   }
 }

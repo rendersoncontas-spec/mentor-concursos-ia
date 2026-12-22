@@ -30,13 +30,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PROFILE_LOAD_ERROR_MESSAGE } from "@/features/ranking/lib/ranking-display"
+import { initialsForName } from "@/lib/initials"
 import { pluralize, pluralWord } from "@/lib/plural"
 
 interface PublicStudyProfileModalProps {
   userId: string | null
   initialName?: string | undefined
-  initialAvatar?: string | undefined
-  initialInitials?: string | undefined
   initialBgColor?: string | undefined
   initialRank?: number | undefined
   open: boolean
@@ -75,8 +75,6 @@ function getAccuracyBadgeClass(accuracy: number): string {
 export function PublicStudyProfileModal({
   userId,
   initialName,
-  initialAvatar,
-  initialInitials,
   initialBgColor,
   initialRank,
   open,
@@ -104,14 +102,15 @@ export function PublicStudyProfileModal({
           setError(null)
         } else {
           setProfile(null)
-          setError(res.error || "Não foi possível carregar o perfil do estudante.")
+          // Erro cru do servidor nunca vai para a tela.
+          setError(PROFILE_LOAD_ERROR_MESSAGE)
         }
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (!isMounted) return
         setFetchedForId(userId)
         setProfile(null)
-        setError(err instanceof Error ? err.message : "Erro ao carregar perfil.")
+        setError(PROFILE_LOAD_ERROR_MESSAGE)
       })
 
     return () => {
@@ -128,11 +127,30 @@ export function PublicStudyProfileModal({
     onOpenChange(isOpen)
   }
 
-  const displayName = profile?.name || initialName || "Estudante"
-  const avatarUrl = profile?.avatarUrl || initialAvatar || null
-  const initials = profile?.initials || initialInitials || "ES"
-  const bgColor = profile?.bgColor || initialBgColor || "bg-blue-600"
-  const isPrivate = profile?.isPrivate ?? false
+  // Perfil de outro aluno (troca de seleção) nunca vaza para este modal:
+  // só vale o que a ação devolveu para o userId atual.
+  const currentProfile = fetchedForId === userId ? profile : null
+  const isPrivate = currentProfile?.isPrivate ?? false
+  // Perfil privado: cabeçalho genérico, sem nome/foto/iniciais reais
+  // vindos de prop antiga. Foto, quando aparece, é só a que a ação
+  // devolveu (já validada) — nunca uma foto passada por prop, que
+  // poderia ser antiga ou de outro tipo de avatar.
+  let displayName = initialName || "Estudante"
+  let initials = initialsForName(initialName || "")
+  let bgColor = initialBgColor || "bg-blue-600"
+  if (currentProfile) {
+    displayName = currentProfile.name || "Estudante"
+    initials = currentProfile.name
+      ? initialsForName(currentProfile.name)
+      : currentProfile.initials || "ES"
+    bgColor = currentProfile.bgColor || "bg-blue-600"
+  }
+  if (isPrivate) {
+    displayName = "Estudante"
+    initials = "ES"
+    bgColor = "bg-slate-500"
+  }
+  const avatarUrl = !isPrivate && currentProfile ? currentProfile.avatarUrl || null : null
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -162,7 +180,7 @@ export function PublicStudyProfileModal({
                   </div>
                 )}
 
-                {initialRank && initialRank <= 3 && (
+                {!isPrivate && initialRank && initialRank <= 3 && (
                   <span
                     className={`absolute -bottom-1 -right-1 min-w-5 h-5 px-0.5 rounded-full flex items-center justify-center text-[11px] font-semibold border-2 border-card ${getRankBadgeClass(
                       initialRank,
@@ -179,12 +197,12 @@ export function PublicStudyProfileModal({
                   <DialogTitle className="text-base sm:text-lg font-semibold text-foreground truncate" title={displayName}>
                     {displayName}
                   </DialogTitle>
-                  {profile?.isSelf && (
+                  {!isPrivate && currentProfile?.isSelf && (
                     <Badge className="bg-primary text-primary-foreground text-[11px] font-semibold px-1.5 py-0">
                       VOCÊ
                     </Badge>
                   )}
-                  {initialRank && initialRank > 3 && (
+                  {!isPrivate && initialRank && initialRank > 3 && (
                     <Badge
                       variant="outline"
                       className="text-[11px] font-semibold px-1.5 py-0 text-muted-foreground"
@@ -252,7 +270,7 @@ export function PublicStudyProfileModal({
           )}
 
           {/* PERFIL PÚBLICO OU PRÓPRIO USUÁRIO */}
-          {!isLoading && !error && !isPrivate && profile && (
+          {!isLoading && !error && !isPrivate && currentProfile && (
             <div className="space-y-4">
               {/* 1. Cards de Métricas Principais */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
@@ -265,7 +283,7 @@ export function PublicStudyProfileModal({
                     </span>
                   </div>
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums">
-                    {profile.stats?.formattedHours || "0min"}
+                    {currentProfile.stats?.formattedHours || "0min"}
                   </p>
                   <span className="text-[11px] text-muted-foreground block">registrado</span>
                 </div>
@@ -279,16 +297,16 @@ export function PublicStudyProfileModal({
                     </span>
                   </div>
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums flex items-baseline gap-1">
-                    {profile.stats?.currentStreak ?? 0}
+                    {currentProfile.stats?.currentStreak ?? 0}
                     <span className="text-xs font-normal text-muted-foreground">
-                      {pluralWord(profile.stats?.currentStreak ?? 0, "dia", "dias")}
+                      {pluralWord(currentProfile.stats?.currentStreak ?? 0, "dia", "dias")}
                     </span>
                   </p>
                   <span
                     className="text-[11px] text-muted-foreground block truncate"
-                    title={`Recorde: ${pluralize(profile.stats?.longestStreak ?? 0, "dia", "dias")}`}
+                    title={`Recorde: ${pluralize(currentProfile.stats?.longestStreak ?? 0, "dia", "dias")}`}
                   >
-                    Recorde: {pluralize(profile.stats?.longestStreak ?? 0, "dia", "dias")}
+                    Recorde: {pluralize(currentProfile.stats?.longestStreak ?? 0, "dia", "dias")}
                   </span>
                 </div>
 
@@ -299,12 +317,12 @@ export function PublicStudyProfileModal({
                     <span className="text-[11px] font-semibold">Questões</span>
                   </div>
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums">
-                    {profile.stats?.totalQuestions ?? 0}
+                    {currentProfile.stats?.totalQuestions ?? 0}
                   </p>
                   <span className="text-[11px] text-muted-foreground block">
-                    {profile.stats?.accuracyPercentage !== null &&
-                    profile.stats?.accuracyPercentage !== undefined
-                      ? `${formatPercent(profile.stats.accuracyPercentage)} de acerto`
+                    {currentProfile.stats?.accuracyPercentage !== null &&
+                    currentProfile.stats?.accuracyPercentage !== undefined
+                      ? `${formatPercent(currentProfile.stats.accuracyPercentage)} de acerto`
                       : "—"}
                   </span>
                 </div>
@@ -318,9 +336,9 @@ export function PublicStudyProfileModal({
                     </span>
                   </div>
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums">
-                    {profile.stats?.averageFocusPercentage !== null &&
-                    profile.stats?.averageFocusPercentage !== undefined
-                      ? formatPercent(profile.stats.averageFocusPercentage)
+                    {currentProfile.stats?.averageFocusPercentage !== null &&
+                    currentProfile.stats?.averageFocusPercentage !== undefined
+                      ? formatPercent(currentProfile.stats.averageFocusPercentage)
                       : "—"}
                   </p>
                   <span className="text-[11px] text-muted-foreground block">nível de foco</span>
@@ -328,7 +346,7 @@ export function PublicStudyProfileModal({
               </div>
 
               {/* 2. Evolução Semanal */}
-              {profile.stats && (
+              {currentProfile.stats && (
                 <div className="rounded-lg border bg-muted/10 p-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -339,7 +357,7 @@ export function PublicStudyProfileModal({
                       <p className="text-xs text-muted-foreground">
                         Esta semana:{" "}
                         <strong className="text-foreground">
-                          {formatMinutes(profile.stats.thisWeekMinutes)}
+                          {formatMinutes(currentProfile.stats.thisWeekMinutes)}
                         </strong>
                       </p>
                     </div>
@@ -349,7 +367,7 @@ export function PublicStudyProfileModal({
                       Semana Anterior
                     </span>
                     <span className="text-xs font-semibold text-foreground tabular-nums">
-                      {formatMinutes(profile.stats.lastWeekMinutes)}
+                      {formatMinutes(currentProfile.stats.lastWeekMinutes)}
                     </span>
                   </div>
                 </div>
@@ -362,17 +380,17 @@ export function PublicStudyProfileModal({
                     <BookOpen className="h-3.5 w-3.5 text-primary" /> Principais Disciplinas
                   </h4>
                   <span className="text-[11px] text-muted-foreground">
-                    Top {profile.topDisciplines.length}
+                    Top {currentProfile.topDisciplines.length}
                   </span>
                 </div>
 
-                {profile.topDisciplines.length === 0 ? (
+                {currentProfile.topDisciplines.length === 0 ? (
                   <p className="text-xs text-muted-foreground italic py-2">
                     Nenhuma disciplina com histórico registrado.
                   </p>
                 ) : (
                   <div className="space-y-1.5">
-                    {profile.topDisciplines.map((d) => (
+                    {currentProfile.topDisciplines.map((d) => (
                       <div
                         key={d.disciplineId}
                         className="p-2.5 rounded-lg border bg-muted/10 flex items-center justify-between gap-2"
@@ -412,13 +430,13 @@ export function PublicStudyProfileModal({
                   <History className="h-3.5 w-3.5 text-primary" /> Sessões Recentes
                 </h4>
 
-                {profile.recentActivities.length === 0 ? (
+                {currentProfile.recentActivities.length === 0 ? (
                   <p className="text-xs text-muted-foreground italic py-2">
                     Nenhuma sessão recente registrada.
                   </p>
                 ) : (
                   <div className="space-y-1.5">
-                    {profile.recentActivities.map((act) => (
+                    {currentProfile.recentActivities.map((act) => (
                       <div
                         key={act.id}
                         className="px-3 py-2 rounded-lg border bg-muted/5 flex items-center justify-between gap-3 text-xs"

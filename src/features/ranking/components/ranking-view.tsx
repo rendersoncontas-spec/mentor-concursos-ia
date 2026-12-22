@@ -61,6 +61,15 @@ import {
   participationNotice,
 } from "@/features/ranking/lib/ranking-participation"
 import { pluralize, pluralWord } from "@/lib/plural"
+import {
+  PODIUM_MEDALS,
+  RANKING_LOAD_ERROR_MESSAGE,
+  RANKING_WINNERS_ERROR_MESSAGE,
+  type PodiumSlot,
+  buildPodiumSlots,
+  formatRankingDisplayName,
+} from "@/features/ranking/lib/ranking-display"
+import { initialsForName } from "@/lib/initials"
 import { daysAgoKeyInSaoPaulo, getDayInSaoPaulo } from "@/lib/sao-paulo"
 import { getSaoPauloWeekRange } from "@/lib/study-time-calculator"
 
@@ -161,7 +170,7 @@ function formatWeekRange(offset: number): string {
 }
 
 function cleanStudentName(name: string): string {
-  return name.replace(/\s*\(Você\)\s*$/i, "")
+  return formatRankingDisplayName(name.replace(/\s*\(Você\)\s*$/i, ""))
 }
 
 function isCurrentUserStudent(student: RankingStudent, currentUserId: string | null): boolean {
@@ -200,43 +209,32 @@ function formatGoalTime(minutes: number): string {
   return formatDuration(minutesToSeconds(minutes))
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
-
 function Avatar({
   student,
   sizeClass,
   imgSize,
-  isYou = false,
 }: {
   student: RankingStudent
   sizeClass: string
   imgSize: number
-  isYou?: boolean
 }) {
-  const [localAvatar, setLocalAvatar] = useState<string | null>(null)
+  // Foto só a que o servidor devolveu (já validada, respeitando o tipo
+  // de avatar escolhido). Nada de ler foto do navegador: sem escopo por
+  // usuário, ela podia ser de outra conta neste aparelho ou ignorar a
+  // escolha de usar iniciais. Sem foto do servidor, iniciais do nome.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const avatarSrc = student.avatar || null
 
-  useEffect(() => {
-    if (isYou && !student.avatar && typeof window !== "undefined") {
-      const saved =
-        localStorage.getItem("mentor_user_avatar") ||
-        localStorage.getItem("avatar_url")
-      if (saved) setLocalAvatar(saved)
-    }
-  }, [isYou, student.avatar])
-
-  const avatarSrc = student.avatar || (isYou ? localAvatar : null)
-
-  if (avatarSrc) {
+  if (avatarSrc && failedSrc !== avatarSrc) {
     return (
       <Image
         src={avatarSrc}
-        alt={student.name}
+        alt={`Foto de ${cleanStudentName(student.name)}`}
         width={imgSize}
         height={imgSize}
         unoptimized
-        className={`${sizeClass} rounded-full object-cover flex-shrink-0`}
+        onError={() => setFailedSrc(avatarSrc)}
+        className={`${sizeClass} rounded-full object-cover flex-shrink-0 bg-muted`}
       />
     )
   }
@@ -244,7 +242,7 @@ function Avatar({
     <div
       className={`${sizeClass} font-semibold rounded-full flex items-center justify-center text-white flex-shrink-0 ${student.bgColor}`}
     >
-      {student.initials}
+      {initialsForName(student.name)}
     </div>
   )
 }
@@ -288,6 +286,12 @@ export function RankingView() {
   const [data, setData] = useState<GlobalRankingData | null>(null)
   const [prevWeekData, setPrevWeekData] = useState<GlobalRankingData | null>(null)
   const [personal, setPersonal] = useState<RankingPersonalContext | null>(null)
+  // Sem flag, sequência/recorde/meta apareciam como 0 antes de carregar
+  // (e para sempre, se a busca falhasse). O estado separa carregando,
+  // pronto e falha para a tela mostrar "—" honesto em vez de zero falso.
+  const [personalStatus, setPersonalStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  )
   const [selectedProfileStudent, setSelectedProfileStudent] = useState<RankingStudent | null>(null)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
 
@@ -307,16 +311,16 @@ export function RankingView() {
         const res = await getGlobalRankingAction(period)
         if (cancelled) return
         if (res?.error) {
-          setError(res.error)
-          toast.error("Erro ao carregar ranking: " + res.error)
+          // Erro cru do servidor nunca vai para a tela nem para o toast.
+          setError(RANKING_LOAD_ERROR_MESSAGE)
+          toast.error(RANKING_LOAD_ERROR_MESSAGE)
         } else if (res?.data) {
           setData(res.data as GlobalRankingData)
         }
-      } catch (err: unknown) {
+      } catch {
         if (cancelled) return
-        const message = errorMessage(err)
-        setError(message)
-        toast.error("Erro inesperado: " + message)
+        setError(RANKING_LOAD_ERROR_MESSAGE)
+        toast.error(RANKING_LOAD_ERROR_MESSAGE)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -348,12 +352,20 @@ export function RankingView() {
   // Meta semanal + constância
   useEffect(() => {
     let cancelled = false
+    // "loading" é o estado inicial e volta no onRetry; setar aqui também
+    // disparava set-state-in-effect sem mudar o que a tela mostra.
     getRankingPersonalContextAction()
       .then((res) => {
-        if (!cancelled && res.data) setPersonal(res.data)
+        if (cancelled) return
+        if (res.data) {
+          setPersonal(res.data)
+          setPersonalStatus("ready")
+        } else {
+          setPersonalStatus("error")
+        }
       })
       .catch(() => {
-        if (!cancelled) setPersonal(null)
+        if (!cancelled) setPersonalStatus("error")
       })
     return () => {
       cancelled = true
@@ -386,7 +398,12 @@ export function RankingView() {
     [currentRanking],
   )
 
-  const top3 = rankedStudents.slice(0, 3)
+  // Degraus na posição real de cada ativo, sem renumerar 1/2/3: se o
+  // 1º real está inativo nesta métrica, ninguém ganha ouro nem coroa.
+  const podiumSlots = useMemo(
+    () => buildPodiumSlots(rankedStudents.slice(0, 3)),
+    [rankedStudents],
+  )
 
   const myIndex = useMemo(
     () =>
@@ -443,7 +460,15 @@ export function RankingView() {
   if (loading && !data) return <RankingSkeleton />
 
   if (error && !data) {
-    return <RankingErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} />
+    return (
+      <RankingErrorState
+        message={error}
+        onRetry={() => {
+          setPersonalStatus("loading")
+          setReloadKey((key) => key + 1)
+        }}
+      />
+    )
   }
 
   const totalParticipants = data?.totalParticipants ?? 0
@@ -482,6 +507,18 @@ export function RankingView() {
     podiumCaption = "Um participante neste período"
   } else if (rankedStudents.length === 2) {
     podiumCaption = "Dois participantes neste período"
+  } else if ((rankedStudents[0]?.rank ?? 1) > 1) {
+    podiumCaption = "Posições reais dos mais ativos no período"
+  }
+  // Carregando/falha do contexto pessoal só vira "—" se ainda não há
+  // dado nenhum; com dado em tela, ele continua valendo na recarga.
+  const personalLoading = personalStatus === "loading" && !personal
+  const personalError = personalStatus === "error" && !personal
+  let streakCaption = "Não foi possível carregar agora"
+  if (personal) {
+    streakCaption = `Recorde: ${pluralize(personal.streak.longestDays, "dia", "dias")}`
+  } else if (personalLoading) {
+    streakCaption = "Carregando sua sequência…"
   }
 
   return (
@@ -587,8 +624,12 @@ export function RankingView() {
         <MetricSummaryCard
           icon={Flame}
           label="Sequência Atual"
-          value={pluralize(personal?.streak.consecutiveDays ?? 0, "dia", "dias")}
-          caption={`Recorde: ${pluralize(personal?.streak.longestDays ?? 0, "dia", "dias")}`}
+          value={
+            personal
+              ? pluralize(personal.streak.consecutiveDays, "dia", "dias")
+              : "—"
+          }
+          caption={streakCaption}
           highlight={false}
         />
       </section>
@@ -644,7 +685,7 @@ export function RankingView() {
         )}
 
       {/* ── PÓDIO TOP 3 GLORIOSO ───────────────────────────────────────────── */}
-      {top3.length > 0 && (
+      {podiumSlots.length > 0 && (
         <section key={`podium-${activeTab}-${period}`} className="animate-fade-in space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
@@ -657,30 +698,23 @@ export function RankingView() {
 
           <div className="bg-card border rounded-lg p-4">
             <div className="grid grid-cols-3 gap-2 sm:gap-4 items-end max-w-3xl mx-auto pt-2">
-              {/* DOM em ordem 1-2-3 (leitura/teclado); o visual 2-1-3 vem
-                  das classes order-* do pedestal. */}
-              <PodiumPedestal
-                rank={1}
-                student={top3[0] ?? null}
-                metric={activeTab}
-                isYou={top3[0] ? isCurrentUserStudent(top3[0], isCurrentUserId) : false}
-                onSelect={handleOpenProfile}
-              />
-              <PodiumPedestal
-                rank={2}
-                student={top3[1] ?? null}
-                metric={activeTab}
-                isYou={top3[1] ? isCurrentUserStudent(top3[1], isCurrentUserId) : false}
-                onSelect={handleOpenProfile}
-              />
-              {/* 3º Lugar */}
-              <PodiumPedestal
-                rank={3}
-                student={top3[2] ?? null}
-                metric={activeTab}
-                isYou={top3[2] ? isCurrentUserStudent(top3[2], isCurrentUserId) : false}
-                onSelect={handleOpenProfile}
-              />
+              {/* DOM na ordem real das posições (leitura/teclado); o
+                  visual vem das classes order-* de cada degrau: com o
+                  1º real, clássico 2-1-3; sem ele, ordem real da
+                  esquerda para a direita, sem campeão inventado. */}
+              {podiumSlots.map((slot) => (
+                <PodiumPedestal
+                  key={`podium-${slot.rank}`}
+                  slot={slot}
+                  metric={activeTab}
+                  isYou={
+                    slot.student
+                      ? isCurrentUserStudent(slot.student, isCurrentUserId)
+                      : false
+                  }
+                  onSelect={handleOpenProfile}
+                />
+              ))}
             </div>
           </div>
         </section>
@@ -806,8 +840,16 @@ export function RankingView() {
 
         {/* COLUNA DIREITA: WIDGETS DE ENGAJAMENTO (4 cols) */}
         <aside className="lg:col-span-4 space-y-5 min-w-0">
-          <WeeklyGoalCard personal={personal} />
-          <ConsistencyCard personal={personal} />
+          <WeeklyGoalCard
+            personal={personal}
+            loading={personalLoading}
+            failed={personalError}
+          />
+          <ConsistencyCard
+            personal={personal}
+            loading={personalLoading}
+            failed={personalError}
+          />
           {period === "this_week" && <WeeklyWinnersCard onSelectStudent={handleOpenProfile} />}
         </aside>
       </div>
@@ -820,8 +862,6 @@ export function RankingView() {
         initialName={
           selectedProfileStudent ? cleanStudentName(selectedProfileStudent.name) : undefined
         }
-        initialAvatar={selectedProfileStudent?.avatar}
-        initialInitials={selectedProfileStudent?.initials}
         initialBgColor={selectedProfileStudent?.bgColor}
         initialRank={selectedProfileStudent?.rank}
       />
@@ -1215,22 +1255,17 @@ function ProximoAlvoCard({
   )
 }
 
-function getPedestalBorderClass(rank: 1 | 2 | 3): string {
+function getPedestalBorderClass(rank: number): string {
   if (rank === 1) return "border-amber-400 shadow-amber-500/20"
   if (rank === 2) return "border-slate-300 shadow-slate-400/20"
-  return "border-amber-600 shadow-amber-700/20"
+  if (rank === 3) return "border-amber-600 shadow-amber-700/20"
+  return "border-border shadow-sm"
 }
 
-function getPedestalOrderClass(rank: 1 | 2 | 3): string {
-  if (rank === 1) return "order-2"
-  if (rank === 2) return "order-1"
+function getPedestalOrderClass(visualOrder: 1 | 2 | 3): string {
+  if (visualOrder === 1) return "order-1"
+  if (visualOrder === 2) return "order-2"
   return "order-3"
-}
-
-function getRankMetalName(rank: 1 | 2 | 3): string {
-  if (rank === 1) return "Ouro"
-  if (rank === 2) return "Prata"
-  return "Bronze"
 }
 
 function getRowRankBadge(rank: number) {
@@ -1268,49 +1303,55 @@ function getMetricValueClass(isYou: boolean, inMedal: boolean): string {
    PÓDIO: PEDESTAL MODERNO (TOP 1, 2, 3)
 ──────────────────────────────────────────────────────────────────────────────*/
 function PodiumPedestal({
-  rank,
-  student,
+  slot,
   metric,
   isYou,
   onSelect,
 }: {
-  rank: 1 | 2 | 3
-  student: RankingStudent | null
+  slot: PodiumSlot<RankingStudent>
   metric: RankingMetric
   isYou: boolean
   onSelect?: (student: RankingStudent) => void
 }) {
-  const isFirst = rank === 1
+  const { rank, student } = slot
+  const isFirst = slot.isChampion
 
-  // Configurações visuais por posição
+  // Configurações visuais pela posição REAL do degrau.
   // Fase E: pedestais mais baixos e neutros (antes 176px de altura, em
   // dourado/prata/bronze preenchidos). A cor da medalha fica só no ícone.
-  const pedestalHeights = {
+  // 4º em diante: degrau mais baixo e neutro, sem medalha — ele está no
+  // pódio dos ativos, mas não vira bronze por renumeração.
+  const pedestalHeights: Record<number, string> = {
     1: "h-16 sm:h-20",
     2: "h-12 sm:h-14",
     3: "h-9 sm:h-10",
   }
+  const pedestalHeight = pedestalHeights[rank] ?? "h-7 sm:h-8"
 
-  const pedestalGradients = {
-    1: "bg-muted/60 border-border text-foreground",
-    2: "bg-muted/40 border-border text-muted-foreground",
-    3: "bg-muted/30 border-border text-muted-foreground",
+  // Degrau com o metal da posição real (tinta suave, legível nos dois
+  // temas): ouro, prata e bronze combinando com as medalhas das
+  // conquistas; fora do top 3 real, neutro.
+  const pedestalGradients: Record<number, string> = {
+    1: "bg-gradient-to-b from-amber-400/25 to-amber-500/10 border-amber-500/40 text-foreground",
+    2: "bg-gradient-to-b from-slate-400/25 to-slate-400/10 border-slate-400/40 text-foreground",
+    3: "bg-gradient-to-b from-amber-700/25 to-amber-800/10 border-amber-700/40 text-foreground",
   }
+  const pedestalGradient =
+    pedestalGradients[rank] ??
+    "bg-gradient-to-b from-muted/60 to-muted/20 border-border text-foreground"
 
-  const crownColors = {
-    1: "text-amber-500 fill-amber-500",
-    2: "text-slate-400 fill-slate-400",
-    3: "text-amber-700 fill-amber-700",
-  }
+  const medal = slot.medalRank ? PODIUM_MEDALS[slot.medalRank] : null
 
   if (!student) {
     return (
-      <div className={`flex flex-col items-center justify-end text-center ${getPedestalOrderClass(rank)}`}>
+      <div
+        className={`flex min-w-0 flex-col items-center justify-end text-center ${getPedestalOrderClass(slot.visualOrder)}`}
+      >
         <div className="w-12 h-12 rounded-full border border-dashed border-muted-foreground/30 flex items-center justify-center text-muted-foreground/40 mb-3">
           <span className="text-xs font-semibold">{rank}º</span>
         </div>
         <div
-          className={`w-full rounded-t-md border-t border-x border-dashed border-border bg-muted/10 flex items-center justify-center ${pedestalHeights[rank]}`}
+          className={`w-full rounded-t-md border-t border-x border-dashed border-border bg-muted/10 flex items-center justify-center ${pedestalHeight}`}
         >
           <span className="text-[11px] font-semibold text-muted-foreground/60">Vago</span>
         </div>
@@ -1322,7 +1363,7 @@ function PodiumPedestal({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`Ver perfil de estudos de ${cleanStudentName(student.name)}`}
+      aria-label={`Ver perfil de estudos de ${cleanStudentName(student.name)}, ${rank}º lugar`}
       onClick={() => onSelect?.(student)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -1330,30 +1371,42 @@ function PodiumPedestal({
           onSelect?.(student)
         }
       }}
-      className={`flex flex-col items-center justify-end text-center transition-transform duration-200 cursor-pointer group focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded-lg ${getPedestalOrderClass(
-        rank,
+      className={`flex min-w-0 flex-col items-center justify-end text-center transition-transform duration-200 cursor-pointer group focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded-lg ${getPedestalOrderClass(
+        slot.visualOrder,
       )}`}
     >
-      {/* Coroa / Medalha no topo */}
-      <div className="relative mb-2 flex flex-col items-center">
-        {isFirst && (
-          <Crown
-            className={`h-6 w-6 mb-1 ${crownColors[1]}`}
-          />
-        )}
-        {!isFirst && <Medal className={`h-5 w-5 mb-1 ${crownColors[rank]}`} />}
+      {/* Coroa só do 1º real, em slot de altura fixa: os avatares alinham
+          pela base do slot, sem coroinha torta nem salto entre degraus. */}
+      <div className="relative mb-3 flex flex-col items-center">
+        <div className="flex h-8 items-end justify-center" aria-hidden>
+          {isFirst && (
+            <Crown className="h-8 w-8 text-amber-600 fill-amber-400 drop-shadow-[0_2px_3px_rgba(217,119,6,0.45)]" />
+          )}
+        </div>
 
         <div className="relative">
           <Avatar
             student={student}
-            isYou={isYou}
             sizeClass={`${
-              isFirst ? "h-16 w-16 sm:h-20 sm:w-20" : "h-12 w-12 sm:h-16 sm:w-16"
-            } text-base font-semibold border-2 ${getPedestalBorderClass(rank)}`}
-            imgSize={isFirst ? 160 : 128}
+              isFirst ? "h-20 w-20 sm:h-24 sm:w-24" : "h-16 w-16 sm:h-20 sm:w-20"
+            } text-lg font-semibold border-[3px] shadow-lg ${getPedestalBorderClass(rank)}`}
+            imgSize={isFirst ? 192 : 160}
           />
+          {/* Medalha realista da posição real, sobreposta ao avatar.
+              Fora do top 3 real não há medalha para mostrar. */}
+          {medal && (
+            <Image
+              src={medal.src}
+              alt={medal.alt}
+              width={64}
+              height={104}
+              className={`absolute -bottom-1 -right-2 w-auto drop-shadow-md ${
+                isFirst ? "h-11" : "h-9"
+              }`}
+            />
+          )}
           {isYou && (
-            <Badge variant="solid" className="absolute -bottom-2 left-1/2 -translate-x-1/2 border-background px-1.5 py-0 text-[11px]">
+            <Badge variant="solid" className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 border-background px-2 py-0 text-[11px] shadow">
               Você
             </Badge>
           )}
@@ -1361,15 +1414,15 @@ function PodiumPedestal({
       </div>
 
       {/* Nome e Pontuação */}
-      <div className="mb-2 max-w-full px-1">
+      <div className="mb-2 w-full min-w-0 px-1 pt-1">
         <p
-          className={`font-semibold text-foreground truncate ${isFirst ? "text-sm sm:text-base" : "text-xs sm:text-sm"}`}
+          className="truncate text-sm font-semibold text-foreground sm:text-base"
           title={cleanStudentName(student.name)}
         >
           {cleanStudentName(student.name)}
         </p>
         <span
-          className={`inline-block font-semibold tabular-nums mt-0.5 rounded-full px-2.5 py-0.5 text-xs ${
+          className={`inline-block max-w-full truncate font-semibold tabular-nums mt-0.5 rounded-full px-2.5 py-0.5 text-xs ${
             isFirst ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
           }`}
         >
@@ -1377,12 +1430,14 @@ function PodiumPedestal({
         </span>
       </div>
 
-      {/* Pedestal estilizado */}
+      {/* Pedestal estilizado, com a posição real */}
       <div
-        className={`w-full rounded-t-md border-t border-x flex items-start justify-center gap-1.5 pt-2 ${pedestalHeights[rank]} ${pedestalGradients[rank]}`}
+        className={`w-full rounded-t-md border-t border-x flex items-start justify-center gap-1.5 pt-2 ${pedestalHeight} ${pedestalGradient}`}
       >
         <span className="text-lg font-semibold tabular-nums">{rank}º</span>
-        <span className="hidden text-[11px] sm:inline pt-1.5">{getRankMetalName(rank)}</span>
+        {medal && (
+          <span className="hidden text-[11px] font-medium sm:inline pt-1.5">{medal.label}</span>
+        )}
       </div>
     </div>
   )
@@ -1428,7 +1483,6 @@ function RankRankingRow({
       {/* Avatar */}
       <Avatar
         student={student}
-        isYou={isYou}
         sizeClass="h-9 w-9 text-xs font-bold shrink-0"
         imgSize={72}
       />
@@ -1485,9 +1539,19 @@ function GapLine({ icon, text }: { icon: ReactNode; text: string }) {
 /* ─────────────────────────────────────────────────────────────────────────────
    WIDGET: META DA SEMANA
 ──────────────────────────────────────────────────────────────────────────────*/
-function WeeklyGoalCard({ personal }: { personal: RankingPersonalContext | null }) {
+function WeeklyGoalCard({
+  personal,
+  loading,
+  failed,
+}: {
+  personal: RankingPersonalContext | null
+  loading: boolean
+  failed: boolean
+}) {
   const goal = personal?.weeklyGoal
-  // Fase H: sem meta definida (ou sem dados) nada de "20h" inventado.
+  // Fase H: sem meta definida nada de "20h" inventado. Carregando ou
+  // falha sem dado nenhum também não viram meta 0%: "—" + aviso discreto.
+  const unknown = !personal && (loading || failed)
   const hasGoal = !!goal && goal.targetMinutes !== null
   const achieved = goal ? formatGoalTime(goal.achievedMinutes) : "—"
   const target = hasGoal && goal.targetMinutes !== null ? formatGoalTime(goal.targetMinutes) : null
@@ -1497,7 +1561,11 @@ function WeeklyGoalCard({ personal }: { personal: RankingPersonalContext | null 
   const done =
     hasGoal && goal.remainingMinutes !== null && goal.remainingMinutes <= 0 && goal.achievedMinutes > 0
   let goalStatusText = `Faltam ${remaining} para atingir a meta`
-  if (!hasGoal) goalStatusText = "Meta semanal não definida"
+  if (unknown) {
+    goalStatusText = loading
+      ? "Carregando sua meta…"
+      : "Não foi possível carregar sua meta agora."
+  } else if (!hasGoal) goalStatusText = "Meta semanal não definida"
   else if (done) goalStatusText = "Meta semanal atingida!"
 
   return (
@@ -1531,7 +1599,11 @@ function WeeklyGoalCard({ personal }: { personal: RankingPersonalContext | null 
         </div>
       </div>
 
-      <ProgressBar value={percentage} ariaLabel="Progresso da meta semanal de estudo" />
+      {unknown ? (
+        <div aria-hidden className="h-2 w-full rounded-full bg-muted" />
+      ) : (
+        <ProgressBar value={percentage} ariaLabel="Progresso da meta semanal de estudo" />
+      )}
     </section>
   )
 }
@@ -1539,9 +1611,25 @@ function WeeklyGoalCard({ personal }: { personal: RankingPersonalContext | null 
 /* ─────────────────────────────────────────────────────────────────────────────
    WIDGET: CONSTÂNCIA / DIAS SEGUIDOS
 ──────────────────────────────────────────────────────────────────────────────*/
-function ConsistencyCard({ personal }: { personal: RankingPersonalContext | null }) {
+function ConsistencyCard({
+  personal,
+  loading,
+  failed,
+}: {
+  personal: RankingPersonalContext | null
+  loading: boolean
+  failed: boolean
+}) {
   const streak = personal?.streak
+  // Sem dado ainda (carregando/falha), sequência não é 0: é "—".
+  const unknown = !personal && (loading || failed)
   const days = streak?.consecutiveDays ?? 0
+  let consistencyText = days > 0 ? "Estudando consecutivamente" : "Estude hoje para começar"
+  let consistencyTitle: string | undefined = consistencyText
+  if (unknown) {
+    consistencyText = loading ? "Carregando sua constância…" : "Não foi possível carregar agora"
+    consistencyTitle = undefined
+  }
 
   return (
     <section className="rounded-lg border bg-card p-4 space-y-4">
@@ -1555,16 +1643,22 @@ function ConsistencyCard({ personal }: { personal: RankingPersonalContext | null
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-2xl sm:text-3xl font-semibold text-foreground leading-none tabular-nums">
-            {days}{" "}
-            <span className="text-sm font-semibold text-muted-foreground">
-              {days === 1 ? "dia" : "dias"}
-            </span>
+            {unknown ? (
+              "—"
+            ) : (
+              <>
+                {days}{" "}
+                <span className="text-sm font-semibold text-muted-foreground">
+                  {days === 1 ? "dia" : "dias"}
+                </span>
+              </>
+            )}
           </p>
           <p
             className="text-xs font-semibold text-muted-foreground mt-1 truncate"
-            title={days > 0 ? "Estudando consecutivamente" : "Estude hoje para começar"}
+            title={consistencyTitle}
           >
-            {days > 0 ? "Estudando consecutivamente" : "Estude hoje para começar"}
+            {consistencyText}
           </p>
         </div>
       </div>
@@ -1572,7 +1666,7 @@ function ConsistencyCard({ personal }: { personal: RankingPersonalContext | null
       <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border text-xs font-semibold text-muted-foreground">
         <span>Melhor sequência:</span>
         <span className="text-foreground font-semibold tabular-nums">
-          {pluralize(streak?.longestDays ?? 0, "dia", "dias")}
+          {unknown ? "—" : pluralize(streak?.longestDays ?? 0, "dia", "dias")}
         </span>
       </div>
     </section>
@@ -1605,7 +1699,7 @@ function WeeklyWinnersCard({
     try {
       const res = await getGlobalRankingAction("this_week", -offset)
       if (res?.error) {
-        setError(res.error)
+        setError(RANKING_WINNERS_ERROR_MESSAGE)
         return
       }
       const ranking = (res?.data as GlobalRankingData | undefined)?.rankingTempo ?? []
@@ -1618,8 +1712,8 @@ function WeeklyWinnersCard({
           list: ranking.slice(3, 7),
         },
       }))
-    } catch (err: unknown) {
-      setError(errorMessage(err))
+    } catch {
+      setError(RANKING_WINNERS_ERROR_MESSAGE)
     } finally {
       setLoading(false)
     }
@@ -1631,7 +1725,11 @@ function WeeklyWinnersCard({
     async function initWeek() {
       try {
         const res = await getGlobalRankingAction("this_week", -1)
-        if (cancelled || res?.error) return
+        if (cancelled) return
+        if (res?.error) {
+          setError(RANKING_WINNERS_ERROR_MESSAGE)
+          return
+        }
         const ranking = (res?.data as GlobalRankingData | undefined)?.rankingTempo ?? []
         setWeeks({
           1: {
@@ -1641,8 +1739,8 @@ function WeeklyWinnersCard({
             list: ranking.slice(3, 7),
           },
         })
-      } catch (err: unknown) {
-        if (!cancelled) setError(errorMessage(err))
+      } catch {
+        if (!cancelled) setError(RANKING_WINNERS_ERROR_MESSAGE)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -1719,6 +1817,7 @@ function WeeklyWinnersCard({
           {(() => {
             const champion = current.podium[0]
             if (!champion) return null
+            const isChampion = champion.rank === 1
             return (
               <div
                 role="button"
@@ -1731,25 +1830,45 @@ function WeeklyWinnersCard({
                     onSelectStudent?.(champion)
                   }
                 }}
-                className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 cursor-pointer group hover:bg-amber-500/20 transition-all focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer group transition-all focus:outline-none focus:ring-2 ${
+                  isChampion
+                    ? "bg-amber-500/10 border-amber-500/25 hover:bg-amber-500/20 focus:ring-amber-500"
+                    : "bg-muted/20 border-border hover:bg-muted/40 focus:ring-primary"
+                }`}
               >
                 <div className="relative">
                   <Avatar
                     student={champion}
-                    sizeClass="h-10 w-10 text-xs border border-amber-400"
+                    sizeClass={`h-10 w-10 text-xs border ${
+                      isChampion ? "border-amber-400" : "border-border"
+                    }`}
                     imgSize={80}
                   />
-                  <Crown className="absolute -top-2 -right-1 h-3.5 w-3.5 text-amber-500 fill-amber-500" />
+                  {isChampion && (
+                    <Crown className="absolute -top-2 -right-1 h-3.5 w-3.5 text-amber-500 fill-amber-500" />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 block">
-                    1º Lugar da Semana
+                  <span
+                    className={`text-[11px] font-semibold block ${
+                      isChampion
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {isChampion ? "1º Lugar da Semana" : `${champion.rank}º Lugar da Semana`}
                   </span>
                   <p className="text-sm font-semibold text-foreground truncate group-hover:text-amber-600 transition-colors" title={cleanStudentName(champion.name)}>
                     {cleanStudentName(champion.name)}
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                <span
+                  className={`text-xs font-semibold tabular-nums ${
+                    isChampion
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-muted-foreground"
+                  }`}
+                >
                   {champion.hours}
                 </span>
               </div>

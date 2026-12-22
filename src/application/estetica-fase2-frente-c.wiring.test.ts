@@ -58,13 +58,18 @@ describe("ranking: pódio, duelo, lista e skeleton", () => {
   const source = readSource(RANKING)
 
   it("pódio com DOM 1-2-3 e visual 2-1-3 via order-*", () => {
-    const podium = source.slice(source.indexOf("PÓDIO TOP 3"))
-    const ranks = [...podium.matchAll(/<PodiumPedestal\s+rank=\{(\d)\}/g)].map((m) => m[1])
-    assert.deepEqual(ranks.slice(0, 3), ["1", "2", "3"])
-    assert.match(source, /if \(rank === 1\) return "order-2"/)
-    assert.match(source, /if \(rank === 2\) return "order-1"/)
+    // Fase 1 ranking seguro: o pódio não é mais três pedestais fixos
+    // rank={1|2|3} — são slots com a posição REAL (buildPodiumSlots,
+    // coberto por teste de comportamento em ranking-display.test.ts).
+    // DOM segue a ordem dos slots (posições reais crescentes) e o
+    // visual 2-1-3 vem de slot.visualOrder; garantia mais forte: sem
+    // 1º real, nenhum campeão é inventado.
+    assert.match(source, /buildPodiumSlots\(rankedStudents\.slice\(0, 3\)\)/)
+    assert.match(source, /\{podiumSlots\.map\(\(slot\) => \(\s*<PodiumPedestal\s*key=\{`podium-\$\{slot\.rank\}`\}\s*slot=\{slot\}/)
+    assert.doesNotMatch(source, /<PodiumPedestal\s+rank=\{\d\}/)
+    assert.match(source, /function getPedestalOrderClass\(visualOrder: 1 \| 2 \| 3\): string \{\s*if \(visualOrder === 1\) return "order-1"\s*if \(visualOrder === 2\) return "order-2"\s*return "order-3"\s*\}/)
     // pedestal vago também recebe a ordem visual
-    assert.match(source, /justify-end text-center \$\{getPedestalOrderClass\(rank\)\}/)
+    assert.match(source, /justify-end text-center \$\{getPedestalOrderClass\(slot\.visualOrder\)\}/)
   })
 
   it("duelo sem buraco no meio: bloco inferior ancorado com mt-auto", () => {

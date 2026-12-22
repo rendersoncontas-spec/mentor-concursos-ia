@@ -31,9 +31,14 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/infrastructure/supabase/client"
-import { clearUserLocalData } from "@/utils/user-data"
+import {
+  clearLegacyAvatarStorage,
+  clearUserLocalData,
+  readPublicProfilePreference,
+} from "@/utils/user-data"
 import { clearOfflinePrivateDataForLogout } from "@/infrastructure/offline"
 import { handleTabListKeyDown } from "@/lib/a11y/tab-keyboard"
+import { initialsForName } from "@/lib/initials"
 
 interface AccountSettingsModalProps {
   open: boolean
@@ -90,7 +95,6 @@ export function AccountSettingsModal({
   onOpenChange,
   _userName,
   userEmail = "",
-  userId = "",
   logoutAction,
   onCloseAutoFocus,
 }: AccountSettingsModalProps) {
@@ -109,8 +113,6 @@ export function AccountSettingsModal({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isLoadingProfile, setIsLoadingProfile] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-
-  const avatarKey = userId ? `mentor_user_avatar_${userId}` : "mentor_user_avatar"
 
   // Form States - Dados Pessoais
   const [nome, setNome] = useState("")
@@ -158,7 +160,13 @@ export function AccountSettingsModal({
   useEffect(() => {
     if (!open) return
     let cancelled = false
+    // Fase 1 ranking seguro (frente C): apaga o cache legado de avatar e
+    // parte do zero — a foto exibida é só a que o servidor devolver agora
+    // (nula com avatarType='iniciais'); cache nunca vira "foto atual".
+    clearLegacyAvatarStorage()
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAvatarImg(null)
+    setAvatarDirty(false)
     setIsLoadingProfile(true)
     getProfileAction()
       .then((res) => {
@@ -177,19 +185,8 @@ export function AccountSettingsModal({
           setCidade(profile.city ?? "")
           setUf(profile.uf ?? "")
           setEmail(profile.email ?? userEmail)
-          if (profile.avatar_url) {
-            setAvatarImg(profile.avatar_url)
-            setAvatarDirty(false)
-            try {
-              localStorage.setItem(avatarKey, profile.avatar_url)
-              localStorage.setItem("mentor_user_avatar", profile.avatar_url)
-            } catch { /* localStorage indisponível (modo privado/cota cheia): segue sem o cache local */ }
-          } else {
-            const saved = localStorage.getItem(avatarKey) || localStorage.getItem("mentor_user_avatar")
-            if (saved) {
-              setAvatarImg(saved)
-            }
-          }
+          setAvatarImg(profile.avatar_url ?? null)
+          setAvatarDirty(false)
           const prefs = profile.preferences
           const initialFirstDay =
             profile.week_start_day === 1
@@ -209,8 +206,10 @@ export function AccountSettingsModal({
           setRuimThreshold(perfThresholds?.ruimMax ?? 65)
           setRegularThreshold(perfThresholds?.regularMax ?? 75)
 
-          setPerfilPublico(prefsValue<boolean>(prefs, "publicProfile", true))
-          setTipoFoto(prefsValue<"foto" | "iniciais">(prefs, "avatarType", "foto"))
+          // Leitura segura (frente C): "false"/"sim"/0 legados são privados
+          // no radio, nunca público por truthiness de cast.
+          setPerfilPublico(readPublicProfilePreference(prefs))
+          setTipoFoto(prefs?.["avatarType"] === "iniciais" ? "iniciais" : "foto")
           setTipoNome(prefsValue<"nome" | "apelido">(prefs, "nameType", "nome"))
           setNotifConstancia(prefsValue<boolean>(prefs, "notifyConstancia", true))
           setNotifRevisao(prefsValue<boolean>(prefs, "notifyRevisao", true))
@@ -322,7 +321,8 @@ export function AccountSettingsModal({
         firstDayOfWeek: primeiroDia,
         timerSound: somTimer,
         timezone: fusoHorario,
-        publicProfile: perfilPublico,
+        // Booleano de verdade ao salvar (nunca reenvia legado "false"/"sim").
+        publicProfile: perfilPublico === true,
         avatarType: tipoFoto,
         nameType: tipoNome,
         notifyConstancia: notifConstancia,
@@ -376,19 +376,20 @@ export function AccountSettingsModal({
         return
       }
 
-      if (avatarDirty) {
-        try {
-          if (uploadedAvatarUrl) {
-            localStorage.setItem(avatarKey, uploadedAvatarUrl)
-            localStorage.setItem("mentor_user_avatar", uploadedAvatarUrl)
-          } else {
-            localStorage.removeItem(avatarKey)
-            localStorage.removeItem("mentor_user_avatar")
-          }
-        } catch { /* localStorage indisponível (modo privado/cota cheia): segue sem o cache local */ }
-        setAvatarDirty(false)
-        window.dispatchEvent(new Event("avatarUpdated"))
-      }
+      // Fase 1 ranking seguro (frente C): nada de cache de avatar — apaga o
+      // legado e avisa o header com a URL já validada pelo servidor no
+      // payload (null ao remover a foto ou usar iniciais, mesmo sem
+      // avatarDirty, para a foto antiga não continuar no header).
+      clearLegacyAvatarStorage()
+      setAvatarDirty(false)
+      window.dispatchEvent(
+        new CustomEvent("avatarUpdated", {
+          detail: {
+            avatarUrl:
+              tipoFoto === "iniciais" ? null : avatarDirty ? uploadedAvatarUrl : avatarImg,
+          },
+        }),
+      )
 
       if (res.emailPending) {
         toast.success("Alterações salvas. Confirme o novo e-mail pelo link enviado.")
@@ -983,8 +984,7 @@ export function AccountSettingsModal({
                             className="text-primary"
                           />
                           <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center">
-                            {nome?.[0] || "?"}
-                            {sobrenome?.[0] || ""}
+                            {initialsForName([nome, sobrenome].filter(Boolean).join(" "))}
                           </div>
                           <span>Usar minhas iniciais</span>
                         </label>

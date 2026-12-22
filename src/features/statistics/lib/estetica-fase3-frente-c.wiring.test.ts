@@ -105,7 +105,9 @@ describe("frente C — plurais fixos removidos das telas", () => {
     assert.doesNotMatch(ranking, /metricValueFor\(student, metric\) : "0"\} acumulados/)
 
     const modal = readSource("src/features/ranking/components/public-study-profile-modal.tsx")
-    assert.match(modal, /pluralWord\(profile\.stats\?\.currentStreak \?\? 0, "dia", "dias"\)/)
+    // Fase 1 ranking seguro: o modal só exibe `currentProfile` (perfil do
+    // userId atual); a garantia de plural é a mesma, sobre a fonte nova.
+    assert.match(modal, /pluralWord\(currentProfile\.stats\?\.currentStreak \?\? 0, "dia", "dias"\)/)
     assert.match(modal, /pluralize\(d\.totalQuestions, "questão", "questões"\)/)
     assert.doesNotMatch(modal, /\{d\.totalQuestions\} questões/)
     assert.doesNotMatch(modal, /longestStreak \?\? 0\}d/)
@@ -139,8 +141,8 @@ describe("frente C — decimais pt-BR", () => {
     assert.doesNotMatch(planos, /\$\{(?:activePlan|selectedPlan)\.adherencePercentage\}%/)
 
     const modal = readSource("src/features/ranking/components/public-study-profile-modal.tsx")
-    assert.match(modal, /formatPercent\(profile\.stats\.accuracyPercentage\)/)
-    assert.doesNotMatch(modal, /\$\{profile\.stats\.accuracyPercentage\}%/)
+    assert.match(modal, /formatPercent\(currentProfile\.stats\.accuracyPercentage\)/)
+    assert.doesNotMatch(modal, /\$\{(?:profile|currentProfile)\.stats\.accuracyPercentage\}%/)
 
     const ranking = readSource("src/features/ranking/components/ranking-view.tsx")
     assert.match(ranking, /percentage\.toLocaleString\("pt-BR"/)

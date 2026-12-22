@@ -27,6 +27,9 @@ export const PERSONAL_PLANNING_STORAGE_KEYS = [
 
 const PERSONAL_KEYS = [
   "mentor_user_avatar",
+  // Fase 1 ranking seguro (frente C): chave legada genérica de avatar —
+  // sem ela aqui, a foto de A sobrevivia ao logout no aparelho compartilhado.
+  "avatar_url",
   "mentor_user_reminders",
   "mentor_sticky_note",
   "mentor_edital_requests",
@@ -45,6 +48,42 @@ const PERSONAL_KEYS = [
   "mentor_quick_notes_active_id",
   ...PERSONAL_PLANNING_STORAGE_KEYS,
 ]
+
+/**
+ * Fase 1 ranking seguro (frente C) — chaves legadas de avatar no
+ * localStorage. A foto exibida vem só do servidor na sessão atual; o cache
+ * antigo (genérico ou escopado por usuário) nunca é lido para exibição e é
+ * apagado ao carregar header/modal e no logout, para a foto de uma conta
+ * anterior não ressuscitar em aparelho compartilhado nem após trocar para
+ * avatarType='iniciais' (o servidor já esvazia avatar_url nesse caso).
+ */
+export const LEGACY_AVATAR_STORAGE_KEYS = ["mentor_user_avatar", "avatar_url"]
+
+export function clearLegacyAvatarStorage() {
+  if (typeof window === "undefined") return
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (LEGACY_AVATAR_STORAGE_KEYS.includes(key) || key.startsWith("mentor_user_avatar_")) {
+        localStorage.removeItem(key)
+      }
+    }
+  } catch {
+    /* localStorage indisponível (modo privado/cota cheia): nada a limpar */
+  }
+}
+
+/**
+ * Fase 1 ranking seguro (frente C) — leitura segura de
+ * preferences.publicProfile, igual à do servidor: ausência é público
+ * (padrão atual); presente, só é público se for o booleano true. Valores
+ * legados como "false", "sim" ou 0 são privados — nunca truthy por cast.
+ */
+export function readPublicProfilePreference(
+  preferences: Record<string, unknown> | null | undefined,
+): boolean {
+  const value = preferences?.["publicProfile"]
+  return value === undefined ? true : value === true
+}
 
 export function clearUserLocalData() {
   if (typeof window === "undefined") return

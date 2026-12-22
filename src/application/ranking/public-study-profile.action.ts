@@ -5,16 +5,19 @@ import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
 
 import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 import { getDayInSaoPaulo, daysAgoKeyInSaoPaulo, startOfDayInSaoPauloMs } from "@/lib/sao-paulo"
 import { getSaoPauloWeekRange } from "@/lib/study-time-calculator"
 
 import {
   computeBgColor,
-  computeInitials,
   computeStreaksFromDates,
   formatMinutesToHours,
   getRelativeDateLabel,
+  isPublicProfileEnabled,
+  resolvePublicProfileIdentity,
   safeMetadataNumber,
+  sanitizePublicStudyProfilePayload,
 } from "./public-study-profile.utils"
 import { isFutureSession } from "./ranking-period"
 
@@ -104,20 +107,33 @@ export async function getPublicStudyProfileAction(
     const currentUserId = currentUser?.id || null
     const isSelf = currentUserId === targetUserId
 
-    // 1. Tentar RPC get_public_study_profile se disponível
+    // 1. Tentar RPC get_public_study_profile se disponível.
+    // Fase 1 (ranking seguro): o payload da RPC NUNCA é repassado cru —
+    // versões anteriores devolviam nome/foto reais de perfil privado e
+    // não validavam foto/nome/iniciais. sanitizePublicStudyProfilePayload
+    // aplica a identidade genérica do privado, validateAvatarUrl com o
+    // id do dono, nome padronizado e iniciais da fonte única. Payload
+    // de outro usuário ou inválido cai para o fallback estruturado.
     try {
       const { data: rpcData, error: rpcError } = await supabase.rpc("get_public_study_profile", {
         p_target_user_id: targetUserId,
         p_current_user_id: currentUserId,
       })
 
-      if (!rpcError && rpcData && typeof rpcData === "object") {
-        const payload = rpcData as unknown as PublicStudyProfile
-        if (payload.id) {
-          return { success: true, data: payload }
+      if (rpcError) {
+        logServerError("public-study-profile.rpc", rpcError)
+      } else {
+        const sanitized = sanitizePublicStudyProfilePayload(rpcData, {
+          targetUserId,
+          currentUserId,
+          supabaseUrl: process.env["NEXT_PUBLIC_SUPABASE_URL"],
+        })
+        if (sanitized) {
+          return { success: true, data: sanitized }
         }
       }
-    } catch {
+    } catch (rpcErr: unknown) {
+      logServerError("public-study-profile.rpc", rpcErr)
       // Segue para a consulta estruturada de fallback
     }
 
@@ -128,6 +144,9 @@ export async function getPublicStudyProfileAction(
       .eq("id", targetUserId)
       .maybeSingle()
 
+    if (profileError) {
+      logServerError("public-study-profile.profile", profileError)
+    }
     if (profileError || !profileData) {
       // Fase H: antes montava um perfil "Estudante" marcado como PRIVADO
       // ("Este usuário mantém seu desempenho privado") — uma afirmação falsa:
@@ -136,22 +155,33 @@ export async function getPublicStudyProfileAction(
     }
 
     const preferences = (profileData.preferences as Record<string, unknown>) || {}
-    const isPublicConfig = preferences["publicProfile"] !== false
-    const isPrivate = !isSelf && !isPublicConfig
+    // Fase 1: leitura segura de publicProfile — ausência = público;
+    // presente só é público se for o booleano true explícito. Antes
+    // `!== false` contava "false" (string legada) como público.
+    const isPrivate = !isSelf && !isPublicProfileEnabled(preferences)
 
-    const publicName =
-      (profileData.nickname && preferences["nameType"] === "apelido"
+    const rawName =
+      profileData.nickname && preferences["nameType"] === "apelido"
         ? profileData.nickname
-        : profileData.name || profileData.full_name) || "Estudante"
+        : profileData.name || profileData.full_name
 
-    const avatarUrl =
-      preferences["avatarType"] === "iniciais" ? null : profileData.avatar_url || null
+    // Privado de terceiro: "Estudante"/null/"ES", sem nome/foto reais.
+    // Público ou dono: nome padronizado, foto validada com o id do
+    // dono (avatarType='iniciais' respeitado) e iniciais da fonte única.
+    const identity = resolvePublicProfileIdentity({
+      ownerId: targetUserId,
+      rawName,
+      rawAvatarUrl: profileData.avatar_url,
+      avatarType: preferences["avatarType"],
+      isPrivate,
+      supabaseUrl: process.env["NEXT_PUBLIC_SUPABASE_URL"],
+    })
 
     const baseProfile: PublicStudyProfile = {
       id: targetUserId,
-      name: publicName,
-      avatarUrl,
-      initials: computeInitials(publicName),
+      name: identity.name,
+      avatarUrl: identity.avatarUrl,
+      initials: identity.initials,
       bgColor: computeBgColor(targetUserId),
       targetContest: "Concurseiro",
       isPrivate,
@@ -161,7 +191,8 @@ export async function getPublicStudyProfileAction(
       recentActivities: [],
     }
 
-    // Se privado e não é o próprio usuário, retornar apenas a identidade pública
+    // Se privado e não é o próprio usuário, retornar só a identidade
+    // genérica (sem nome/foto/estatísticas reais)
     if (isPrivate) {
       return { success: true, data: baseProfile }
     }
@@ -188,7 +219,7 @@ export async function getPublicStudyProfileAction(
     const historyRows = historyError ? null : historyResult.data
 
     if (historyError) {
-      console.warn("Aviso ao carregar study_history para perfil público:", historyError.message)
+      logServerError("public-study-profile.history", historyError)
     }
 
     const rows: RawHistoryRow[] = (historyRows as unknown as RawHistoryRow[]) || []
@@ -364,12 +395,17 @@ export async function getPublicStudyProfileAction(
 
     return { success: true, data: baseProfile }
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err)
+    // Fase 1: cliente recebe só a mensagem genérica em português via
+    // safe-error; o log do servidor guarda contexto + código seguro,
+    // sem mensagem crua nem id do usuário alvo.
     Sentry.captureException(err, {
       tags: { feature: "public-study-profile" },
-      extra: { targetUserId },
     })
-    console.error("Erro em getPublicStudyProfileAction:", errorMsg)
-    return { success: false, data: null, error: "Falha ao carregar o perfil de estudos." }
+    logServerError("public-study-profile", err)
+    return {
+      success: false,
+      data: null,
+      error: safeErrorMessage(err, "Falha ao carregar o perfil de estudos."),
+    }
   }
 }

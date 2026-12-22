@@ -1,4 +1,7 @@
 import { getDayInSaoPaulo, daysAgoKeyInSaoPaulo } from "@/lib/sao-paulo"
+import { initialsForName } from "@/lib/initials"
+import { formatRankingDisplayName } from "@/features/ranking/lib/ranking-display"
+import { validateAvatarUrl } from "@/application/profile/profile-validation"
 
 /**
  * Cast seguro de campo numérico vindo de metadata JSON (A0 item 4):
@@ -29,17 +32,95 @@ export function formatMinutesToHours(minutes: number): string {
   return m === 0 ? `${h}h` : `${h}h ${m}min`
 }
 
+/**
+ * Iniciais do servidor pela fonte única (src/lib/initials.ts, frente B):
+ * primeira + última palavra ("Maria da Silva" -> "MS"), nome único com
+ * 2 letras, vazio -> "ES". Antes o servidor usava primeira + segunda
+ * palavra e divergia da tela. O sufixo "(Você)" é rótulo do ranking,
+ * não parte do nome, e sai antes de calcular.
+ */
 export function computeInitials(name: string): string {
-  if (!name) return "ES"
-  const clean = name.replace(/\s*\(você\)\s*$/i, "").trim()
-  const parts = clean.split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) {
-    return ((parts[0]?.[0] || "") + (parts[1]?.[0] || "")).toUpperCase()
+  const clean = (name ?? "").replace(/\s*\(você\)\s*$/i, "").trim()
+  return initialsForName(clean)
+}
+
+/**
+ * Fase 1 (ranking seguro) — leitura segura de `publicProfile`.
+ *
+ * Causa: legado gravou valores não booleanos ("sim", "false", 0,
+ * objeto). O cast SQL `(preferences->>'publicProfile')::boolean`
+ * quebrava com "sim" e o TS (`!== false`) contava "false" (string)
+ * como público — privacidade decidida por acidente de tipo.
+ *
+ * Regra única (espelhada na migração
+ * 20261222_fase1_ranking_public_profile_seguro.sql):
+ * - chave ausente (ou preferences ausente/não-objeto) = público,
+ *   que é o padrão atual de quem nunca mexeu na configuração;
+ * - chave presente só é público se for o booleano `true` explícito;
+ * - qualquer outro valor presente ("sim", "false", 0, null, objeto)
+ *   = privado (fail-closed: na dúvida, não expõe).
+ */
+export function isPublicProfileEnabled(preferences: unknown): boolean {
+  if (!preferences || typeof preferences !== "object" || Array.isArray(preferences)) {
+    return true
   }
-  if (clean.length >= 2) {
-    return clean.slice(0, 2).toUpperCase()
+  if (!Object.prototype.hasOwnProperty.call(preferences, "publicProfile")) {
+    return true
   }
-  return clean.toUpperCase() || "ES"
+  return (preferences as Record<string, unknown>)["publicProfile"] === true
+}
+
+/**
+ * Foto pública só passa pela validação da A3 (validateAvatarUrl) com o
+ * id do DONO da foto — nunca o do espectador. URL inválida/legada fora
+ * da regra vira null (iniciais), sem afrouxar nada.
+ */
+export function safePublicAvatarUrl(
+  ownerId: string,
+  value: unknown,
+  supabaseUrl?: string | null | undefined,
+): string | null {
+  if (!ownerId || typeof value !== "string" || !value) return null
+  const result = validateAvatarUrl(value, { userId: ownerId, supabaseUrl })
+  return result.ok && result.value ? result.value : null
+}
+
+export interface PublicProfileIdentity {
+  name: string
+  avatarUrl: string | null
+  initials: string
+}
+
+/**
+ * Identidade exibível do perfil público, fonte única do fallback e do
+ * sanitize do payload da RPC:
+ * - privado de terceiro: nome genérico "Estudante", avatar null,
+ *   iniciais "ES" — nome/foto reais nunca saem do servidor;
+ * - público ou o próprio dono: nome padronizado por
+ *   formatRankingDisplayName (features/ranking/lib/ranking-display.ts,
+ *   a mesma regra da tela), foto validada com o id do dono (respeitando
+ *   avatarType='iniciais') e iniciais recomputadas por initialsForName
+ *   do nome exibido, ignorando iniciais vindas da RPC.
+ */
+export function resolvePublicProfileIdentity(input: {
+  ownerId: string
+  rawName: unknown
+  rawAvatarUrl: unknown
+  avatarType?: unknown
+  isPrivate: boolean
+  supabaseUrl?: string | null | undefined
+}): PublicProfileIdentity {
+  if (input.isPrivate) {
+    return { name: "Estudante", avatarUrl: null, initials: "ES" }
+  }
+  const name = formatRankingDisplayName(
+    typeof input.rawName === "string" ? input.rawName : null,
+  )
+  const avatarUrl =
+    input.avatarType === "iniciais"
+      ? null
+      : safePublicAvatarUrl(input.ownerId, input.rawAvatarUrl, input.supabaseUrl)
+  return { name, avatarUrl, initials: initialsForName(name) }
 }
 
 export function computeBgColor(id: string): string {
@@ -164,5 +245,207 @@ export function computeStreaksFromDates(
   return {
     currentStreak,
     longestStreak: Math.max(longestStreak, currentStreak),
+  }
+}
+
+// ── Sanitize do payload da RPC get_public_study_profile ──────────────────
+// A RPC devolve JSONB sem validação de foto/nome/iniciais e, nas versões
+// anteriores à migração da Fase 1, o perfil privado de terceiro ainda
+// trazia nome e foto reais. O servidor nunca repassa esse payload cru:
+// identidade passa por resolvePublicProfileIdentity, isSelf é calculado
+// aqui (não confiado ao payload) e privado sem confirmação explícita de
+// público é tratado como privado (fail-closed). Os tipos abaixo espelham
+// PublicStudyProfile de public-study-profile.action.ts (estruturalmente
+// compatíveis; a action é "use server" e não pode exportar função pura).
+
+export interface SanitizedPublicStudyProfileStats {
+  totalMinutes: number
+  formattedHours: string
+  currentStreak: number
+  longestStreak: number
+  totalQuestions: number
+  correctQuestions: number
+  wrongQuestions: number
+  accuracyPercentage: number | null
+  averageFocusPercentage: number | null
+  thisWeekMinutes: number
+  lastWeekMinutes: number
+}
+
+export interface SanitizedPublicStudyDiscipline {
+  disciplineId: string
+  disciplineName: string
+  studiedMinutes: number
+  formattedDuration: string
+  totalQuestions: number
+  correctQuestions: number
+  accuracyPercentage: number | null
+}
+
+export interface SanitizedPublicStudyRecentActivity {
+  id: string
+  disciplineName: string
+  studiedMinutes: number
+  formattedDuration: string
+  relativeDateLabel: string
+  dateIso: string
+}
+
+export interface SanitizedPublicStudyProfile {
+  id: string
+  name: string
+  avatarUrl: string | null
+  initials: string
+  bgColor: string
+  targetContest: string | null
+  isPrivate: boolean
+  isSelf: boolean
+  stats: SanitizedPublicStudyProfileStats | null
+  topDisciplines: SanitizedPublicStudyDiscipline[]
+  recentActivities: SanitizedPublicStudyRecentActivity[]
+}
+
+const ALLOWED_BG_COLORS = new Set([
+  "bg-blue-600",
+  "bg-emerald-600",
+  "bg-purple-600",
+  "bg-amber-600",
+  "bg-rose-600",
+  "bg-indigo-600",
+])
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+}
+
+function safePercentOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100
+    ? Math.round(value)
+    : null
+}
+
+function safeShortString(value: unknown, fallback: string): string {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, 120) : fallback
+}
+
+function sanitizeStats(value: unknown): SanitizedPublicStudyProfileStats | null {
+  if (!isPlainRecord(value)) return null
+  const totalMinutes = Math.round(safeMetadataNumber(value["totalMinutes"]))
+  const totalQuestions = Math.round(safeMetadataNumber(value["totalQuestions"]))
+  const correctQuestions = Math.min(
+    Math.round(safeMetadataNumber(value["correctQuestions"])),
+    totalQuestions,
+  )
+  return {
+    totalMinutes,
+    formattedHours: safeShortString(value["formattedHours"], formatMinutesToHours(totalMinutes)),
+    currentStreak: Math.round(safeMetadataNumber(value["currentStreak"])),
+    longestStreak: Math.round(safeMetadataNumber(value["longestStreak"])),
+    totalQuestions,
+    correctQuestions,
+    wrongQuestions: Math.max(0, totalQuestions - correctQuestions),
+    accuracyPercentage: safePercentOrNull(value["accuracyPercentage"]),
+    averageFocusPercentage: safePercentOrNull(value["averageFocusPercentage"]),
+    thisWeekMinutes: Math.round(safeMetadataNumber(value["thisWeekMinutes"])),
+    lastWeekMinutes: Math.round(safeMetadataNumber(value["lastWeekMinutes"])),
+  }
+}
+
+function sanitizeDisciplines(value: unknown): SanitizedPublicStudyDiscipline[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter(isPlainRecord)
+    .slice(0, 5)
+    .map((row) => {
+      const studiedMinutes = Math.round(safeMetadataNumber(row["studiedMinutes"]))
+      const totalQuestions = Math.round(safeMetadataNumber(row["totalQuestions"]))
+      return {
+        disciplineId: safeShortString(row["disciplineId"], "geral"),
+        disciplineName: safeShortString(row["disciplineName"], "Estudos Gerais"),
+        studiedMinutes,
+        formattedDuration: safeShortString(
+          row["formattedDuration"],
+          formatMinutesToHours(studiedMinutes),
+        ),
+        totalQuestions,
+        correctQuestions: Math.min(
+          Math.round(safeMetadataNumber(row["correctQuestions"])),
+          totalQuestions,
+        ),
+        accuracyPercentage: safePercentOrNull(row["accuracyPercentage"]),
+      }
+    })
+}
+
+function sanitizeRecentActivities(value: unknown): SanitizedPublicStudyRecentActivity[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter(isPlainRecord)
+    .slice(0, 5)
+    .map((row) => {
+      const studiedMinutes = Math.round(safeMetadataNumber(row["studiedMinutes"]))
+      return {
+        id: safeShortString(row["id"], ""),
+        disciplineName: safeShortString(row["disciplineName"], "Estudos Gerais"),
+        studiedMinutes,
+        formattedDuration: safeShortString(
+          row["formattedDuration"],
+          formatMinutesToHours(studiedMinutes),
+        ),
+        relativeDateLabel: safeShortString(row["relativeDateLabel"], "Recente"),
+        dateIso: safeShortString(row["dateIso"], ""),
+      }
+    })
+}
+
+/**
+ * Valida e sanitiza o payload da RPC antes de ele chegar ao cliente.
+ * Devolve null quando o payload não é do usuário pedido (a action cai
+ * para o fallback estruturado). Privado de terceiro sai genérico, sem
+ * nome/foto/estatísticas; o dono sempre vê o próprio perfil.
+ */
+export function sanitizePublicStudyProfilePayload(
+  payload: unknown,
+  input: {
+    targetUserId: string
+    currentUserId: string | null
+    supabaseUrl?: string | null | undefined
+  },
+): SanitizedPublicStudyProfile | null {
+  if (!isPlainRecord(payload)) return null
+  if (payload["id"] !== input.targetUserId) return null
+
+  const isSelf = input.currentUserId !== null && input.currentUserId === input.targetUserId
+  // Fail-closed: só é público com isPrivate === false explícito da RPC
+  // (a RPC da A1/Fase 1 sempre devolve o booleano). O dono nunca é
+  // tratado como privado para si mesmo.
+  const isPrivate = !isSelf && payload["isPrivate"] !== false
+
+  const identity = resolvePublicProfileIdentity({
+    ownerId: input.targetUserId,
+    rawName: payload["name"],
+    rawAvatarUrl: payload["avatarUrl"],
+    isPrivate,
+    supabaseUrl: input.supabaseUrl,
+  })
+
+  const rawBgColor = payload["bgColor"]
+  return {
+    id: input.targetUserId,
+    name: identity.name,
+    avatarUrl: identity.avatarUrl,
+    initials: identity.initials,
+    bgColor:
+      typeof rawBgColor === "string" && ALLOWED_BG_COLORS.has(rawBgColor)
+        ? rawBgColor
+        : computeBgColor(input.targetUserId),
+    targetContest: isPrivate
+      ? "Concurseiro"
+      : safeShortString(payload["targetContest"], "Concurseiro"),
+    isPrivate,
+    isSelf,
+    stats: isPrivate ? null : sanitizeStats(payload["stats"]),
+    topDisciplines: isPrivate ? [] : sanitizeDisciplines(payload["topDisciplines"]),
+    recentActivities: isPrivate ? [] : sanitizeRecentActivities(payload["recentActivities"]),
   }
 }
