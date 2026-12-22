@@ -109,6 +109,25 @@ export type MentorAIAccess =
  * resolvida no servidor (nunca de um parâmetro do navegador). Modo suporte:
  * bloqueado (o operador não envia dados do aluno a terceiros).
  */
+/**
+ * Item 8 (P1) — NOMES das variáveis que faltam/estão inválidas para a IA do
+ * Mentor funcionar (nunca valores). A tela usa isto para a mensagem honesta
+ * "IA não configurada" em vez de esconder o bloco sem explicação. Lista
+ * TODAS as pendências de uma vez (não só a primeira, como resolveMentorLLMConfig).
+ */
+export function missingMentorAIConfigVars(env: Env = process.env): string[] {
+  const missing: string[] = []
+  if ((env["MENTOR_AI_ENABLED"] ?? "").trim().toLowerCase() !== "true") missing.push("MENTOR_AI_ENABLED")
+  const provider = (env["MENTOR_AI_PROVIDER"] ?? "openai-compatible").trim()
+  if (provider !== "openai-compatible") missing.push("MENTOR_AI_PROVIDER")
+  if (!(env["MENTOR_AI_API_KEY"] ?? "").trim()) missing.push("MENTOR_AI_API_KEY")
+  if (!(env["MENTOR_AI_MODEL"] ?? "").trim()) missing.push("MENTOR_AI_MODEL")
+  const baseUrl = (env["MENTOR_AI_BASE_URL"] ?? "https://api.openai.com/v1").trim()
+  if (!/^https:\/\//.test(baseUrl)) missing.push("MENTOR_AI_BASE_URL")
+  if (parsePilotUserIds(env["MENTOR_AI_PILOT_USER_IDS"]).size === 0) missing.push("MENTOR_AI_PILOT_USER_IDS")
+  return missing
+}
+
 export function resolveMentorAIAccess(
   config: MentorLLMConfig,
   user: { id: string; isSupportMode: boolean } | null,

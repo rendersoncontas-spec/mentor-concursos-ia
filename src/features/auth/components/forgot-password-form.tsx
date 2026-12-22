@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { type ForgotPasswordInput, forgotPasswordSchema } from "@/domain/auth/auth.schemas"
+import { FORGOT_PASSWORD_MESSAGE } from "@/domain/auth/login-errors"
 
 export function ForgotPasswordForm() {
   const [isPending, startTransition] = useTransition()
@@ -37,20 +38,21 @@ export function ForgotPasswordForm() {
       const response = await forgotPasswordAction(values, redirectTo)
 
       if (!response.success) {
-        toast.error(response.error)
+        toast.error(response.error ?? "Não foi possível enviar agora. Tente novamente.")
         return
       }
 
+      // Mensagem condicional de propósito: não confirma que a conta existe.
       setIsSent(true)
-      toast.success("E-mail de recuperação enviado!")
+      toast.success(FORGOT_PASSWORD_MESSAGE)
     })
   }
 
   if (isSent) {
     return (
       <div className="text-center space-y-4">
-        <p className="text-muted-foreground">
-          Verifique sua caixa de entrada. Enviamos um link para você redefinir sua senha.
+        <p role="status" className="text-muted-foreground">
+          {FORGOT_PASSWORD_MESSAGE} Verifique também a caixa de spam.
         </p>
         <Button variant="outline" onClick={() => setIsSent(false)}>
           Tentar outro e-mail
@@ -61,7 +63,9 @@ export function ForgotPasswordForm() {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
+      {/* noValidate: a bolha nativa de type=email bloquearia o envio antes
+          da mensagem de erro em português ligada ao campo. */}
+      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 w-full">
         <FormField
           control={form.control}
           name="email"
@@ -69,7 +73,16 @@ export function ForgotPasswordForm() {
             <FormItem>
               <FormLabel>E-mail</FormLabel>
               <FormControl>
-                <Input placeholder="seu@email.com" type="email" disabled={isPending} {...field} />
+                <Input
+                  placeholder="seu@email.com"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={isPending}
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>

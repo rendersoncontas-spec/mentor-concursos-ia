@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { isBrazilUf, normalizeBrazilUfInput } from "@/domain/profile/brazil-uf"
 import { createClient } from "@/infrastructure/supabase/server"
 import { extensionForAvatarMime, validateAvatarUpload } from "./avatar-validation"
 
@@ -196,6 +197,21 @@ export async function updateProfileAction(
       }
     }
 
+    // P2 item 14: UF validada no servidor contra as 27 UFs (antes qualquer
+    // string era gravada). ""/null limpa o campo; sigla válida é
+    // normalizada ("mg" -> "MG"). Validado ANTES de qualquer efeito
+    // colateral (troca de e-mail) para não salvar pela metade.
+    if (input["uf"] !== undefined) {
+      const normalizedUf = normalizeBrazilUfInput(input["uf"])
+      if (normalizedUf === "") {
+        updateData["uf"] = null
+      } else if (isBrazilUf(normalizedUf)) {
+        updateData["uf"] = normalizedUf
+      } else {
+        return { success: false, error: "UF inválida. Selecione um estado válido." }
+      }
+    }
+
     // Sincroniza week_start_day se firstDayOfWeek estiver nas preferências
     if (input.preferences && input.preferences["firstDayOfWeek"] !== undefined) {
       updateData["week_start_day"] =
@@ -230,14 +246,31 @@ export async function updateProfileAction(
     }
 
     if (Object.keys(updateData).length > 0) {
-      const { error } = await supabase
+      // P2 item 14: confere as linhas afetadas. Antes, se a linha do perfil
+      // ainda não existisse, o UPDATE sem match retornava sucesso e nada
+      // persistia (preferências/notificações sumiam no reload). Sem linha,
+      // cria o perfil do próprio usuário; falha em qualquer caminho é erro
+      // de verdade para a UI, nunca "salvo" falso.
+      const { data: updatedRows, error } = await supabase
         .from("profiles")
         .update(updateData)
         .eq("id", user.id)
+        .select("id")
 
       if (error) {
         console.error("Erro ao atualizar profile:", error)
         return { success: false, error: "Falha ao salvar perfil." }
+      }
+
+      if (!updatedRows || updatedRows.length === 0) {
+        const { error: insertError } = await supabase
+          .from("profiles")
+          .insert({ id: user.id, ...updateData })
+
+        if (insertError) {
+          console.error("Erro ao criar profile ao salvar:", insertError)
+          return { success: false, error: "Falha ao salvar perfil." }
+        }
       }
 
       // Sincroniza full_name nos metadados do auth para consistência entre sessões

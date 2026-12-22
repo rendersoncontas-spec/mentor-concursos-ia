@@ -199,8 +199,12 @@ describe("D4 — a revisão é registrada como estudo real", () => {
   })
 })
 
-describe("D2 — nenhuma revisão é criada automaticamente a partir de um estudo", () => {
-  it("o módulo de revisões não é chamado pelo fim de uma sessão de estudo", () => {
+// P1 item 6 (22/12/2026): a D2 foi superada após a auditoria de 21/12 (fila
+// vazia após sessões com erros e simulado). Revisão automática existe, mas
+// só pelo módulo único auto-review — nenhum fluxo escreve direto em
+// review_items, e item por questão/flashcard continua fora (D1/D3).
+describe("P1 item 6 — revisão automática só pelo módulo auto-review", () => {
+  it("o fim da sessão de estudo gera revisão via auto-review, sem escrever direto", () => {
     for (const file of [
       "src/application/study-session/session-orchestrator.ts",
       "src/application/study-history/study-history.actions.ts",
@@ -210,7 +214,7 @@ describe("D2 — nenhuma revisão é criada automaticamente a partir de um estud
       assert.equal(
         /review-engine\/review\.(service|actions)/.test(src),
         false,
-        `${file} não pode criar revisões: nesta versão a criação é manual (D2)`,
+        `${file} só gera revisão via review-engine/auto-review (P1 item 6)`,
       )
       assert.equal(
         src.includes('from("review_items")'),
@@ -220,13 +224,20 @@ describe("D2 — nenhuma revisão é criada automaticamente a partir de um estud
     }
   })
 
-  it("o fim de um simulado também não cria revisão (D1/D2)", () => {
+  it("o fim de um simulado gera revisão via auto-review, sem escrever direto", () => {
     const src = readFileSync(join(process.cwd(), "src/application/simulados/simulados.actions.ts"), "utf-8")
     assert.equal(
       /from\("review_items"\)\s*\.(insert|upsert|update)\(/.test(src),
       false,
-      "o fechamento do simulado não pode criar itens de revisão nesta versão",
+      "o fechamento do simulado não escreve direto em review_items",
     )
+    assert.match(src, /ensureAutoReviews\(/, "erros do simulado geram revisão (P1 item 6)")
+    assert.match(src, /outcome\.status === "FINALIZED"/, "só a finalização real gera, retry não")
+    const manual = readFileSync(
+      join(process.cwd(), "src/application/simulados/simulado-records.actions.ts"),
+      "utf-8",
+    )
+    assert.match(manual, /ensureAutoReviews\(/, "simulado manual com erro gera revisão")
   })
 
   it("as ações legadas de questão → revisão/flashcard não existem mais em nenhum lugar (Fase I.2)", () => {
@@ -251,7 +262,7 @@ describe("D3 — flashcards estão fora desta entrega", () => {
     assert.equal(/FLASHCARD/.test(src), false, "nenhuma origem FLASHCARD é aceita")
   })
 
-  it("a origem aceita é somente tópico/subtópico do edital", () => {
+  it("a origem aceita é tópico/subtópico do edital ou disciplina (P1 item 6)", () => {
     const models = readFileSync(join(process.cwd(), "src/domain/reviews/models.ts"), "utf-8")
     const match = /export type ReviewSourceType =([^\n]+)/.exec(models)
     assert.notEqual(match, null, "ReviewSourceType deve estar declarado")

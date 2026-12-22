@@ -254,6 +254,43 @@ export function parseMentorAIText(raw: string): unknown {
   return JSON.parse(unfenced) as unknown
 }
 
+/**
+ * Item 8 (P1) — validação da resposta do CHAT do Mentor. Mesmas regras de
+ * texto da análise (sem números escritos pelo modelo, sem causalidade, sem
+ * ação fingida, sem link/credencial, referências só as do pedido), via o
+ * mesmo textProblems — nada é afrouxado para o chat. Schema estrito:
+ * { answer, refs } e nada além disso.
+ */
+export const MAX_CHAT_ANSWER_CHARS = 1_200
+const ChatSchema = z.strictObject({
+  answer: text(MAX_CHAT_ANSWER_CHARS),
+  refs: z.array(z.string().regex(IRREF)).max(6),
+})
+
+export type MentorChatValidationResult =
+  | { ok: true; value: { answer: string; refs: string[] } }
+  | { ok: false; reasons: string[]; rejections: MentorRejection[] }
+
+export function validateMentorChatAnswer(raw: unknown, allowed: MentorAllowedRefs): MentorChatValidationResult {
+  const parsed = ChatSchema.safeParse(raw)
+  if (!parsed.success) {
+    const rejections = parsed.error.issues.slice(0, 10).map((i): MentorRejection => ({ code: "SCHEMA", field: i.path.join(".") || "(raiz)", message: i.code }))
+    return { ok: false, rejections, reasons: rejections.map((r) => `schema: ${r.field} ${r.message}`) }
+  }
+  const out: MentorRejection[] = []
+  const seen = new Set<string>()
+  for (const ref of parsed.data.refs) {
+    if (seen.has(ref)) out.push({ code: "REF_DUPLICATE", field: "refs", message: `referência repetida (${ref})` })
+    seen.add(ref)
+    const exists = ref.startsWith("I") ? allowed.insightRefs.has(ref) : allowed.candidateRefs.has(ref)
+    if (!exists) out.push({ code: "REF_UNKNOWN", field: "refs", message: `referência inexistente (${ref})` })
+  }
+  // No chat qualquer disciplina do pedido pode ser citada (não há "bloco").
+  out.push(...textProblems("answer", parsed.data.answer, allowed, new Set(allowed.disciplineRefs)))
+  if (out.length === 0) return { ok: true, value: parsed.data }
+  return { ok: false, rejections: out, reasons: out.map((x) => `${x.field}: ${x.message}`) }
+}
+
 export function validateMentorAIResponse(raw: unknown, allowed: MentorAllowedRefs): MentorValidationResult {
   const version = allowed.promptVersion ?? MENTOR_PROMPT_VERSION
   const parsed = SCHEMAS[version].safeParse(raw)

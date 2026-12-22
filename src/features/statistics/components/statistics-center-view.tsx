@@ -13,7 +13,6 @@ import {
   Info,
   ListChecks,
   Loader2,
-  Printer,
   RefreshCw,
   Clock3,
   XCircle,
@@ -75,6 +74,8 @@ import {
 } from "@/application/study-analytics/engine/stats-engine"
 import { type StatisticsCenterPayload } from "@/application/study-analytics/statistics-center.action"
 import { Button } from "@/components/ui/button"
+import { buildStatisticsPdf } from "@/features/statistics/lib/statistics-pdf"
+import { pluralize, pluralWord } from "@/lib/plural"
 import { useStatisticsActionsRef } from "@/features/statistics/statistics-actions"
 
 import {
@@ -147,9 +148,12 @@ function formatPlanningSubtitle(planning: {
 }): string {
   const questionTarget =
     planning.weeklyTargetQuestions > 0
-      ? `${planning.weeklyTargetQuestions} questões`
+      ? pluralize(planning.weeklyTargetQuestions, "questão", "questões")
       : "sem meta de questões"
-  const dayTarget = planning.weeklyTargetDays > 0 ? ` · ${planning.weeklyTargetDays} dias` : ""
+  const dayTarget =
+    planning.weeklyTargetDays > 0
+      ? ` · ${pluralize(planning.weeklyTargetDays, "dia", "dias")}`
+      : ""
   // S1.3 — mesma terminologia do Planejamento: derivada dos itens = sugerida.
   const goalKind = planning.weeklyTargetSource === "suggested" ? "Meta sugerida" : "Meta semanal"
   return `${goalKind}: ${formatDurationRaw(planning.weeklyTargetMinutes)} · ${questionTarget}${dayTarget}`
@@ -584,6 +588,117 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
     URL.revokeObjectURL(url)
   }
 
+  // Item 12 da P2: o botão "PDF" chamava só a impressão do navegador — nenhum
+  // arquivo era gerado e, onde o diálogo de impressão é suprimido, o clique
+  // parecia morto. Agora monta um PDF de verdade (sem dependência nova, ver
+  // statistics-pdf.ts) com os MESMOS buckets/disciplineStats da tela e do
+  // CSV, e baixa como o CSV. Se a geração falhar, o aluno vê o motivo.
+  const exportPDF = () => {
+    try {
+      const rangeLabel = RANGES.find((r) => r.id === range)?.label ?? "Período selecionado"
+      const firstKey = rangeKeys[0]
+      const lastKey = rangeKeys[rangeKeys.length - 1]
+      const periodLabel =
+        firstKey && lastKey
+          ? `${rangeLabel} (${formatBRDate(firstKey)} a ${formatBRDate(lastKey)})`
+          : rangeLabel
+      const filterParts: string[] = []
+      if (disciplineId !== "all") {
+        const name =
+          disciplineOptions.find((d) => d.id === disciplineId)?.name ?? disciplineId
+        filterParts.push(`Disciplina: ${name}`)
+      }
+      if (studyType !== "all") filterParts.push(`Tipo de estudo: ${typeLabel(studyType)}`)
+      const classificationLabels: Record<string, string> = {
+        DOMINADO: "Dominado",
+        EM_DESENVOLVIMENTO: "Em desenvolvimento",
+        ATENCAO: "Atenção",
+        CRITICO: "Crítico",
+      }
+      const clickedAt = new Date()
+      const bytes = buildStatisticsPdf({
+        periodLabel,
+        filtersLabel: filterParts.length > 0 ? filterParts.join(" · ") : null,
+        generatedAtLabel:
+          `${formatBRDate(todayKey(clickedAt, TIMEZONE))} às ` +
+          `${clickedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TIMEZONE })} ` +
+          `(${TIMEZONE.replace("_", " ")})`,
+        totals: [
+          { label: "Tempo total no período", value: formatDurationRaw(timeCards.totalMinutes) },
+          { label: "Dias estudados", value: String(timeCards.studiedDayCount) },
+          { label: "Hoje", value: formatDurationRaw(timeCards.todayMinutes) },
+          { label: "Semana", value: formatDurationRaw(timeCards.weekMinutes) },
+          { label: "Mês", value: formatDurationRaw(timeCards.monthMinutes) },
+          { label: "Últimos 30 dias", value: formatDurationRaw(timeCards.last30Minutes) },
+          { label: "Últimos 90 dias", value: formatDurationRaw(timeCards.last90Minutes) },
+          { label: "Média por dia estudado", value: formatDurationRaw(timeCards.avgPerStudiedDay) },
+          { label: "Média por dia do período", value: formatDurationRaw(timeCards.avgPerPeriodDay) },
+          { label: "Sessões", value: String(sessionStats.total) },
+          { label: "Sessões concluídas", value: String(sessionStats.completed) },
+          { label: "Sessões interrompidas", value: String(sessionStats.interrupted) },
+          { label: "Questões", value: String(questionStats.total) },
+          { label: "Acertos", value: String(questionStats.correct) },
+          { label: "Erros", value: String(questionStats.wrong) },
+          {
+            label: "Acurácia",
+            value: questionStats.accuracy === null ? "—" : `${Math.round(questionStats.accuracy)}%`,
+          },
+          {
+            label: "Foco médio",
+            value: focusStats.average === null ? "—" : `${Math.round(focusStats.average)}%`,
+          },
+          {
+            label: "Sequência atual",
+            value: `${streaks.current} ${streaks.current === 1 ? "dia" : "dias"}`,
+          },
+          { label: "Maior sequência", value: pluralize(streaks.longest, "dia", "dias") },
+        ],
+        disciplines: disciplineStats.map((d) => ({
+          name: d.name,
+          timeLabel: formatDurationRaw(d.minutes),
+          sessions: d.sessions,
+          questions: d.questions,
+          correct: d.correct,
+          accuracyLabel: d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`,
+          classificationLabel: classificationLabels[d.classification] ?? d.classification,
+        })),
+        days: buckets.map((b) => ({
+          dateLabel: formatBRDate(b.date),
+          minutes: b.minutes,
+          sessions: b.sessions,
+          questions: b.questions,
+          correct: b.correct,
+          wrong: b.wrong,
+          accuracyLabel: b.accuracy === null ? "—" : `${Math.round(b.accuracy)}%`,
+          focusLabel: b.focusAvg === null ? "—" : `${Math.round(b.focusAvg)}%`,
+          pages: b.pages,
+          flashcards: b.flashcards,
+        })),
+        notes: attemptsUnavailable
+          ? [
+              "As tentativas de questões não puderam ser lidas agora; os números de questões deste relatório podem estar incompletos. Atualize a página e exporte de novo para conferir.",
+            ]
+          : [],
+      })
+      const blob = new Blob([bytes], { type: "application/pdf" })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `estatisticas-${todayKey(now, TIMEZONE)}.pdf`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      toast.success("PDF das estatísticas gerado. Confira a pasta de downloads.")
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? `Não foi possível gerar o PDF: ${err.message}`
+          : "Não foi possível gerar o PDF das estatísticas.",
+      )
+    }
+  }
+
   if (loading && !payload) {
     return (
       <div role="status" aria-label="Carregando estatísticas" className="flex items-center justify-center p-20">
@@ -707,8 +822,13 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           <Button variant="outline" size="sm" onClick={exportCSV}>
             <Download aria-hidden className="h-3.5 w-3.5" /> CSV
           </Button>
-          <Button variant="outline" size="sm" onClick={() => window.print()}>
-            <Printer aria-hidden className="h-3.5 w-3.5" /> PDF
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportPDF}
+            title="Baixar relatório das estatísticas em PDF (mesmos números da tela)"
+          >
+            <Download aria-hidden className="h-3.5 w-3.5" /> PDF
           </Button>
         </div>
       </div>
@@ -764,7 +884,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           <Metric
             label="Total no período"
             value={formatDurationRaw(timeCards.totalMinutes)}
-            sub={`${timeCards.studiedDayCount} dias estudados`}
+            sub={`${pluralize(timeCards.studiedDayCount, "dia", "dias")} ${pluralWord(timeCards.studiedDayCount, "estudado", "estudados")}`}
             accent
           />
         </div>
@@ -824,7 +944,10 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           </div>
         </SectionCard>
 
-        <SectionCard title="Desempenho" subtitle={`${questionStats.total} questões no período`}>
+        <SectionCard
+          title="Desempenho"
+          subtitle={`${pluralize(questionStats.total, "questão", "questões")} no período`}
+        >
           <div className="flex items-center gap-4">
             <Donut value={questionStats.accuracy} size={84} />
             <div className="space-y-1 text-sm flex-1">
@@ -885,7 +1008,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Maior sequência</span>
-              <span className="font-semibold">{streaks.longest} dias</span>
+              <span className="font-semibold">{pluralize(streaks.longest, "dia", "dias")}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Últimos 7 dias</span>
@@ -897,11 +1020,14 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Média semanal</span>
-              <span className="font-semibold">{frequency.weeklyAvgDays.toFixed(1)} dias</span>
+              <span className="font-semibold">
+                {frequency.weeklyAvgDays.toFixed(1)}{" "}
+                {pluralWord(frequency.weeklyAvgDays, "dia", "dias")}
+              </span>
             </div>
             {frequency.daysSinceLastStudy !== null && frequency.daysSinceLastStudy > 0 && (
               <p className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold">
-                {frequency.daysSinceLastStudy} dias sem estudar
+                {pluralize(frequency.daysSinceLastStudy, "dia", "dias")} sem estudar
                 {streaks.current === 0 ? " — quebre o ciclo hoje" : ""}
               </p>
             )}
@@ -1215,7 +1341,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
               <Metric
                 label="Realizado na semana"
                 value={formatDurationRaw(planning.actualWeekMinutes)}
-                sub={`${planning.actualWeekDays} dias`}
+                sub={pluralize(planning.actualWeekDays, "dia", "dias")}
                 accent
               />
               <Metric
@@ -1311,7 +1437,11 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <Metric label="Total" value={edital.total} sub="disciplinas no edital" />
-              <Metric label="Concluídas" value={edital.completed} sub="status CONCLUÍDA" />
+              <Metric
+                label="Tópicos concluídos"
+                value={`${edital.topicsCompleted}/${edital.topicsTotal}`}
+                sub={edital.topicsTotal > 0 ? "cobertura por tópicos do edital" : "sem tópicos cadastrados"}
+              />
               <Metric label="Em estudo" value={edital.studying} sub="status EM_ESTUDO" />
               <Metric label="Não iniciadas" value={edital.notStarted} sub="status NOT_STARTED" />
             </div>
@@ -1724,9 +1854,15 @@ function EvoTooltip({ active, payload, label, metric }: ChartTooltipProps & { me
         </span>
         <span className="font-semibold">{formatEvolutionValue(metric, v ?? 0)}</span>
       </p>
-      {(full?.sessoes ?? 0) > 0 && <p className="text-muted-foreground">{full?.sessoes} sessões</p>}
+      {(full?.sessoes ?? 0) > 0 && (
+        <p className="text-muted-foreground">
+          {pluralize(full?.sessoes ?? 0, "sessão", "sessões")}
+        </p>
+      )}
       {(full?.questoes ?? 0) > 0 && (
-        <p className="text-muted-foreground">{full?.questoes} questões</p>
+        <p className="text-muted-foreground">
+          {pluralize(full?.questoes ?? 0, "questão", "questões")}
+        </p>
       )}
     </div>
   )
@@ -1769,7 +1905,9 @@ function PlanTooltip({ active, payload, label }: ChartTooltipProps) {
         <span className="font-semibold">{formatDurationRaw(p?.plannedMinutes ?? 0)}</span>
       </p>
       {(p?.actualSessions ?? 0) > 0 && (
-        <p className="text-muted-foreground">{p?.actualSessions} sessões</p>
+        <p className="text-muted-foreground">
+          {pluralize(p?.actualSessions ?? 0, "sessão", "sessões")}
+        </p>
       )}
     </div>
   )
@@ -1934,7 +2072,7 @@ function DisciplinasSection({
                     type="button"
                     aria-expanded={isOpen}
                     aria-controls={detailId}
-                    aria-label={`${d.name}: ${formatDurationRaw(d.minutes)}, ${d.questions} questões, ver detalhes`}
+                    aria-label={`${d.name}: ${formatDurationRaw(d.minutes)}, ${pluralize(d.questions, "questão", "questões")}, ver detalhes`}
                     onClick={() => setOpenId(isOpen ? null : d.disciplineId)}
                     className="w-full text-left px-3 py-2 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
                   >
@@ -1942,7 +2080,7 @@ function DisciplinasSection({
                       <span className="min-w-0">
                         <span className="block text-xs font-semibold truncate">{d.name}</span>
                         <span className="block text-[10px] text-muted-foreground truncate">
-                          {d.area ?? "Geral"} · {d.sessions} sessões · {Math.round(d.shareOfTotalMinutes)}% do tempo
+                          {d.area ?? "Geral"} · {pluralize(d.sessions, "sessão", "sessões")} · {Math.round(d.shareOfTotalMinutes)}% do tempo
                           {lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${lastStudy}`}` : ""}
                         </span>
                         {/* Linha compacta mobile: Questões · Acurácia · Erros */}
@@ -2141,7 +2279,9 @@ function ErrorMap({
                 <span className="truncate font-medium">
                   {t.topicName} <span className="text-muted-foreground">· {t.disciplineName}</span>
                 </span>
-                <span className="font-semibold text-rose-700 dark:text-rose-400">{t.wrong} erros</span>
+                <span className="font-semibold text-rose-700 dark:text-rose-400">
+                  {pluralize(t.wrong, "erro", "erros")}
+                </span>
               </div>
             ))}
           </div>

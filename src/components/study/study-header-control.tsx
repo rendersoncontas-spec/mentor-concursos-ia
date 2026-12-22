@@ -1,7 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import {
+  Loader2,
   Pause,
   Play,
   RefreshCcw,
@@ -12,11 +14,19 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { useDisciplineData } from "@/features/study-session/hooks/use-discipline-data"
 import { DisciplinePopover } from "@/features/study-session/components/discipline-popover"
 import { useGlobalStudy } from "@/features/study-session/components/study-provider"
+import { useActiveCycleTarget } from "@/features/study-cycle/hooks/use-active-cycle-target"
+import {
+  HEADER_LOAD_ERROR_REASON,
+  HEADER_NO_STEP_REASON,
+  HEADER_NO_TARGET_REASON,
+  resolveHeaderStudyStart,
+} from "@/features/study-cycle/lib/header-cycle-target"
 import { formatTimerClock } from "@/lib/format-duration"
 import { cn } from "@/lib/utils"
+
+import { timerDisplaySeconds } from "@/features/study-session/lib/pomodoro"
 
 export function StudyHeaderControl() {
   const {
@@ -28,11 +38,23 @@ export function StudyHeaderControl() {
     restoreSession,
     isCentralOpen,
   } = useGlobalStudy()
-  const { data: disciplineData } = useDisciplineData()
+  const router = useRouter()
+  const {
+    target: cycleTarget,
+    planTarget,
+    hasPlanOrCycle,
+    loading: targetsLoading,
+    error: targetsError,
+    refresh: refreshTargets,
+  } = useActiveCycleTarget()
 
   const [mounted, setMounted] = useState(false)
   const [selectedName, setSelectedName] = useState("")
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [isStarting, setIsStarting] = useState(false)
+  // Relógio externo em estado (padrão React para a regra de pureza): o
+  // render nunca chama Date.now(); o tick abaixo atualiza este valor.
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   useEffect(() => {
     setMounted(true)
@@ -44,44 +66,115 @@ export function StudyHeaderControl() {
   const isStudying = phase === "STUDYING"
   const isPaused = phase === "PAUSED"
 
-  const displayTime = isActive ? session?.activeSeconds ?? 0 : 0
+  // Tick de 1s só com sessão ativa: mantém a regressiva do bloco
+  // (foco/descanso) e o tempo livre andando sem reler o relógio no
+  // render. O timeout sincroniza ao ativar/restaurar a sessão, para o
+  // primeiro segundo não usar um `nowMs` velho de antes da sessão.
+  useEffect(() => {
+    if (!isActive) return
+    const timeout = setTimeout(() => setNowMs(Date.now()), 0)
+    const interval = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => {
+      clearTimeout(timeout)
+      clearInterval(interval)
+    }
+  }, [isActive])
+
+  let displayTime = 0
+  if (isActive && session) {
+    displayTime = timerDisplaySeconds(session, nowMs)
+  }
   const displayDiscipline = session?.disciplineName ?? ""
 
   const hasActiveCentralSession = isActive
   const isCentralMinimized = hasActiveCentralSession && isMinimized
 
-  const cycleCurrent = (disciplineData?.suggestions ?? []).find(
-    (s) => s.from === "CYCLE" && s.metadata?.isCurrentInCycle,
-  ) ?? null
+  // Sem escolha manual, o alvo padrão é a etapa atual do planejamento
+  // ativo e, sem plano, a do ciclo ativo — o mesmo alvo que o botão
+  // interno do Planejamento/Ciclos inicia.
+  const effectiveId = selectedId ?? planTarget?.disciplineId ?? cycleTarget?.disciplineId ?? null
+  const effectiveName = selectedName || planTarget?.disciplineName || cycleTarget?.disciplineName || ""
+  const planMatches = !!planTarget && effectiveId === planTarget.disciplineId
+  const cycleMatches = !!cycleTarget && effectiveId === cycleTarget.disciplineId
+  // Carregando a primeira carga sem alvo ainda: spinner, não botão apagado
+  // parecendo desabilitado (era a queixa da auditoria).
+  const isLoadingTarget = targetsLoading && !effectiveId
+
+  let statusDotClassName = "bg-sky-500"
+  let statusLabel = "Descanso"
+  if (isStudying) {
+    statusDotClassName = "bg-emerald-500"
+    statusLabel = "Estudando"
+  } else if (isPaused) {
+    statusDotClassName = "bg-amber-500"
+    statusLabel = "Pausado"
+  }
+
+  let startTooltip: string
+  if (effectiveId && effectiveName) {
+    if (planMatches && planTarget) {
+      startTooltip = `Iniciar etapa atual do planejamento: ${planTarget.disciplineName} (${planTarget.remainingMinutes} min restantes)`
+    } else if (cycleMatches && cycleTarget) {
+      startTooltip = `Iniciar etapa atual do ciclo: ${cycleTarget.disciplineName} (${cycleTarget.remainingMinutes} min restantes)`
+    } else {
+      startTooltip = `Iniciar estudo: ${effectiveName}`
+    }
+  } else if (targetsLoading) {
+    startTooltip = "Carregando etapa atual do planejamento/ciclo..."
+  } else if (targetsError) {
+    startTooltip = HEADER_LOAD_ERROR_REASON
+  } else if (hasPlanOrCycle) {
+    startTooltip = HEADER_NO_STEP_REASON
+  } else {
+    startTooltip = HEADER_NO_TARGET_REASON
+  }
 
   const handleSelect = useCallback((name: string, id: string) => {
     setSelectedName(name)
     setSelectedId(id)
   }, [])
 
-  const handleStart = useCallback(() => {
-    if (!selectedName || !selectedId) {
-      toast.error("Selecione uma disciplina primeiro.")
-      return
+  const handleStart = useCallback(async () => {
+    if (isStarting) return
+    setIsStarting(true)
+    try {
+      // Reconsulta no clique: o plano/ciclo pode ter sido criado, ativado ou
+      // avançado agora há pouco (inclusive nesta mesma tela) — o botão abre
+      // a etapa atual de verdade, sem exigir reload/navegação, e nunca diz
+      // "sem plano/ciclo" com base em leitura velha.
+      const fresh = await refreshTargets()
+      const decision = resolveHeaderStudyStart({
+        selectedId,
+        selectedName,
+        cycleTarget: fresh.cycleTarget,
+        planTarget: fresh.planTarget,
+        hasPlanOrCycle: fresh.hasPlanOrCycle,
+        loadError: fresh.error,
+      })
+      if (decision.kind === "BLOCKED") {
+        toast.error(decision.reason, {
+          duration: 8000,
+          action: {
+            label: decision.actionLabel,
+            onClick: () => router.push(decision.actionHref),
+          },
+        })
+        return
+      }
+      const result = startSession(decision.session)
+      if (!result.started) {
+        toast.error("Já existe uma sessão ativa. Retome, salve ou encerre antes de iniciar outra.")
+        return
+      }
+      // A escolha manual vale para esta sessão: depois de salvar, o topo
+      // volta a apontar para a etapa atual do plano/ciclo.
+      setSelectedId(null)
+      setSelectedName("")
+      toast.success(decision.message)
+    } finally {
+      setIsStarting(false)
     }
-    const isInCycle = !!cycleCurrent
-    const sessionData: Parameters<typeof startSession>[0] = {
-      disciplineName: selectedName,
-      disciplineId: selectedId,
-      studyType: "TEORIA",
-      technique: "LIVRE",
-    }
-    if (isInCycle) {
-      sessionData.plannedSeconds = cycleCurrent.metadata?.plannedMinutes
-        ? cycleCurrent.metadata.plannedMinutes * 60
-        : 0
-      sessionData.source = "CYCLE"
-    }
-    const result = startSession(sessionData)
-    if (!result.started) {
-      toast.error("Já existe uma sessão ativa. Retome, salve ou encerre antes de iniciar outra.")
-    }
-  }, [selectedName, selectedId, startSession, cycleCurrent])
+  }, [isStarting, refreshTargets, router, selectedId, selectedName, startSession])
 
   const handleOpenCentral = useCallback(() => {
     if (hasActiveCentralSession && isCentralMinimized) {
@@ -122,9 +215,9 @@ export function StudyHeaderControl() {
           <>
             <div className="flex-1 min-w-0 max-w-[160px] sm:max-w-[200px] md:max-w-[240px]">
               <DisciplinePopover
-                value={selectedName}
+                value={effectiveName}
                 onSelect={handleSelect}
-                placeholder="Buscar matéria..."
+                placeholder={isLoadingTarget ? "Carregando etapa atual..." : "Buscar matéria..."}
                 className="h-7 w-full border-0 bg-transparent text-xs font-semibold shadow-none hover:bg-muted/50"
               />
             </div>
@@ -132,20 +225,27 @@ export function StudyHeaderControl() {
               <TooltipTrigger asChild>
                 <Button
                   size="icon"
-                  onClick={handleStart}
-                  disabled={!selectedName || !selectedId}
+                  onClick={() => void handleStart()}
+                  aria-disabled={isStarting}
+                  aria-busy={isStarting || isLoadingTarget}
                   className={cn(
                     "h-7 w-7 shrink-0 rounded-lg",
-                    selectedName && selectedId
+                    effectiveId || isStarting || isLoadingTarget
                       ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                      : "bg-muted text-muted-foreground",
+                      : "bg-muted text-muted-foreground hover:bg-muted/80",
                   )}
-                  aria-label="Iniciar estudo"
+                  aria-label={startTooltip}
                 >
-                  <Play className="h-3.5 w-3.5 fill-current" />
+                  {isStarting || isLoadingTarget ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                  )}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom" align="center">Iniciar estudo</TooltipContent>
+              <TooltipContent side="bottom" align="center" className="max-w-xs text-balance">
+                {startTooltip}
+              </TooltipContent>
             </Tooltip>
           </>
         ) : (
@@ -163,7 +263,7 @@ export function StudyHeaderControl() {
                 <span
                   className={cn(
                     "relative inline-flex rounded-full h-2 w-2",
-                    isStudying ? "bg-emerald-500" : isPaused ? "bg-amber-500" : "bg-muted",
+                    statusDotClassName,
                   )}
                 />
               </span>
@@ -175,7 +275,7 @@ export function StudyHeaderControl() {
                   ao lado (o botão clicado saía de baixo do cursor), o que
                   gerava cliques no controle errado e a sensação de "piscar". */}
               <span className="text-[11px] font-medium text-foreground/80 whitespace-nowrap hidden sm:inline-block w-[64px] text-left">
-                {isStudying ? "Estudando" : isPaused ? "Pausado" : "Parado"}
+                {statusLabel}
               </span>
               {displayDiscipline && (
                 <span className="text-[11px] font-medium text-foreground/70 truncate max-w-[140px] hidden md:inline-block">
@@ -189,7 +289,7 @@ export function StudyHeaderControl() {
             <div className="flex shrink-0 items-center gap-0.5">
               <Tooltip>
                 <TooltipTrigger asChild>
-                  {isStudying ? (
+                  {!isPaused ? (
                     <Button
                       size="icon"
                       variant="ghost"
@@ -212,7 +312,7 @@ export function StudyHeaderControl() {
                   )}
                 </TooltipTrigger>
                 <TooltipContent side="bottom" align="center">
-                  {isStudying ? "Pausar estudo" : "Continuar estudo"}
+                  {!isPaused ? "Pausar estudo" : "Continuar estudo"}
                 </TooltipContent>
               </Tooltip>
 

@@ -20,7 +20,7 @@ export default function PlanosPage() {
         description="Escolha qual plano seguir e acompanhe a carga de cada um"
         actions={
           <Button asChild size="sm">
-            <Link href="/planejamento">
+            <Link href="/planejamento?criar=1">
               <Plus aria-hidden className="h-4 w-4" />
               Criar plano
             </Link>

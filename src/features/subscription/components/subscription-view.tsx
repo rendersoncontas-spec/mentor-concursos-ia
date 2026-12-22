@@ -1,6 +1,5 @@
 "use client"
 
-import type React from "react"
 import { useEffect, useState } from "react"
 
 import { Info, Loader2 } from "lucide-react"
@@ -10,6 +9,7 @@ import {
   type SubscriptionData,
   getSubscriptionDataAction,
 } from "@/application/subscription/subscription.action"
+import { deriveSubscriptionStatus } from "@/application/subscription/subscription-status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -39,12 +39,6 @@ export function SubscriptionView() {
     }
   }, [])
 
-  const handleManageSubscription = () => {
-    toast.info(
-      "Você está utilizando a versão Free do Nomeia. Não há assinatura paga ativa para gerenciar.",
-    )
-  }
-
   if (isLoading) {
     return (
       <div className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
@@ -63,18 +57,14 @@ export function SubscriptionView() {
     )
   }
 
-  const isFree = data.status === "gratuito"
+  // Fonte única (item 13 da P2): plano, badge, ciclo/renovação, detalhes,
+  // aviso e mensagens derivam do mesmo estado — gratuito nunca mostra
+  // ciclo/renovação e pago só mostra data que existir no registro.
+  const derived = deriveSubscriptionStatus(data)
 
-  const details: { label: string; value: React.ReactNode }[] = [
-    { label: "Adesão", value: data.adhesionDate ?? "—" },
-    { label: "Vencimento", value: isFree ? "Sem vencimento (gratuito)" : "—" },
-    { label: "Próximo pagamento", value: isFree ? "Isento" : (data.nextPayment ?? "—") },
-    { label: "Valor", value: data.amount ?? "R$ 0,00" },
-    {
-      label: "Forma de pagamento",
-      value: isFree ? "Plano gratuito (versão Free)" : (data.paymentMethod ?? "—"),
-    },
-  ]
+  const handleManageSubscription = () => {
+    toast.info(derived.manageMessage)
+  }
 
   return (
     <div className="space-y-6">
@@ -86,19 +76,39 @@ export function SubscriptionView() {
             <p className="text-xs text-muted-foreground">Plano atual</p>
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="plano-atual" className="type-h2 text-foreground">
-                {data.plan}
+                {derived.planLabel}
               </h2>
-              <Badge variant={isFree ? "success" : "warning"}>
-                {isFree ? "Ativo · gratuito" : data.status}
-              </Badge>
+              <Badge variant={derived.badgeVariant}>{derived.statusLabel}</Badge>
             </div>
+            {derived.cycleText && (
+              <p className="text-[13px] text-muted-foreground">{derived.cycleText}</p>
+            )}
           </div>
-          <Button variant="outline" size="sm" onClick={handleManageSubscription}>
-            Gerenciar assinatura
-          </Button>
+          <div className="flex flex-col items-start gap-1.5 sm:items-end">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" onClick={handleManageSubscription}>
+                Gerenciar assinatura
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled
+                title={derived.upgradeDisabledReason}
+                aria-describedby="upgrade-indisponivel-motivo"
+              >
+                {derived.upgradeLabel}
+              </Button>
+            </div>
+            <p
+              id="upgrade-indisponivel-motivo"
+              className="max-w-sm text-xs text-muted-foreground sm:text-right"
+            >
+              {derived.upgradeDisabledReason}
+            </p>
+          </div>
         </div>
         <dl className="grid grid-cols-1 gap-x-8 gap-y-4 p-5 sm:grid-cols-2 lg:grid-cols-5">
-          {details.map((d) => (
+          {derived.details.map((d) => (
             <div key={d.label} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{d.label}</dt>
               <dd className="mt-0.5 text-sm text-foreground tabular-nums">{d.value}</dd>
@@ -107,15 +117,11 @@ export function SubscriptionView() {
         </dl>
       </section>
 
-      {/* Aviso honesto sobre assinatura paga */}
-      {isFree && (
+      {/* Aviso honesto sobre o estado da assinatura (fonte única) */}
+      {derived.notice && (
         <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-[13px] text-muted-foreground">
           <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            <span className="font-medium text-foreground">Você está no plano gratuito.</span> A
-            assinatura paga ainda não está disponível nesta versão do aplicativo. Nenhum valor é
-            cobrado da sua conta.
-          </span>
+          <span>{derived.notice}</span>
         </p>
       )}
 

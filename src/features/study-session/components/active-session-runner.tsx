@@ -26,6 +26,7 @@ import { Progress } from "@/components/ui/progress"
 import { Slider } from "@/components/ui/slider"
 import { disciplineColorHex } from "@/domain/disciplines/discipline-colors"
 import type { StudyPlanItemWithDetails } from "@/domain/study-plan/study-plan.types"
+import { describeSavedSession } from "@/features/study-session/lib/post-save-confirmation"
 import {
   type SavedStudySession,
   dispatchStudySessionSaved,
@@ -48,6 +49,8 @@ interface FinalStats {
   correct: number
   energy: number
   interrupted: boolean
+  /** Item 11 P2: enfileirado offline (ainda não confirmado no servidor). */
+  pending: boolean
 }
 
 /** "59m19s", "1h02m", "42s" */
@@ -143,7 +146,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back()
     } else {
-      router.push("/dashboard/planejamento")
+      router.push("/planejamento")
     }
   }, [minimizeSession, router])
 
@@ -267,7 +270,12 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
           // Sem storage: nada a limpar.
         }
       }
-      if (phase === "ACTIVE" || phase === "EVALUATION") {
+      // Item 11 P2: durante o salvamento a sessão é limpa pelo provider
+      // ANTES de handleSubmitEvaluation trocar para SUMMARY — sem esta
+      // trava o efeito zerava a fase para IDLE no meio do caminho e a
+      // confirmação nunca aparecia (tela em branco da auditoria). Reset
+      // manual fora de salvamento continua voltando para IDLE como antes.
+      if (!isSubmitting && (phase === "ACTIVE" || phase === "EVALUATION")) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setQuestions(0)
         setCorrect(0)
@@ -275,7 +283,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
         setPhase("IDLE")
       }
     }
-  }, [session, phase])
+  }, [session, phase, isSubmitting])
 
   // Ao sair da página (navegação interna), minimiza para o widget flutuante
   // sem parar o cronômetro nem perder a sessão.
@@ -342,6 +350,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
         correct,
         energy: energyFin,
         interrupted,
+        pending: false,
       }
 
       const res = await finalizeAndSaveSession({
@@ -353,25 +362,49 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
       })
 
       if (!res.success) {
-        toast.error(res.error || "Erro ao salvar a sessão.", { duration: 8000 })
+        // Erro não descarta nada: sessão e avaliação continuam na tela
+        // para corrigir e salvar de novo (o provider só limpa no sucesso).
+        toast.error(
+          `${res.error || "Erro ao salvar a sessão."} Nada foi descartado — confira e tente salvar de novo.`,
+          { duration: 8000 },
+        )
         return
       }
 
-      setFinalStats(stats)
+      // Item 11 P2: confirmação com o resumo exato do snapshot salvo
+      // (disciplina/tempo/questões), online ou enfileirado offline.
+      setFinalStats(
+        res.summary
+          ? {
+              ...stats,
+              disciplineName: res.summary.disciplineName,
+              durationSeconds: res.summary.durationSeconds,
+              questions: res.summary.questionsAnswered,
+              correct: res.summary.questionsCorrect,
+              pending: res.summary.pending,
+            }
+          : { ...stats, pending: res.pending === true },
+      )
       try {
         sessionStorage.removeItem(EVAL_INPUTS_KEY)
       } catch {
         // Sem storage: nada a limpar.
       }
       if (res.pending) {
-        toast.success("Estudo salvo offline. Será sincronizado quando a conexão voltar.")
+        toast.success("Estudo salvo offline.", {
+          description: res.summary ? describeSavedSession(res.summary) : undefined,
+          duration: 8000,
+        })
       } else {
         if (res.session) {
           // Fase F.2: a resposta da Server Action (que chamou revalidatePath)
           // já traz a página atual re-renderizada com dados novos.
           dispatchStudySessionSaved(res.session as SavedStudySession, { serverRefresh: true })
         }
-        toast.success("Estudo salvo com sucesso!")
+        toast.success("Estudo salvo com sucesso!", {
+          description: res.summary ? describeSavedSession(res.summary) : undefined,
+          duration: 8000,
+        })
       }
       // Fase F.2: salvamento confirmado no servidor → a resposta da Server
       // Action (que chamou revalidatePath) já trouxe a página atual
@@ -387,7 +420,10 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
           sessionType: sessionRef.current?.source ?? "UNKNOWN",
         },
       })
-      toast.error("Erro inesperado ao salvar a sessão.")
+      toast.error(
+        "Erro inesperado ao salvar a sessão. Nada foi descartado — confira e tente salvar de novo.",
+        { duration: 8000 },
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -395,8 +431,13 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
 
   if (!isReady) return null
 
-  // Sem bloco do cronograma e sem sessão ativa: orientar o usuário
-  if (!hasPlanContext && !(session && session.isActive)) {
+  // Sem bloco do cronograma e sem sessão ativa: orientar o usuário.
+  // Item 11 P2: SUMMARY fica fora das guardas de "sem sessão" abaixo —
+  // salvar limpa a sessão ativa, então a confirmação (disciplina, tempo,
+  // questões + Ver histórico/Voltar) precisa renderizar justamente com
+  // session === null. Antes ela era inalcançável e a página caía em
+  // `return null` (menu visível, conteúdo vazio).
+  if (!hasPlanContext && !(session && session.isActive) && phase !== "SUMMARY") {
     return (
       <div className="max-w-md mx-auto text-center space-y-6">
         <div className="py-10 space-y-2">
@@ -414,7 +455,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
     )
   }
 
-  if (!session || !session.isActive) {
+  if ((!session || !session.isActive) && phase !== "SUMMARY") {
     if (phase === "IDLE" && hasPlanContext) {
       // Estado 00:00:00 após um reset — disciplina/bloco/tópico preservados.
       return (
@@ -451,20 +492,22 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
     return null
   }
 
-  const isStudying = session.phase === "STUDYING"
-  const color = disciplineColorHex(session.disciplineId, colorHex)
+  // Null-safe: em SUMMARY a sessão ativa já foi limpa pelo salvamento;
+  // ACTIVE/EVALUATION só renderizam com sessão ativa (guardas acima).
+  const isStudying = session?.phase === "STUDYING"
+  const color = disciplineColorHex(session?.disciplineId ?? disciplineId, colorHex)
   const progress =
-    session.plannedSeconds > 0
+    session && session.plannedSeconds > 0
       ? Math.min((session.activeSeconds / session.plannedSeconds) * 100, 100)
       : 0
   const displayPlannedMin =
-    session.plannedSeconds > 0 ? Math.round(session.plannedSeconds / 60) : plannedTime
+    session && session.plannedSeconds > 0 ? Math.round(session.plannedSeconds / 60) : plannedTime
 
   /* ─── CRONÔMETRO ─── */
   // Redesign 2.0 — hierarquia: disciplina → modo → tempo → ações →
   // informações secundárias. O estado ativo é indicado por texto + ponto de
   // cor (teal estudando / âmbar pausado), sem glow nem número gigante.
-  if (phase === "ACTIVE") {
+  if (phase === "ACTIVE" && session) {
     return (
       <div className="max-w-xl mx-auto space-y-8">
         {/* Barra superior: voltar/minimizar */}
@@ -493,10 +536,10 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
             <p className="flex items-center justify-center gap-2 text-[13px] text-muted-foreground">
               <span
                 aria-hidden
-                className={`w-1.5 h-1.5 rounded-full ${isStudying ? "bg-primary" : "bg-warning"}`}
+                className={`w-1.5 h-1.5 rounded-full ${isStudying ? "bg-primary" : session.phase === "PAUSED" ? "bg-warning" : "bg-sky-500"}`}
               />
               <span className="text-foreground font-medium">
-                {isStudying ? "Estudando" : "Pausado"}
+                {isStudying ? "Estudando" : session.phase === "PAUSED" ? "Pausado" : "Descanso"}
               </span>
               {session.source === "PLAN" && <span>· Cronograma</span>}
               <span className="tabular-nums">· Planejado: {displayPlannedMin} min</span>
@@ -526,7 +569,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
           {/* 4. Ações — uma primária, demais neutras */}
           <div className="flex flex-col items-center gap-3 pt-1">
             <div className="flex flex-wrap justify-center gap-2">
-              {isStudying ? (
+              {session.phase !== "PAUSED" ? (
                 <Button
                   size="lg"
                   className="gap-2 w-36 cursor-pointer"
@@ -611,7 +654,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
   }
 
   /* ─── AVALIAÇÃO RÁPIDA ─── */
-  if (phase === "EVALUATION") {
+  if (phase === "EVALUATION" && session) {
     if (isSubmitting) {
       return (
         <div className="max-w-md mx-auto text-center space-y-6 py-6">
@@ -750,6 +793,11 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
         <div className="text-center space-y-1.5">
           <CheckCircle aria-hidden className="w-6 h-6 text-success mx-auto" />
           <h2 className="type-h2">Sessão concluída</h2>
+          <p className="text-[13px] text-muted-foreground">
+            {finalStats.pending
+              ? "Salvo offline — será sincronizado quando a conexão voltar."
+              : "Registrado no Histórico."}
+          </p>
         </div>
 
         <Card>
@@ -796,6 +844,25 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
             className="flex-1"
             onClick={() => router.push("/dashboard/history")}
           >
+            Ver histórico
+          </Button>
+          <Button size="lg" className="flex-1" onClick={() => router.push("/dashboard")}>
+            Voltar ao início
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  // Item 11 P2: SUMMARY sem stats (não deveria acontecer — os dois são
+  // setados juntos) ainda mostra confirmação e navegação, nunca branco.
+  if (phase === "SUMMARY") {
+    return (
+      <div className="max-w-xl mx-auto text-center space-y-4">
+        <CheckCircle aria-hidden className="w-6 h-6 text-success mx-auto" />
+        <h2 className="type-h2">Sessão concluída</h2>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <Button size="lg" variant="outline" className="flex-1" onClick={() => router.push("/dashboard/history")}>
             Ver histórico
           </Button>
           <Button size="lg" className="flex-1" onClick={() => router.push("/dashboard")}>

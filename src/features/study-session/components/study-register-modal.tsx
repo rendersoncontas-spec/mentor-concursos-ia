@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { type Resolver, useForm, useWatch } from "react-hook-form"
 
 import { useRouter } from "next/navigation"
@@ -88,6 +88,7 @@ import { cn } from "@/lib/utils"
 import { FocusSoundControl } from "./focus-sound-control"
 import { DisciplinePopover } from "./discipline-popover"
 import { useGlobalStudy } from "./study-provider"
+import { ResetTimerDialog } from "./reset-timer-dialog"
 
 const sessionSchema = z
   .object({
@@ -160,11 +161,30 @@ interface StudyRegisterModalProps {
   initialTimeSeconds?: number | null
 }
 
+import {
+  buildSavedSessionSummary,
+  describeSavedSession,
+  formatSavedDuration,
+  type SavedSessionSummary,
+} from "../lib/post-save-confirmation"
+import { breakSecondsAt, focusPercent } from "../lib/session-timing"
+import { formatRemainingClock, remainingBlockSeconds, timerConfigForTechnique } from "../lib/pomodoro"
+
 function formatClock(seconds: number) {
   const h = Math.floor(seconds / 3600)
   const m = Math.floor((seconds % 3600) / 60)
   const s = seconds % 60
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+}
+
+const CancelSessionDialog = ResetTimerDialog
+
+function clockLabelFor(phase: string, label: string | null, cycles: number, pausedFrom: string | null | undefined) {
+  if (phase === "SHORT_BREAK") return `Descanso · ciclo ${cycles} concluído`
+  if (phase === "PAUSED" && label) return pausedFrom === "SHORT_BREAK" ? "Descanso pausado" : "Foco pausado"
+  if (phase === "STUDYING" && label) return `Foco · ciclo ${cycles + 1}`
+  if (phase === "PAUSED") return "Tempo congelado"
+  return label ? `${label} · pronto para iniciar` : "Tempo ativo"
 }
 
 function formatDateBR(dateStr?: string) {
@@ -277,6 +297,12 @@ export function StudyRegisterModal({
   const modePanelId = `${a11yId}-painel-modo`
   const isEditMode = mode === "edit" && !!sessionToEdit
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
+  // Item 11 P2: confirmação pós-salvamento dentro do próprio modal
+  // (disciplina/tempo/questões + Ver histórico/Voltar). Antes o modal só
+  // fechava com um toast genérico e, sobre a tela do cronômetro, o usuário
+  // caía em conteúdo vazio sem saber o que tinha sido registrado.
+  const [savedConfirmation, setSavedConfirmation] = useState<SavedSessionSummary | null>(null)
   const { data: disciplineData } = useDisciplineData()
   const planDisciplines = disciplineData?.planDisciplines ?? []
   const allDisciplines = disciplineData?.allDisciplines ?? []
@@ -339,8 +365,19 @@ export function StudyRegisterModal({
   const watchStudyDate = useWatch({ control: form.control, name: "study_date" })
   const watchStudyTime = useWatch({ control: form.control, name: "study_time" })
 
-  // Pre-fill form when entering edit mode
+  // Pré-preenchimento roda UMA vez por abertura. Antes ele dependia de
+  // session.disciplineId/topicName: iniciar a sessão (ou trocar a
+  // disciplina da sessão) com a Central aberta reexecutava o form.reset e
+  // apagava a técnica escolhida (25/5 voltava para Livre), notas e campos.
+  const prefilledForRef = useRef<string | null>(null)
   useEffect(() => {
+    if (!open) {
+      prefilledForRef.current = null
+      return
+    }
+    const prefillKey = isEditMode ? `edit:${sessionToEdit?.id ?? ""}` : "create"
+    if (prefilledForRef.current === prefillKey) return
+    prefilledForRef.current = prefillKey
     if (isEditMode && sessionToEdit && open) {
       const metadata = sessionToEdit.metadata || {}
       form.reset({
@@ -391,8 +428,8 @@ export function StudyRegisterModal({
       const manualMinutes = initialTimeSeconds ? Math.floor(initialTimeSeconds / 60) : 0
       const manualSecs = initialTimeSeconds ? initialTimeSeconds % 60 : 0
       form.reset({
-        studyType: "TEORIA",
-        technique: "LIVRE",
+        studyType: session?.isActive ? session.studyType : "TEORIA",
+        technique: session?.isActive ? session.technique : "LIVRE",
         discipline_name: resolvedDisciplineName,
         discipline_id: resolvedDisciplineId,
         topic_name: resolvedTopicName,
@@ -432,15 +469,31 @@ export function StudyRegisterModal({
   const phase = session?.phase ?? "IDLE"
   const activeSeconds = session?.activeSeconds ?? 0
   const pausedSeconds = session?.pausedSeconds ?? 0
-  const focusPercentage =
-    activeSeconds + pausedSeconds > 0
-      ? Math.round((activeSeconds / (activeSeconds + pausedSeconds)) * 100)
-      : null
+  const focusPercentage = focusPercent(activeSeconds, pausedSeconds)
+  const timerConfig = timerConfigForTechnique(
+    session?.isActive ? session.technique : watchTechnique,
+  )
+  const remaining = session?.isActive && timerConfig ? remainingBlockSeconds(session, Date.now()) : null
+  const clockSeconds = timerConfig ? (remaining !== null ? remaining : timerConfig.focusSeconds) : activeSeconds
+  const breakSeconds = session?.isActive ? breakSecondsAt(session, Date.now()) : 0
+  const completedCycles = session?.completedCycles ?? 0
+  const isBreak = phase === "SHORT_BREAK"
+  const clockLabel = clockLabelFor(phase, timerConfig?.label ?? null, completedCycles, session?.pausedFromPhase)
 
   const handleMinimize = () => {
+    setSavedConfirmation(null)
     minimizeSession()
     onOpenChange(false)
     window.dispatchEvent(new CustomEvent("close-study-session-modal"))
+  }
+
+  // Fecha a confirmação voltando à tela anterior íntegra (ou ao Histórico).
+  const closeSavedConfirmation = (goToHistory: boolean) => {
+    setSavedConfirmation(null)
+    form.reset()
+    onOpenChange(false)
+    window.dispatchEvent(new CustomEvent("close-study-session-modal"))
+    if (goToHistory) router.push("/dashboard/history")
   }
 
   const handleClose = () => {
@@ -449,10 +502,30 @@ export function StudyRegisterModal({
       handleMinimize()
       return
     }
+    setSavedConfirmation(null)
     endSession()
     form.reset()
     onOpenChange(false)
     window.dispatchEvent(new CustomEvent("close-study-session-modal"))
+  }
+
+  // Cancelar é descartar (com confirmação), diferente de minimizar/fechar
+  // no X, que mantém a sessão rodando. Nada é salvo no descarte.
+  const handleCancel = () => {
+    if (!isEditMode && session?.isActive) {
+      setCancelDialogOpen(true)
+      return
+    }
+    handleClose()
+  }
+
+  const confirmCancel = () => {
+    setCancelDialogOpen(false)
+    endSession()
+    form.reset()
+    onOpenChange(false)
+    window.dispatchEvent(new CustomEvent("close-study-session-modal"))
+    toast.success("Sessão descartada. Nada foi salvo no Histórico.")
   }
 
   const setMode = (manual: boolean) => {
@@ -469,6 +542,8 @@ export function StudyRegisterModal({
     // lançamento manual) foi enfileirado localmente em vez de confirmado
     // pelo servidor — muda só o texto do toast final, nada mais.
     let wasPending = false
+    // Item 11 P2: resumo do que foi registrado, para a confirmação.
+    let savedSummary: SavedSessionSummary | null = null
     try {
       if (isEditMode && sessionToEdit) {
         // Modo EDIÇÃO: atualizar sessão existente
@@ -574,9 +649,22 @@ export function StudyRegisterModal({
           if (!res || !res.success) {
             const errMsg = res?.error || "Erro desconhecido ao salvar a sessão."
             console.error("[STUDY_SAVE_CLIENT] Falha ao salvar:", errMsg, res)
-            toast.error(errMsg, { duration: 8000 })
+            // Erro não descarta: sessão e formulário continuam para tentar de novo.
+            toast.error(`${errMsg} Nada foi descartado — confira e tente salvar de novo.`, {
+              duration: 8000,
+            })
             return
           }
+
+          savedSummary =
+            res.summary ??
+            buildSavedSessionSummary({
+              disciplineName: data.discipline_name,
+              durationSeconds: session.activeSeconds,
+              questionsAnswered: data.questions_answered,
+              questionsCorrect: data.questions_correct,
+              pending: res.pending === true,
+            })
 
           if (res.pending) {
             // O StudyProvider (finalizeAndSaveSession) já disparou
@@ -626,9 +714,22 @@ export function StudyRegisterModal({
           if (!res || !res.success) {
             const errMsg = res?.error || "Erro desconhecido ao salvar a sessão."
             console.error("[STUDY_SAVE_CLIENT] Falha ao salvar direto:", errMsg, res)
-            toast.error(errMsg, { duration: 8000 })
+            toast.error(`${errMsg} Nada foi descartado — confira e tente salvar de novo.`, {
+              duration: 8000,
+            })
             return
           }
+
+          savedSummary = buildSavedSessionSummary({
+            disciplineName: data.discipline_name,
+            durationSeconds:
+              (Number(data.manual_hours) || 0) * 3600 +
+              (Number(data.manual_minutes_field) || 0) * 60 +
+              (Number(data.manual_seconds) || 0),
+            questionsAnswered: data.questions_answered,
+            questionsCorrect: data.questions_correct,
+            pending: res.pending === true,
+          })
 
           if (res.pending) {
             wasPending = true
@@ -644,15 +745,22 @@ export function StudyRegisterModal({
           }
         }
 
-        if (wasPending) {
-          toast.success("Estudo salvo offline. Será sincronizado quando a conexão voltar.")
-        } else {
-          toast.success("Estudo salvo com sucesso!")
-        }
         registerTopicInCatalog(data.topic_name, data.discipline_id)
-        form.reset()
-        onOpenChange(false)
-        window.dispatchEvent(new CustomEvent("close-study-session-modal"))
+        // Item 11 P2: em vez de fechar direto com toast genérico, mostra a
+        // confirmação do que foi registrado (online ou offline) dentro do
+        // modal; "Voltar" fecha para a tela anterior íntegra e "Ver
+        // histórico" navega — nunca cai em tela em branco.
+        if (savedSummary) {
+          setSavedConfirmation(savedSummary)
+          toast.success(wasPending ? "Estudo salvo offline." : "Estudo salvo com sucesso!", {
+            description: describeSavedSession(savedSummary),
+            duration: 8000,
+          })
+        } else {
+          form.reset()
+          onOpenChange(false)
+          window.dispatchEvent(new CustomEvent("close-study-session-modal"))
+        }
         // Fase F.2: salvamento confirmado no servidor → saveStudySessionAction
         // já chamou revalidatePath() e a resposta da Server Action já trouxe a
         // página atual re-renderizada; um router.refresh() aqui repetiria toda
@@ -665,9 +773,10 @@ export function StudyRegisterModal({
       Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
         tags: { feature: "study-session" },
       })
-      toast.error(error instanceof Error ? error.message : "Erro ao salvar a sessão.", {
-        duration: 8000,
-      })
+      toast.error(
+        `${error instanceof Error ? error.message : "Erro ao salvar a sessão."} Nada foi descartado — confira e tente salvar de novo.`,
+        { duration: 8000 },
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -1048,6 +1157,45 @@ export function StudyRegisterModal({
           {/* ═══════════════════════════════════════════════════════════════
               BODY (FORMULÁRIO PRINCIPAL)
               ═══════════════════════════════════════════════════════════════ */}
+          {savedConfirmation ? (
+            <div className="flex flex-col items-center text-center gap-4 px-4 py-10">
+              <CheckCircle2 aria-hidden className="w-8 h-8 text-success" />
+              <div className="space-y-1.5">
+                <h3 className="text-[15px] font-semibold text-foreground">Sessão concluída</h3>
+                <p className="text-[13px] text-muted-foreground">
+                  {describeSavedSession(savedConfirmation)}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border border-y border-border w-full max-w-md">
+                <div className="p-3">
+                  <div className="text-xs text-muted-foreground">Disciplina</div>
+                  <div className="font-semibold text-sm truncate">{savedConfirmation.disciplineName}</div>
+                </div>
+                <div className="p-3">
+                  <div className="text-xs text-muted-foreground">Tempo</div>
+                  <div className="font-semibold text-sm tabular-nums">
+                    {formatSavedDuration(savedConfirmation.durationSeconds)}
+                  </div>
+                </div>
+                <div className="p-3">
+                  <div className="text-xs text-muted-foreground">Questões</div>
+                  <div className="font-semibold text-sm tabular-nums">{savedConfirmation.questionsAnswered}</div>
+                </div>
+                <div className="p-3">
+                  <div className="text-xs text-muted-foreground">Acertos</div>
+                  <div className="font-semibold text-sm tabular-nums">{savedConfirmation.questionsCorrect}</div>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5 w-full max-w-md">
+                <Button type="button" variant="outline" className="flex-1" onClick={() => closeSavedConfirmation(true)}>
+                  Ver histórico
+                </Button>
+                <Button type="button" className="flex-1" onClick={() => closeSavedConfirmation(false)}>
+                  Voltar
+                </Button>
+              </div>
+            </div>
+          ) : (
           <Form {...form}>
             <form
               onSubmit={form.handleSubmit(onSubmit, (errors) => {
@@ -1139,6 +1287,10 @@ export function StudyRegisterModal({
                               badgeColor = "text-foreground"
                               dotColor = "bg-primary"
                               label = "Estudando"
+                            } else if (phase === "SHORT_BREAK") {
+                              badgeColor = "text-foreground"
+                              dotColor = "bg-sky-500"
+                              label = "Descanso"
                             } else if (phase === "PAUSED") {
                               badgeColor = "text-foreground"
                               dotColor = "bg-warning"
@@ -1187,13 +1339,13 @@ export function StudyRegisterModal({
                       /* ─── CRONÔMETRO DISPLAY ─── */
                       <div className="flex flex-col items-center justify-center gap-1.5">
                         <div className={cn(
-                          "text-[44px] sm:text-[48px] leading-none tabular-nums font-medium tracking-tight select-none",
+                          "text-[44px] sm:text-[48px] leading-none tabular-nums font-medium tracking-tight select-none", // relogio do bloco
                           phase === "PAUSED" ? "text-muted-foreground" : "text-foreground",
                         )}>
-                          {formatClock(activeSeconds)}
+                          {timerConfig ? formatRemainingClock(clockSeconds) : formatClock(clockSeconds)}
                         </div>
                         <span className="text-xs text-muted-foreground">
-                          {phase === "PAUSED" ? "Tempo congelado" : "Tempo ativo"}
+                          {clockLabel}
                         </span>
 
                         {/* Controles do Cronômetro */}
@@ -1273,8 +1425,8 @@ export function StudyRegisterModal({
                               control={form.control}
                               name="technique"
                               render={({ field }) => (
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                  <SelectTrigger id={techniqueId} className="h-7 text-[11px] w-[130px] rounded-lg">
+                                <Select onValueChange={field.onChange} value={field.value} disabled={Boolean(session?.isActive)}>
+                                  <SelectTrigger id={techniqueId} disabled={Boolean(session?.isActive)} title={session?.isActive ? "Técnica da sessão em andamento" : undefined} className="h-7 text-[11px] w-[130px] rounded-lg">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent className="z-[200]">
@@ -1445,6 +1597,11 @@ export function StudyRegisterModal({
                       </div>
                     )}
 
+                    {!isManualMode && timerConfig && session?.isActive && (
+                      <p className="text-[11px] text-muted-foreground text-center tabular-nums">
+                        Ciclos concluídos: {completedCycles} · Descanso: {formatClock(breakSeconds)} (não conta como estudo nem pausa)
+                      </p>
+                    )}
                     {/* Rodapé do Card: 3 Métricas Balanceadas */}
                     <div className="grid grid-cols-3 divide-x divide-border border-y border-border py-2 text-center shrink-0">
                       {!isManualMode ? (
@@ -1668,12 +1825,13 @@ export function StudyRegisterModal({
                       </span>
                     </div>
 
+                    <CancelSessionDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen} onConfirm={confirmCancel} title="Descartar esta sessão?" description="O tempo em andamento será apagado e nada será salvo. Para manter rodando, use Minimizar." confirmLabel="Descartar sessão" />
                     {/* Botões de Ação */}
                     <div className="flex items-center justify-end gap-2.5">
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={handleClose}
+                        onClick={handleCancel}
                         className="h-9 px-4 text-muted-foreground hover:text-foreground"
                       >
                         Cancelar
@@ -1692,6 +1850,7 @@ export function StudyRegisterModal({
               </div>
             </form>
           </Form>
+          )}
         </TooltipProvider>
       </DialogContent>
     </Dialog>

@@ -5,8 +5,9 @@ import { PlanningView } from "@/features/planejamento/components/planning-view"
 
 interface PlanejamentoClientProps {
   initialData: CycleOverviewData | null
+  initialOpenCreate?: boolean
 }
 
-export function PlanejamentoClient({ initialData }: PlanejamentoClientProps) {
-  return <PlanningView initialData={initialData} />
+export function PlanejamentoClient({ initialData, initialOpenCreate = false }: PlanejamentoClientProps) {
+  return <PlanningView initialData={initialData} initialOpenCreate={initialOpenCreate} />
 }

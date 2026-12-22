@@ -29,7 +29,18 @@ import {
   createTriggerStudySessionSync,
 } from "../lib/study-session-sync-bridge"
 // Cálculos de tempo e transições Play/Pause puros, testáveis sem React.
-import { calculateTimes, getActiveElapsedSeconds } from "../lib/session-timing"
+import { breakSecondsAt, calculateTimes, focusPercent } from "../lib/session-timing"
+import {
+  advancePomodoro,
+  initialPomodoroFields,
+  normalizePomodoroFields,
+  timerConfigForTechnique,
+  timerDisplaySeconds,
+} from "../lib/pomodoro"
+import {
+  buildSavedSessionSummary,
+  type SavedSessionSummary,
+} from "../lib/post-save-confirmation"
 import { pauseAt, resumeAt } from "../lib/session-transitions"
 import { sessionSnapshotSignature } from "../lib/session-snapshot"
 
@@ -59,14 +70,7 @@ const initStudySessionSyncTriggers = createStudySessionSyncTriggersInstaller(tri
 
 type TimerPhase = "IDLE" | "STUDYING" | "PAUSED" | "SHORT_BREAK" | "LONG_BREAK"
 
-const TECHNIQUE_DURATIONS: Record<StudyTechnique, number> = {
-  LIVRE: 0,
-  POMODORO_25_5: 25 * 60,
-  POMODORO_50_10: 50 * 60,
-  FLOWTIME: 0,
-  DEEP_WORK: 90 * 60,
-  PERSONALIZADO: 0,
-} as const
+// Durações de bloco (foco/descanso) vivem em lib/pomodoro.ts — fonte única.
 
 const FLOATING_TIMER_PREF_KEY = "mentor-floating-timer-enabled"
 const DEFAULT_TITLE = "Nomeia — Sua preparação rumo à nomeação"
@@ -94,6 +98,12 @@ interface StudySessionState {
   totalPausedMs: number
   lastPauseStartTime: number | null
   plannedSeconds: number
+  completedCycles: number
+  phaseStartedAt: number | null
+  phaseElapsedMs: number
+  pausedFromPhase: "STUDYING" | "SHORT_BREAK" | null
+  totalBreakMs: number
+  lastBreakStartTime: number | null
   activeSeconds: number
   pausedSeconds: number
   /** Vínculo com o bloco do planejamento (study_plan_items.id), quando a sessão veio do Cronograma. */
@@ -142,6 +152,9 @@ interface StudyContextType {
     session?: Record<string, unknown> | undefined
     /** true quando o estudo foi salvo localmente e está aguardando conexão para sincronizar (Fase C). */
     pending?: true | undefined
+    /** Item 11 P2: o que foi registrado, para a confirmação pós-salvamento
+     * (a sessão ativa já foi limpa quando a tela de confirmação aparece). */
+    summary?: SavedSessionSummary | undefined
   }>
   isCentralOpen: boolean
   setIsCentralOpen: (open: boolean) => void
@@ -219,7 +232,7 @@ const StudyActionsContext = createContext<StudyActionsContextType | null>(null)
  * estava pausado no Encerrar). Sem `evaluation_started_at` válido, devolve o
  * valor atual (comportamento anterior preservado).
  */
-function dwellAwarePausedSeconds(
+export function dwellAwarePausedSeconds(
   session: Pick<StudySessionState, "pausedSeconds">,
   formData?: Record<string, unknown>,
 ): number {
@@ -227,6 +240,28 @@ function dwellAwarePausedSeconds(
   if (typeof raw !== "number" || !Number.isFinite(raw)) return session.pausedSeconds
   const dwellSeconds = Math.max(0, (Date.now() - raw) / 1000)
   return Math.max(0, session.pausedSeconds - dwellSeconds)
+}
+
+/**
+ * Um tick do cronômetro: primeiro avança as transições do Pomodoro vencidas
+ * (foco -> descanso -> foco), depois recalcula ativo/pausa dos timestamps.
+ * Durante o descanso ativo/pausa ficam congelados, mas o estado precisa
+ * trocar a cada segundo para a regressiva do descanso andar na tela — a
+ * assinatura do snapshot não muda com isso, então nada é regravado.
+ */
+function tickSession(prev: StudySessionState, now: number = Date.now()): StudySessionState {
+  if (!prev.isActive) return prev
+  const advanced = advancePomodoro(prev, now)
+  const { activeSeconds, pausedSeconds } = calculateTimes(advanced, now)
+  if (
+    advanced === prev &&
+    prev.activeSeconds === activeSeconds &&
+    prev.pausedSeconds === pausedSeconds &&
+    prev.phase !== "SHORT_BREAK"
+  ) {
+    return prev
+  }
+  return { ...advanced, activeSeconds, pausedSeconds }
 }
 
 export function StudyProvider({ children }: { children: React.ReactNode }) {
@@ -280,28 +315,41 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             await migrateLegacyActiveSession(resolvedUserId)
             const stored = await offlineStore.session.get(resolvedUserId)
             if (!cancelled && stored?.isActive && stored.startTime) {
-              const { activeSeconds, pausedSeconds } = calculateTimes(stored)
-              setSession({
-                isActive: stored.isActive,
-                isMinimized: true,
-                phase: stored.phase,
-                disciplineName: stored.disciplineName,
-                disciplineId: stored.disciplineId,
-                topicName: stored.topicName,
-                studyType: stored.studyType,
-                technique: stored.technique as StudyTechnique,
-                notes: stored.notes,
-                startTime: stored.startTime,
-                totalPausedMs: stored.totalPausedMs,
-                lastPauseStartTime: stored.lastPauseStartTime,
-                plannedSeconds: stored.plannedSeconds,
-                activeSeconds,
-                pausedSeconds,
-                planItemId: stored.planItemId,
-                source: stored.source,
-                cycleId: stored.cycleId,
-                cycleItemId: stored.cycleItemId,
-              })
+              const restored = advancePomodoro(
+                normalizePomodoroFields(
+                  {
+                    isActive: stored.isActive,
+                    isMinimized: true,
+                    phase: stored.phase,
+                    disciplineName: stored.disciplineName,
+                    disciplineId: stored.disciplineId,
+                    topicName: stored.topicName,
+                    studyType: stored.studyType,
+                    technique: stored.technique as StudyTechnique,
+                    notes: stored.notes,
+                    startTime: stored.startTime,
+                    totalPausedMs: stored.totalPausedMs,
+                    lastPauseStartTime: stored.lastPauseStartTime,
+                    plannedSeconds: stored.plannedSeconds,
+                    completedCycles: stored.completedCycles ?? 0,
+                    phaseStartedAt: stored.phaseStartedAt ?? null,
+                    phaseElapsedMs: stored.phaseElapsedMs ?? 0,
+                    pausedFromPhase: stored.pausedFromPhase ?? null,
+                    totalBreakMs: stored.totalBreakMs ?? 0,
+                    lastBreakStartTime: stored.lastBreakStartTime ?? null,
+                    activeSeconds: 0,
+                    pausedSeconds: 0,
+                    planItemId: stored.planItemId,
+                    source: stored.source,
+                    cycleId: stored.cycleId,
+                    cycleItemId: stored.cycleItemId,
+                  },
+                  Date.now(),
+                ),
+                Date.now(),
+              )
+              const { activeSeconds, pausedSeconds } = calculateTimes(restored)
+              setSession({ ...restored, activeSeconds, pausedSeconds })
             }
           }
         } catch (error) {
@@ -376,13 +424,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     }
     if (intervalRef.current) clearInterval(intervalRef.current)
     intervalRef.current = setInterval(() => {
-      setSession((prev) => {
-        if (!prev || !prev.isActive) return prev
-        const { activeSeconds, pausedSeconds } = calculateTimes(prev)
-        if (prev.activeSeconds === activeSeconds && prev.pausedSeconds === pausedSeconds)
-          return prev
-        return { ...prev, activeSeconds, pausedSeconds }
-      })
+      setSession((prev) => (prev ? tickSession(prev) : prev))
     }, 1000)
     return () => {
       if (intervalRef.current) {
@@ -424,13 +466,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState !== "visible") return
-      setSession((prev) => {
-        if (!prev || !prev.isActive) return prev
-        const { activeSeconds, pausedSeconds } = calculateTimes(prev)
-        if (prev.activeSeconds === activeSeconds && prev.pausedSeconds === pausedSeconds)
-          return prev
-        return { ...prev, activeSeconds, pausedSeconds }
-      })
+      setSession((prev) => (prev ? tickSession(prev) : prev))
     }
     document.addEventListener("visibilitychange", handleVisibility)
     return () => document.removeEventListener("visibilitychange", handleVisibility)
@@ -453,6 +489,21 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     sessionRef.current = session
   }, [session])
 
+  // Som de foco acompanha o bloco: silencia no descanso do Pomodoro e volta
+  // no próximo foco (pausa/retomada manual já tratam o som nas ações).
+  const prevPhaseRef = useRef<string | null>(null)
+  useEffect(() => {
+    const phase = session?.phase ?? null
+    const prevPhase = prevPhaseRef.current
+    prevPhaseRef.current = phase
+    if (phase === "SHORT_BREAK" && prevPhase !== "SHORT_BREAK") {
+      focusSound.pauseSound()
+    } else if (phase === "STUDYING" && prevPhase === "SHORT_BREAK") {
+      if (focusSound.selectedSound !== "off") void focusSound.resumeSound()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.phase])
+
   // Fase C (offline-first): instala os gatilhos de sincronização (evento
   // `online`, app voltar ao foreground) uma única vez — StudyProvider é o
   // ponto central de integração desta fase (item 1 do pedido).
@@ -465,8 +516,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       try {
         const state = sessionRef.current
         if (state && state.isActive) {
-          const seconds = getActiveElapsedSeconds(state)
-          const title = `${formatTitleTime(seconds)} — ${state.disciplineName || "Estudo"}`
+          const ticked = tickSession(state)
+          const seconds = timerDisplaySeconds(ticked, Date.now())
+          const breakLabel = ticked.phase === "SHORT_BREAK" ? " descanso" : ""
+          const title = `${formatTitleTime(seconds)}${breakLabel} — ${state.disciplineName || "Estudo"}`
           wasTimerTitle = true
           if (document.title !== title) document.title = title
         } else if (wasTimerTitle && document.title !== DEFAULT_TITLE) {
@@ -545,6 +598,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         return { started: false, reason: "active-session-exists" }
       }
       const technique = data.technique || "LIVRE"
+      const timerConfig = timerConfigForTechnique(technique)
       const now = Date.now()
       setSession({
         isActive: true,
@@ -559,7 +613,8 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         startTime: now,
         totalPausedMs: 0,
         lastPauseStartTime: null,
-        plannedSeconds: data.plannedSeconds ?? (TECHNIQUE_DURATIONS[technique] || 0),
+        plannedSeconds: timerConfig ? timerConfig.focusSeconds : data.plannedSeconds ?? (0),
+        ...initialPomodoroFields(now),
         activeSeconds: 0,
         pausedSeconds: 0,
         planItemId: data.planItemId || null,
@@ -601,8 +656,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   }, [focusSound])
 
   const resumeSession = useCallback(() => {
+    const resumingBreak = sessionRef.current?.pausedFromPhase === "SHORT_BREAK"
     setSession((prev) => (prev ? resumeAt(prev, Date.now()) : prev))
-    if (focusSound.selectedSound !== "off") {
+    if (!resumingBreak && focusSound.selectedSound !== "off") {
       void focusSound.resumeSound()
     }
   }, [focusSound])
@@ -645,15 +701,32 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       }
       isFinalizingRef.current = true
       try {
-        // G2.3 — congela o fim da sessão no Encerrar: o dwell parado na
-        // avaliação não entra em `paused` (foco% exibido == salvo).
-        const pausedExDwell = dwellAwarePausedSeconds(session, formData)
+        // Congela o fim no Encerrar (dwell da avaliação fora de `paused`:
+        // foco% exibido == salvo) e avança ciclos do Pomodoro vencidos até
+        // esse instante — salvar no meio do descanso não conta descanso
+        // como estudo nem como pausa, e o ciclo concluído entra na conta.
+        const rawEvalStart = formData?.["evaluation_started_at"]
+        const freezeAt =
+          typeof rawEvalStart === "number" &&
+          Number.isFinite(rawEvalStart) &&
+          session.startTime !== null &&
+          rawEvalStart > session.startTime &&
+          rawEvalStart <= Date.now()
+            ? rawEvalStart
+            : Date.now()
+        const frozen = advancePomodoro(session, freezeAt)
+        const frozenTimes = calculateTimes(frozen, freezeAt)
+        const activeExBreak = frozenTimes.activeSeconds
+        const pausedExDwell = frozenTimes.pausedSeconds
+        const breakSeconds = breakSecondsAt(frozen, freezeAt)
         // Capturar snapshot ANTES de qualquer alteração
         const snapshot = {
           // Timestamps para cálculo server-side
-          sessionStartTime: session.startTime,
-          sessionTotalPausedMs: session.totalPausedMs,
-          sessionLastPauseStartTime: session.lastPauseStartTime,
+          sessionStartTime: frozen.startTime,
+          sessionTotalPausedMs: frozen.totalPausedMs,
+          sessionLastPauseStartTime: frozen.lastPauseStartTime,
+          sessionTotalBreakMs: frozen.totalBreakMs,
+          sessionLastBreakStartTime: frozen.lastBreakStartTime,
           is_manual_mode: false,
           // Dados que o saveStudySessionAction espera
           // Prefere a seleção atual do formulário (pode ter sido escolhida após o início)
@@ -692,15 +765,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               : null,
           // Tempo calculado (G1.3/G-35: round canônico — igual ao servidor)
           // G2.3: exclui o dwell da avaliação (ver evaluation_started_at).
-          activeSeconds: session.activeSeconds,
+          activeSeconds: activeExBreak,
           pausedSeconds: pausedExDwell,
-          activeMinutes: studyMinutesFromSeconds(session.activeSeconds),
+          breakSeconds,
+          activeMinutes: studyMinutesFromSeconds(activeExBreak),
           pausedMinutes: studyMinutesFromSeconds(pausedExDwell),
-          focusPercentage:
-            session.activeSeconds + pausedExDwell > 0
-              ? Math.round((session.activeSeconds / (session.activeSeconds + pausedExDwell)) * 100)
-              : null,
-          completedCycles: 0,
+          focusPercentage: focusPercent(activeExBreak, pausedExDwell),
+          completedCycles: frozen.completedCycles,
           // Vínculo com o ciclo de estudo
           cycle_id: session.cycleId || null,
           cycle_item_id: session.cycleItemId || null,
@@ -727,19 +798,31 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         setSession(null)
         if (userIdRef.current) void offlineStore.session.clear(userIdRef.current).catch(() => {})
 
+        // Item 11 P2: resumo do snapshot salvo (não da sessão, já limpa
+        // acima) para modal/runner confirmarem disciplina/tempo/questões
+        // nos dois desfechos — servidor ou fila offline.
+        const summary = buildSavedSessionSummary({
+          disciplineName: snapshot.discipline_name,
+          durationSeconds: snapshot.activeSeconds,
+          questionsAnswered: snapshot.questions_answered,
+          questionsCorrect: snapshot.questions_correct,
+          pending: res.pending === true,
+        })
+
         if (res.pending) {
           if (res.pendingSession) {
             dispatchStudySessionQueued(
               res.pendingSession as SavedStudySession & { _offlinePending: true; _operationId: string },
             )
           }
-          return { success: true, pending: true as const }
+          return { success: true, pending: true as const, summary }
         }
 
         return {
           success: true,
           historyId: res.historyId ?? undefined,
           session: res.session as Record<string, unknown> | undefined,
+          summary,
         }
       } finally {
         isFinalizingRef.current = false
@@ -777,7 +860,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           return
         }
         const { activeSeconds, pausedSeconds } = calculateTimes(stored)
-        const next: StudySessionState = {
+        const next: StudySessionState = advancePomodoro(
+          normalizePomodoroFields(
+            {
           isActive: stored.isActive,
           isMinimized: stored.isMinimized,
           phase: stored.phase,
@@ -791,13 +876,26 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           totalPausedMs: stored.totalPausedMs,
           lastPauseStartTime: stored.lastPauseStartTime,
           plannedSeconds: stored.plannedSeconds,
+          completedCycles: stored.completedCycles ?? 0,
+          phaseStartedAt: stored.phaseStartedAt ?? null,
+          phaseElapsedMs: stored.phaseElapsedMs ?? 0,
+          pausedFromPhase: stored.pausedFromPhase ?? null,
+          totalBreakMs: stored.totalBreakMs ?? 0,
+          lastBreakStartTime: stored.lastBreakStartTime ?? null,
           activeSeconds,
           pausedSeconds,
           planItemId: stored.planItemId,
           source: stored.source,
           cycleId: stored.cycleId,
           cycleItemId: stored.cycleItemId,
-        }
+            },
+            Date.now(),
+          ),
+          Date.now(),
+        )
+        const nextTimes = calculateTimes(next)
+        next.activeSeconds = nextTimes.activeSeconds
+        next.pausedSeconds = nextTimes.pausedSeconds
         // Snapshot igual ao estado atual não gera novo estado (nem novo
         // render). Antes, cada eco do canal substituía `session` por um objeto
         // novo e reacendia o efeito de persistência — o loop de re-render.

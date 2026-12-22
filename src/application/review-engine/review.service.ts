@@ -200,7 +200,9 @@ export interface AddToReviewResult {
 export async function addEditalContentToReview(
   supabase: Supabase,
   userId: string,
-  sourceType: ReviewSourceType,
+  // Adição manual é só de tópico/subtópico; item de disciplina nasce apenas
+  // pela geração automática (auto-review.ts), nunca por pedido do cliente.
+  sourceType: Exclude<ReviewSourceType, "DISCIPLINE">,
   sourceId: string,
   nowIso: string,
   scheduler: ReviewScheduler = reviewScheduler,

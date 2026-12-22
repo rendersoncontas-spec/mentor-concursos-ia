@@ -5,8 +5,14 @@
 // revisão guarda apenas o estado de memória e o agendamento; o conteúdo continua
 // nas tabelas de origem (topics / subtopics).
 //
-// Flashcards e questões NÃO fazem parte desta entrega (decisões D1/D3/D25): não
-// há tipo, tabela nem fluxo para eles aqui.
+// P1 item 6 (22/12/2026) — a auditoria de 21/12 mostrou a fila vazia após
+// sessões com erros e simulado porque nada era gerado automaticamente (a
+// antiga decisão D2). A geração automática entra agora: quando a sessão/o
+// simulado identifica um tópico/subtópico do edital, o item é dele; quando só
+// a disciplina é conhecida (erro em simulado manual, sessão sem tópico), o
+// item é da DISCIPLINA (source_id = disciplines.id) — um por disciplina e
+// usuário, sem duplicar. Flashcards e questões continuam fora (D1/D3/D25):
+// não há tipo, tabela nem fluxo para eles aqui.
 // ============================================================================
 
 /** Os 4 estados do próprio FSRS. "Atrasado" e "maduro" são derivados, não guardados. */
@@ -35,15 +41,22 @@ export function isReviewGrade(value: unknown): value is ReviewGrade {
   return value === 1 || value === 2 || value === 3 || value === 4
 }
 
-/** Origem do conteúdo revisado (D1/D5): `sourceId` aponta para topics/subtopics. */
-export type ReviewSourceType = "EDITAL_TOPIC" | "EDITAL_SUBTOPIC"
+/**
+ * Origem do conteúdo revisado (D1/D5 + P1 item 6): `sourceId` aponta para
+ * topics/subtopics, ou para disciplines quando só a disciplina é conhecida
+ * (geração automática a partir de erros — ver auto-review.ts). A adição
+ * MANUAL continua só de tópico/subtópico: `isReviewSourceType` é o validador
+ * da action manual e NÃO aceita DISCIPLINE vindo do cliente.
+ */
+export type ReviewSourceType = "EDITAL_TOPIC" | "EDITAL_SUBTOPIC" | "DISCIPLINE"
 
 export const REVIEW_SOURCE_LABEL: Record<ReviewSourceType, string> = {
   EDITAL_TOPIC: "Tópico",
   EDITAL_SUBTOPIC: "Subtópico",
+  DISCIPLINE: "Disciplina",
 }
 
-export function isReviewSourceType(value: unknown): value is ReviewSourceType {
+export function isReviewSourceType(value: unknown): value is "EDITAL_TOPIC" | "EDITAL_SUBTOPIC" {
   return value === "EDITAL_TOPIC" || value === "EDITAL_SUBTOPIC"
 }
 

@@ -164,13 +164,17 @@ export async function deleteStudySession(
   userId: string,
   sessionId: string,
 ) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("study_history")
     .delete()
     .eq("id", sessionId)
     .eq("user_id", userId)
+    .select("id")
 
   if (error) throw new Error("Erro ao excluir sessão: " + error.message)
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error("Sessão não encontrada ou você não tem permissão para excluí-la.")
+  }
 }
 
 /**

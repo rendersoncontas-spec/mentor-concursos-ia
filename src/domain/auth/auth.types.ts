@@ -5,10 +5,12 @@ export interface User {
   role?: string
 }
 
-export type AuthErrorCode = 
-  | "UNCONFIRMED_EMAIL" 
-  | "ALREADY_REGISTERED" 
+export type AuthErrorCode =
+  | "UNCONFIRMED_EMAIL"
+  | "ALREADY_REGISTERED"
   | "INVALID_CREDENTIALS"
+  | "RATE_LIMITED"
+  | "NETWORK_ERROR"
   | "UNKNOWN_ERROR"
 
 export interface AuthResponse<T = void> {

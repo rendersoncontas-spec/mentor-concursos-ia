@@ -206,11 +206,15 @@ describe("PROTEÇÃO: mecânica do timer (pause/resume/save/minimize) não foi t
 })
 
 describe("PROTEÇÃO: engine do Ciclo (cursor/currentItemIndex/rounds/skip/reconcile/rebuild/prioridade) não foi alterado", () => {
-  it("intelligent-cycle-widget.tsx não teve suas actions de ciclo (pause/resume/delete/skip) alteradas — continuam chamando as mesmas server actions", () => {
+  it("actions de ciclo continuam chamando as mesmas server actions (skip no painel detalhado)", () => {
     const source = readSource(CYCLE_WIDGET_PATH)
     assert.ok(source.includes("await activateCycleAction(overview.cycle.id)"))
     assert.ok(source.includes("await pauseCycleAction(overview.cycle.id)"))
     assert.ok(source.includes("await deleteCycleAction(overview.cycle.id)"))
-    assert.ok(source.includes("await skipCycleCurrentItemAction(overview.cycle.id)"))
+
+    // O atalho "Pular" saiu do widget compacto e vive no painel detalhado
+    // (ActiveCyclePanel). A action e o contrato do engine continuam os mesmos.
+    const panel = readSource("src/features/study-cycle/components/active-cycle-panel.tsx")
+    assert.ok(panel.includes("await skipCycleCurrentItemAction(cycle.id)"))
   })
 })

@@ -89,6 +89,12 @@ export interface ActiveSessionRecord {
   totalPausedMs: number
   lastPauseStartTime: number | null
   plannedSeconds: number
+  completedCycles?: number
+  phaseStartedAt?: number | null
+  phaseElapsedMs?: number
+  pausedFromPhase?: "STUDYING" | "SHORT_BREAK" | null
+  totalBreakMs?: number
+  lastBreakStartTime?: number | null
   activeSeconds: number
   pausedSeconds: number
   planItemId: string | null

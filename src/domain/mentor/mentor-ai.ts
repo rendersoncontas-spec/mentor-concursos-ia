@@ -175,3 +175,19 @@ export type MentorAnalysisResult =
   | { status: "RATE_LIMITED"; retryAfterSeconds: number; scope: "HOUR" | "DAY" | "GLOBAL" }
   | { status: "UNAVAILABLE"; reason: string }
   | { status: "FAILED"; reason: "PROVIDER_ERROR" | "TIMEOUT" | "INVALID_RESPONSE" }
+
+// ─── Chat do Mentor (item 8, P1) ─────────────────────────────────────────────
+
+/** Uma mensagem da conversa (histórico vive só no cliente; nada é gravado). */
+export interface MentorChatMessage {
+  role: "user" | "assistant"
+  content: string
+}
+
+export type MentorChatResult =
+  | { status: "OK"; answer: MentorRichText; facts: string[]; generatedAt: string }
+  | { status: "DISABLED"; missing: string[] }
+  | { status: "INVALID_QUESTION"; reason: string }
+  | { status: "RATE_LIMITED"; retryAfterSeconds: number; scope: "HOUR" | "DAY" | "GLOBAL" }
+  | { status: "UNAVAILABLE"; reason: string }
+  | { status: "FAILED"; reason: "PROVIDER_ERROR" | "TIMEOUT" | "INVALID_RESPONSE" }

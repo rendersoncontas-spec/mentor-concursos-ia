@@ -11,6 +11,7 @@ import {
   type SimuladoRow,
 } from "@/application/simulados/simulado-records.read"
 import { getEffectiveUserId } from "@/application/admin/auth-guard"
+import { ensureAutoReviews } from "@/application/review-engine/auto-review"
 import { invalidateStatisticsCenterCache } from "@/application/study-analytics/statistics-center.action"
 import { hideCatalogAliases, loadCatalogAliasIds } from "@/application/disciplines/discipline-aliases"
 import { loadDisciplineIdentity } from "@/application/disciplines/discipline-identity.loader"
@@ -28,6 +29,8 @@ async function requireUser(supabase: Supabase, auditContext?: Parameters<typeof 
 /**
  * Registra (ou atualiza, quando input.id presente) um simulado feito fora do sistema.
  * NÃO toca em ciclo, planejamento, histórico de estudo ou questões.
+ * P1 item 6: ao CRIAR o registro, matéria com erro gera/antecipa revisão
+ * automática (24h) — editar um registro antigo não reagenda nada.
  *
  * G2.10: validação completa no servidor, matérias conferidas contra o
  * catálogo, totais derivados das matérias, idempotência por `requestId` e
@@ -43,6 +46,24 @@ export async function saveSimuladoRecordAction(input: SimuladoRecordInput): Prom
     if (!userId) return { data: null, error: "Usuário não autenticado." }
     const result = await saveSimuladoRecord(supabase, userId, input, todayKeyInSaoPaulo())
     if (!result.error) {
+      // P1 item 6 — erros do simulado viram revisão em 24h (best-effort,
+      // sem duplicar; só na criação, nunca ao editar registro antigo).
+      if (!input.id) {
+        const nowIso = new Date().toISOString()
+        await ensureAutoReviews(
+          supabase,
+          userId,
+          (input.subjects ?? [])
+            .filter((s) => s.disciplineId && Number(s.wrongCount) > 0)
+            .map((s) => ({
+              disciplineId: String(s.disciplineId),
+              wrongCount: Number(s.wrongCount),
+              studied: false,
+              nowIso,
+            })),
+        )
+        revalidatePath("/dashboard/reviews")
+      }
       revalidatePath("/simulados")
       // G2.13: as Estatísticas mostram simulados por matéria — sem cache velho.
       await invalidateStatisticsCenterCache(userId)

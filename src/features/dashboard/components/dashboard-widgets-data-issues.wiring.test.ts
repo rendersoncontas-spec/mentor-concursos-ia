@@ -41,7 +41,10 @@ describe("Fase I.8 — WidgetConstancia distingue falha de histórico de sequên
   it("lê dataIssues.history e não mostra 0 dias como se fosse uma sequência real quebrada", () => {
     assert.match(body, /snapshot\?\.dataIssues\?\.history === true/)
     assert.match(body, /streakBadge = historyUnavailable \? "—"/)
-    assert.match(body, /streakConsecutiveLabel = historyUnavailable \? "—"/)
+    assert.match(
+      body,
+      /streakConsecutiveLabel = historyUnavailable\s*\?\s*"—"\s*:\s*`\$\{pluralize\(streak, "dia", "dias"\)\} \$\{pluralWord\(streak, "consecutivo", "consecutivos"\)\}`/,
+    )
   })
 })
 

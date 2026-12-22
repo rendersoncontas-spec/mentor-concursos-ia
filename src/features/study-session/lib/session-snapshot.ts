@@ -27,6 +27,12 @@ export interface SessionSnapshot {
   totalPausedMs: number
   lastPauseStartTime: number | null
   plannedSeconds: number
+  completedCycles?: number
+  phaseStartedAt?: number | null
+  phaseElapsedMs?: number
+  pausedFromPhase?: "STUDYING" | "SHORT_BREAK" | null
+  totalBreakMs?: number
+  lastBreakStartTime?: number | null
   planItemId: string | null | undefined
   source: string | null
   cycleId?: string | null | undefined
@@ -48,6 +54,12 @@ export const PERSISTED_SESSION_FIELDS = [
   "totalPausedMs",
   "lastPauseStartTime",
   "plannedSeconds",
+  "completedCycles",
+  "phaseStartedAt",
+  "phaseElapsedMs",
+  "pausedFromPhase",
+  "totalBreakMs",
+  "lastBreakStartTime",
   "planItemId",
   "source",
   "cycleId",

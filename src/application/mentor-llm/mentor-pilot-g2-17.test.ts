@@ -123,7 +123,7 @@ describe("G2.17 — piloto: flag, allowlist, suporte, kill switch", () => {
     assert.doesNotMatch(availability, /^"use server"/m, "não pode virar Server Action exposta")
     assert.match(availability, /getEffectiveSessionUser\(supabase\)/)
     const page = read("src/app/(protected)/mentor/page.tsx")
-    assert.match(page, /aiAvailable \? <MentorAnalysisPanel/)
+    assert.match(page, /aiState\.available \? <MentorAnalysisPanel/)
     assert.doesNotMatch(page, /requestMentorAnalysisAction|generateMentorAnalysis/)
   })
 })

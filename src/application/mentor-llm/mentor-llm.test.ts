@@ -365,7 +365,7 @@ describe("privacidade, logs e segurança", () => {
     assert.match(panel, /^"use client"/)
     assert.doesNotMatch(panel, /mentor-llm\.config|mentor-llm\.runtime|openai-compatible|MENTOR_AI_/)
     const page = read("src/app/(protected)/mentor/page.tsx")
-    assert.match(page, /isMentorAIAvailableForSessionUser\(\)/)
+    assert.match(page, /getMentorAIStateForSessionUser\(\)/)
     assert.doesNotMatch(page, /requestMentorAnalysisAction|generateMentorAnalysis/, "nenhuma chamada ao LLM no render")
   })
 

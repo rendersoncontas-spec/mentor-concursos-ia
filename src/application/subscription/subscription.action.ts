@@ -1,12 +1,17 @@
 "use server"
 
+import {
+  type SubscriptionStatus,
+  deriveSubscriptionStatus,
+} from "@/application/subscription/subscription-status"
 import { createClient } from "@/infrastructure/supabase/server"
 
 export interface SubscriptionData {
   plan: string
-  status: "ativo" | "gratuito" | "cancelado" | "expirado"
+  status: SubscriptionStatus
   adhesionDate: string | null
   paymentDate: string | null
+  renewalDate: string | null
   nextPayment: string | null
   amount: string | null
   paymentMethod: string | null
@@ -41,16 +46,28 @@ export async function getSubscriptionDataAction(): Promise<{
 
     // Não existe infraestrutura de pagamento/assinatura nesta versão.
     // Os dados abaixo refletem o estado real: todos os usuários estão no
-    // plano gratuito e não existe histórico de compras.
+    // plano gratuito e não existe histórico de compras. Plano/status saem
+    // da fonte única (item 13 da P2) para nunca divergirem da tela: sem
+    // registro pago real, não há ciclo, renovação nem próximo pagamento.
+    const derived = deriveSubscriptionStatus({
+      plan: "Gratuito",
+      status: "gratuito",
+      adhesionDate,
+      renewalDate: null,
+      nextPayment: null,
+      amount: null,
+      paymentMethod: null,
+    })
     return {
       success: true,
       data: {
-        plan: "Gratuito",
-        status: "gratuito",
+        plan: derived.planLabel,
+        status: derived.status,
         adhesionDate,
         paymentDate: null,
+        renewalDate: null,
         nextPayment: null,
-        amount: "R$ 0,00",
+        amount: derived.isFree ? "R$ 0,00" : null,
         paymentMethod: null,
         purchaseHistory: [],
       },

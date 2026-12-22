@@ -27,6 +27,9 @@ import { Input } from "@/components/ui/input"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Metric, MetricStrip } from "@/components/ui/metric"
 import { Progress } from "@/components/ui/progress"
+import { DUPLICATE_DISCIPLINE_ERROR } from "@/domain/disciplines/discipline-duplicate"
+import { pluralize, pluralWord } from "@/lib/plural"
+import { canonicalDisciplineKey } from "@/domain/disciplines/discipline-naming"
 import { type CatalogTopicWithSubTopics } from "@/domain/topic-catalog/topic-catalog.types"
 import { DisciplineDetailView } from "@/features/disciplines/components/discipline-detail-view"
 import { EditDisciplineModal } from "@/features/disciplines/components/edit-discipline-modal"
@@ -44,6 +47,7 @@ export interface DisciplineCardData {
   area?: string | null
   totalMinutes?: number
   status?: string
+  topics?: { id: string; title: string }[]
 }
 
 // Função auxiliar para determinar classificação
@@ -101,7 +105,9 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
   })
 
   useEffect(() => {
-    if (initialData?.disciplines && initialData.disciplines.length > 0) {
+    // P2-10: a lista do servidor é a verdade, inclusive quando fica vazia
+    // (antes, length === 0 era ignorado e um cartão removido permanecia).
+    if (initialData?.disciplines) {
       const timer = setTimeout(() => setDisciplines(initialData.disciplines), 0)
       return () => clearTimeout(timer)
     }
@@ -131,6 +137,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [editingDisc, setEditingDisc] = useState<DisciplineCardData | null>(null)
   const [disciplineNameInput, setDisciplineNameInput] = useState("")
+  const [isSavingDiscipline, setIsSavingDiscipline] = useState(false)
 
   const openDiscipline = async (disc: DisciplineCardData) => {
     setViewingDiscipline(disc)
@@ -171,47 +178,73 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
     }
   }, [nameParam, disciplines])
 
-  const handleAddOrEditDiscipline = async (e: React.FormEvent) => {
+  const handleAddDiscipline = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSavingDiscipline) return
     const nameClean = disciplineNameInput.trim()
     if (!nameClean) return
 
-    if (editingDisc) {
-      setDisciplines(
-        disciplines.map((d) => (d.id === editingDisc.id ? { ...d, name: nameClean } : d)),
-      )
-      toast.success("Disciplina atualizada com sucesso!")
-    } else {
-      const newDisc: DisciplineCardData = {
-        id: `disc-${Date.now()}`,
-        name: nameClean,
-        topicsStudied: 0,
-        topicsTotal: 0,
-        questionsSolved: 0,
-        color: "#fef08a",
-      }
-      setDisciplines([...disciplines, newDisc])
-
-      const res = await addUserDisciplineAction(nameClean)
-      if (res.success) {
-        toast.success("Nova disciplina adicionada no banco de dados!")
-        router.refresh()
-      } else {
-        toast.error(res.error || "Erro ao salvar disciplina.")
-      }
+    // P2-10: pré-checagem instantânea na lista exibida (o servidor continua
+    // sendo a autoridade e recusa duplicada mesmo se esta lista estiver
+    // desatualizada). Nada de toast de sucesso antes da confirmação.
+    const nameKey = canonicalDisciplineKey(nameClean)
+    if (disciplines.some((d) => canonicalDisciplineKey(d.name) === nameKey)) {
+      toast.error(DUPLICATE_DISCIPLINE_ERROR)
+      return
     }
 
-    setDisciplineNameInput("")
-    setEditingDisc(null)
-    setIsModalOpen(false)
+    setIsSavingDiscipline(true)
+    try {
+      const res = await addUserDisciplineAction(nameClean)
+      if (!res.success) {
+        toast.error(res.error || "Erro ao salvar disciplina.")
+        // Mantém o modal aberto para o usuário corrigir o nome.
+        return
+      }
+      // Fecha o modal assim que o servidor confirma, antes do refresh da
+      // rota (era a espera percebida ao salvar). A lista recebe o vínculo
+      // REAL devolvido pelo servidor, sem id local inventado.
+      setIsModalOpen(false)
+      setDisciplineNameInput("")
+      setEditingDisc(null)
+      if (res.discipline) {
+        const created: DisciplineCardData = {
+          id: res.discipline.id,
+          disciplineId: res.discipline.disciplineId,
+          name: res.discipline.name,
+          topicsStudied: 0,
+          topicsTotal: 0,
+          questionsSolved: 0,
+          color: "#fef08a",
+          topics: [],
+        }
+        setDisciplines((prev) =>
+          prev.some((d) => d.id === created.id) ? prev : [...prev, created],
+        )
+      }
+      toast.success("Disciplina cadastrada com sucesso!")
+      router.refresh()
+    } catch {
+      toast.error("Erro inesperado ao salvar a disciplina. Tente novamente.")
+    } finally {
+      setIsSavingDiscipline(false)
+    }
   }
 
   const handleRemoveDiscipline = async (id: string, name: string) => {
-    setDisciplines(disciplines.filter((d) => d.id !== id))
-    toast.success(`Disciplina "${name}" removida!`)
-    if (!id.startsWith("d") && !id.startsWith("disc-")) {
-      await removeUserDisciplineAction(id)
+    // P0: somente remove da lista após o servidor confirmar. IDs locais
+    // (criados via otimismo antigo) não têm vínculo no banco.
+    if (id.startsWith("disc-")) {
+      setDisciplines((prev) => prev.filter((d) => d.id !== id))
+      return
+    }
+    const res = await removeUserDisciplineAction(id)
+    if (res.success) {
+      setDisciplines((prev) => prev.filter((d) => d.id !== id))
+      toast.success(`Disciplina "${name}" removida!`)
       router.refresh()
+    } else {
+      toast.error(res.error || "Erro ao remover disciplina.")
     }
   }
 
@@ -362,8 +395,8 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
       {/* RESUMO GERAL — uma faixa de métricas; o progresso do edital fica na
           própria faixa (antes era um terceiro bloco separado). */}
       <MetricStrip>
-        <Metric label="Tempo de estudo" value={totalStats.studyTimeFormatted} />
-        <Metric label="Questões" value={totalStats.totalQuestions} />
+        <Metric label="Tempo total de estudo" value={totalStats.studyTimeFormatted} />
+        <Metric label="Questões (total)" value={totalStats.totalQuestions} />
         {/* Fase H: sem questões não há acerto — "—", não "0%". */}
         <Metric
           label="Acerto"
@@ -377,7 +410,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
           </div>
           <Progress value={totalProgress} aria-label="Progresso do edital" />
           <p className="text-[11px] tabular-nums text-muted-foreground">
-            {totalStudied} de {totalTopics} tópicos
+            {totalStudied} de {totalTopics} {pluralWord(totalTopics, "tópico", "tópicos")}
           </p>
         </div>
       </MetricStrip>
@@ -404,8 +437,9 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                 </div>
                 <Progress value={nextPriority.progress} aria-label={`Progresso em ${nextPriority.name}`} />
                 <p className="text-[11px] tabular-nums text-muted-foreground">
-                  {nextPriority.topicsStudied} / {nextPriority.topicsTotal} tópicos ·{" "}
-                  {nextPriority.questionsSolved} questões ·{" "}
+                  {nextPriority.topicsStudied} / {nextPriority.topicsTotal}{" "}
+                  {pluralWord(nextPriority.topicsTotal, "tópico", "tópicos")} ·{" "}
+                  {pluralize(nextPriority.questionsSolved, "questão", "questões")} ·{" "}
                   {formatHours(nextPriority.totalMinutes || 0)} estudados
                 </p>
               </div>
@@ -582,7 +616,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                     </span>
                   </div>
                   <p className="min-w-0 text-xs tabular-nums text-muted-foreground lg:hidden">
-                    {disc.questionsSolved} questões ·{" "}
+                    {pluralize(disc.questionsSolved, "questão", "questões")} ·{" "}
                     {disc.accuracy !== null && disc.accuracy !== undefined ? `${disc.accuracy}% de acerto` : "sem acerto"} ·{" "}
                     {formatHours(disc.totalMinutes || 0)}
                   </p>
@@ -634,11 +668,11 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plus className="h-4 w-4" />
-              {editingDisc ? "Editar Disciplina" : "Adicionar Nova Disciplina"}
+              Adicionar Nova Disciplina
             </DialogTitle>
           </DialogHeader>
 
-          <form onSubmit={handleAddOrEditDiscipline} className="space-y-4 pt-2">
+          <form onSubmit={handleAddDiscipline} className="space-y-4 pt-2">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground">
                 Nome da Disciplina *
@@ -653,14 +687,20 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
             </div>
 
             <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsModalOpen(false)}
+                disabled={isSavingDiscipline}
+              >
                 Cancelar
               </Button>
               <Button
                 type="submit"
+                disabled={isSavingDiscipline}
                 className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold"
               >
-                Salvar Disciplina
+                {isSavingDiscipline ? "Salvando..." : "Salvar Disciplina"}
               </Button>
             </DialogFooter>
           </form>
@@ -675,14 +715,27 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
         disciplineColor={editingDisc?.color || "#fef08a"}
         disciplineId={editingDisc?.disciplineId ?? null}
         storedColorHex={editingDisc?.colorHex ?? null}
+        initialTopics={editingDisc?.topics ?? []}
+        otherDisciplineNames={disciplines
+          .filter((d) => d.id !== editingDisc?.id)
+          .map((d) => d.name)}
         onSave={(data) => {
           if (editingDisc) {
             setDisciplines(
               disciplines.map((d) =>
-                d.id === editingDisc.id ? { ...d, name: data.name, color: data.color } : d,
+                d.id === editingDisc.id
+                  ? {
+                      ...d,
+                      name: data.name,
+                      color: data.color,
+                      topics: data.topics.map((t) => ({ id: t.id, title: t.title })),
+                      topicsTotal: data.topics.length,
+                    }
+                  : d,
               ),
             )
             toast.success(`Disciplina "${data.name}" atualizada!`)
+            router.refresh()
           }
         }}
         onRemove={() => {

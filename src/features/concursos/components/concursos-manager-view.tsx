@@ -33,7 +33,15 @@ import {
   Image as ImageIcon,
 } from "lucide-react"
 import { toast } from "sonner"
+import { validateExamDateInput } from "@/application/concursos/exam-date-validation"
+import {
+  CONCURSO_CATALOG,
+  FOREIGN_LANGUAGE_OPTIONS,
+  getConcursoTemplate,
+  type ForeignLanguageChoice,
+} from "@/domain/concursos/concurso-catalog"
 import { Button } from "@/components/ui/button"
+import { todayKeyInSaoPaulo } from "@/lib/sao-paulo"
 import { cn } from "@/lib/utils"
 import {
   getConcursosAction,
@@ -130,6 +138,10 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
   const [examLocation, setExamLocation] = useState(initial?.exam_location || "")
   const [examPdfUrl, setExamPdfUrl] = useState(initial?.exam_pdf_url || "")
   const [icon, setIcon] = useState(initial?.icon || "trophy")
+  const [foreignLanguage, setForeignLanguage] = useState<ForeignLanguageChoice>(
+    initial?.foreign_language || "Inglês",
+  )
+  const template = getConcursoTemplate(initial?.template_id)
 
   // Reset form when modal opens
   const [prevOpen, setPrevOpen] = useState(open)
@@ -146,6 +158,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
       setExamLocation(initial?.exam_location || "")
       setExamPdfUrl(initial?.exam_pdf_url || "")
       setIcon(initial?.icon || "trophy")
+      setForeignLanguage(initial?.foreign_language || "Inglês")
     }
   }
 
@@ -174,15 +187,31 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
         toast.error("O nome do concurso é obrigatório.")
         return
       }
+      // P2-9: mesma validação do servidor, antes de enviar. Data passada
+      // nova/trocada é recusada aqui (modal continua aberto); manter a
+      // data que já passou na edição não trava os outros campos.
+      const examDateCheck = validateExamDateInput({
+        examDate,
+        existingExamDate: initial?.exam_date ?? null,
+      })
+      if (!examDateCheck.ok) {
+        toast.error(examDateCheck.error)
+        return
+      }
+      // Campos enviados explicitamente (inclusive vazios) para limpar
+      // data/local/etc. na edição funcionar — omitir mantinha o valor antigo.
       await onSave({
         name: name.trim(),
         icon,
-        ...(role.trim() ? { role: role.trim() } : {}),
-        ...(banca.trim() ? { banca: banca.trim() } : {}),
-        ...(examDate ? { exam_date: examDate } : {}),
-        ...(examTime ? { exam_time: examTime } : {}),
-        ...(examLocation.trim() ? { exam_location: examLocation.trim() } : {}),
-        ...(examPdfUrl.trim() ? { exam_pdf_url: examPdfUrl.trim() } : {}),
+        role: role.trim(),
+        banca: banca.trim(),
+        exam_date: examDateCheck.examDate ?? "",
+        exam_time: examTime,
+        exam_location: examLocation.trim(),
+        exam_pdf_url: examPdfUrl.trim(),
+        ...(template
+          ? { template_id: template.id, foreign_language: foreignLanguage }
+          : {}),
       })
     } catch (err) {
       toast.error("Erro fatal no modal: " + String(err))
@@ -364,9 +393,15 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
               <input
                 type="date"
                 value={examDate}
+                min={todayKeyInSaoPaulo()}
                 onChange={e => setExamDate(e.target.value)}
                 className="w-full px-3 py-2.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
               />
+              {examDate && examDate < todayKeyInSaoPaulo() && examDate === initial?.exam_date && (
+                <p className="text-[11px] text-muted-foreground">
+                  Esta prova já passou. Você pode editar os outros campos mantendo a data, ou informar uma nova data futura.
+                </p>
+              )}
             </div>
 
             {/* Horário */}
@@ -409,6 +444,48 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
               </div>
             </div>
           </div>
+
+          {/* P4: modelo do catálogo — disciplinas e língua estrangeira */}
+          {template && (
+            <div className="space-y-3 p-4 rounded-xl border border-border bg-muted/10">
+              <p className="text-[10px] font-semibold text-muted-foreground tracking-wider">
+                Modelo do catálogo · {template.sourceLabel}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {initial?.id
+                  ? "Este concurso veio do catálogo. Trocar o idioma muda só o nome exibido da Língua Estrangeira neste concurso."
+                  : `Ao criar, as ${template.disciplines.length} disciplinas do modelo nascem vinculadas a este concurso, zeradas e sem misturar com os outros concursos. Os tópicos do edital você cadastra depois em Disciplinas/Edital.`}
+              </p>
+              <p className="text-xs text-foreground leading-relaxed">
+                {template.disciplines.join(" · ")}
+              </p>
+              {template.foreignLanguageDiscipline && (
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-semibold text-muted-foreground tracking-wider">
+                    Língua Estrangeira (uma disciplina só)
+                  </span>
+                  <div className="flex gap-2">
+                    {FOREIGN_LANGUAGE_OPTIONS.map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={foreignLanguage === option}
+                        onClick={() => setForeignLanguage(option)}
+                        className={cn(
+                          "flex-1 py-2 text-sm font-semibold rounded-xl border transition-colors",
+                          foreignLanguage === option
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "border-border text-muted-foreground hover:bg-muted",
+                        )}
+                      >
+                        {option}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Actions */}
           <div className="flex gap-3 pt-2">
@@ -533,14 +610,14 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
         <div className="min-w-0">
           <h3 className="font-medium text-sm text-foreground truncate">{concurso.name}</h3>
           <p className="text-xs text-muted-foreground truncate lg:hidden">
-            {[concurso.role, concurso.banca].filter(Boolean).join(" · ") || "Cargo e banca não informados"}
+            {[concurso.role, concurso.banca, concurso.foreign_language ? `Língua Estrangeira (${concurso.foreign_language})` : null].filter(Boolean).join(" · ") || "Cargo e banca não informados"}
           </p>
         </div>
       </div>
 
       {/* Cargo / banca em coluna própria no desktop largo */}
       <span className="hidden lg:block truncate text-xs text-muted-foreground">
-        {[concurso.role, concurso.banca].filter(Boolean).join(" · ") || "Não informados"}
+        {[concurso.role, concurso.banca, concurso.foreign_language ? `Língua Estrangeira (${concurso.foreign_language})` : null].filter(Boolean).join(" · ") || "Não informados"}
       </span>
 
       {/* Status */}
@@ -549,10 +626,18 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
         <span className={concurso.is_active ? "text-foreground font-medium" : undefined}>{statusBadge.label}</span>
       </span>
 
-      {/* Data da prova */}
-      <span className="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-        <Calendar aria-hidden className="h-3.5 w-3.5 shrink-0" />
-        <span className="truncate">{daysStr}</span>
+      {/* Data e local da prova (P2-9: o local era salvo, mas não aparecia) */}
+      <span className="hidden md:flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground tabular-nums">
+        <span className="flex items-center gap-1.5">
+          <Calendar aria-hidden className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{daysStr}</span>
+        </span>
+        {concurso.exam_location && (
+          <span className="flex items-center gap-1.5" title={concurso.exam_location}>
+            <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{concurso.exam_location}</span>
+          </span>
+        )}
       </span>
 
       {/* Ações */}
@@ -642,9 +727,10 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
         </div>
       </div>
 
-      {/* Mobile: status + data em linha secundária */}
+      {/* Mobile: status + data + local em linha secundária */}
       <p className="md:hidden col-span-2 pl-11 text-xs text-muted-foreground tabular-nums">
         {statusBadge.label} · {daysStr}
+        {concurso.exam_location ? ` · ${concurso.exam_location}` : ""}
       </p>
     </div>
   )
@@ -677,7 +763,7 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
 
   // Form Modal
   const [formOpen, setFormOpen] = useState(false)
-  const [editingConcurso, setEditingConcurso] = useState<ConcursoData | undefined>()
+  const [editingConcurso, setEditingConcurso] = useState<Partial<ConcursoData> | undefined>()
   const [isSaving, setIsSaving] = useState(false)
 
   // Delete Modal
@@ -717,7 +803,8 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
         if (res.success) toast.success("Concurso atualizado com sucesso!")
       } else {
         res = await withTimeout(createConcursoAction(data))
-        if (res.success) toast.success("Concurso criado! Ele já está ativo.")
+        if (res.success && res.warning) toast.warning(res.warning)
+        else if (res.success) toast.success("Concurso criado! Ele já está ativo.")
       }
       
       if (res.success) {
@@ -814,6 +901,55 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
           Novo concurso
         </Button>
       </div>
+
+      {/* P4: catálogo de modelos de concurso */}
+      <section aria-label="Catálogo de concursos" className="space-y-3">
+        <div>
+          <h3 className="text-[13px] font-semibold text-foreground">Catálogo de concursos</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Comece de um modelo com as disciplinas do edital já vinculadas, sem misturar com os seus outros concursos.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {CONCURSO_CATALOG.map((template) => (
+            <div key={template.id} className="rounded-lg border border-border bg-card p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="relative w-8 h-8 rounded-md flex items-center justify-center shrink-0 overflow-hidden border border-border bg-muted text-muted-foreground">
+                  <RenderConcursoIcon iconKey={template.icon} className="h-4 w-4 text-muted-foreground" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-medium text-sm text-foreground">{template.name}</h4>
+                  <p className="text-xs text-muted-foreground">
+                    {template.role} · {template.banca} · {template.sourceLabel}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {template.disciplines.length} disciplinas: {template.disciplines.join(" · ")}
+              </p>
+              <Button
+                size="sm"
+                className="w-full sm:w-auto"
+                disabled={isPending}
+                onClick={() => {
+                  setEditingConcurso({
+                    name: template.name,
+                    role: template.role,
+                    banca: template.banca,
+                    icon: template.icon,
+                    template_id: template.id,
+                    foreign_language: template.defaultForeignLanguage ?? "Inglês",
+                  })
+                  setFormOpen(true)
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Usar modelo
+              </Button>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Lista Vazia */}
       {activeConcursos.length === 0 && archivedConcursos.length === 0 && (

@@ -16,6 +16,7 @@ import {
 import { calculateWeeklyDistribution, calculateCycleDistribution, calcDisciplineSummary } from "@/application/study-plan/study-plan.algorithm"
 import { getDayInSaoPaulo, todayKeyInSaoPaulo } from "@/lib/sao-paulo"
 import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
+import { isPlanInActiveTargetScope } from "@/application/study-analytics/data-scope"
 
 /**
  * Gera e persiste um novo cronograma para o usuário.
@@ -309,6 +310,10 @@ export async function persistStudyPlanDraftAtomic(
     console.error("persistStudyPlanDraftAtomic: unexpected rpc result", data)
     return null
   }
+  // P0-1: o vínculo com o concurso (target_id) é gravado DENTRO da RPC,
+  // na mesma transação do plano+itens (migration
+  // 20261222_p0_rpc_target_id.sql). Nada de UPDATE posterior fora da
+  // transação: geração escreve só via RPC atômica.
   return { id: result.plan_id, version: result.version }
 }
 
@@ -333,20 +338,94 @@ export async function generateStudyPlan(
 /**
  * Busca o plano ativo do usuário com todos os itens e detalhes das disciplinas.
  */
+
+/**
+ * P0-1: plano ativo DO CONCURSO ATIVO. Um plano ativo vinculado a outro
+ * concurso não pode aparecer no Planejamento/itens de hoje como se fosse do
+ * concurso atual (era o "plano antigo" da auditoria). Plano legado sem
+ * `target_id` continua valendo. Retorna null quando não há plano no escopo
+ * — a tela mostra o estado vazio com "Criar planejamento".
+ */
+interface ActivePlanRow {
+  id: string
+  version: number
+  generated_at?: string | null
+  created_at?: string | null
+  target_id?: string | null
+  [key: string]: unknown
+}
+
+/**
+ * Mapeia a linha crua de `study_plans` (select "*") para o tipo de domínio,
+ * campo a campo, com fallback seguro para colunas ausentes/nulas em planos
+ * legados. Sem cast direto: ActivePlanRow e StudyPlan não têm overlap
+ * suficiente para conversão segura (TS2352).
+ */
+function toStudyPlan(row: ActivePlanRow, userId: string): StudyPlan {
+  const str = (value: unknown): string | null => (typeof value === "string" ? value : null)
+  const num = (value: unknown): number | null =>
+    typeof value === "number" && Number.isFinite(value) ? value : null
+  const statusRaw = row["status"]
+  const totalCycleMinutes = num(row["total_cycle_minutes"])
+  return {
+    id: row.id,
+    user_id: str(row["user_id"]) ?? userId,
+    version: row.version,
+    plan_type: row["plan_type"] === "CICLO_ROTATIVO" ? "CICLO_ROTATIVO" : "CRONOGRAMA_SEMANAL",
+    status:
+      statusRaw === "PAUSED" || statusRaw === "ARCHIVED" || statusRaw === "COMPLETED"
+        ? statusRaw
+        : "ACTIVE",
+    name: str(row["name"]),
+    description: str(row["description"]),
+    ...(totalCycleMinutes !== null ? { total_cycle_minutes: totalCycleMinutes } : {}),
+    weekly_minutes: num(row["weekly_minutes"]),
+    start_date: str(row["start_date"]),
+    end_date: str(row["end_date"]),
+    parent_plan_id: str(row["parent_plan_id"]),
+    plan_group_id: str(row["plan_group_id"]),
+    paused_at: str(row["paused_at"]),
+    archived_at: str(row["archived_at"]),
+    generated_reason: str(row["generated_reason"]) ?? "",
+    active: row["active"] === true,
+    generated_at: row.generated_at ?? row.created_at ?? "",
+    created_at: row.created_at ?? row.generated_at ?? "",
+  }
+}
+
+async function fetchActivePlanInScope(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<ActivePlanRow | null> {
+  const [{ data: plan, error: planError }, { data: activeTarget }] = await Promise.all([
+    supabase
+      .from("study_plans")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("active", true)
+      .order("generated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("user_targets")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle(),
+  ])
+  if (planError || !plan) return null
+  const planTargetId = typeof plan.target_id === "string" ? plan.target_id : null
+  if (!isPlanInActiveTargetScope(planTargetId, activeTarget?.id ?? null)) return null
+  return plan as ActivePlanRow
+}
+
 export async function getActiveStudyPlan(
   supabase: SupabaseClient,
   userId: string
 ): Promise<StudyPlanWeek | null> {
-  const { data: plan, error: planError } = await supabase
-    .from("study_plans")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("active", true)
-    .order("generated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  if (planError || !plan) return null
+  const plan = await fetchActivePlanInScope(supabase, userId)
+  if (!plan) return null
 
   const { data: items, error: itemsError } = await supabase
     .from("study_plan_items")
@@ -408,7 +487,7 @@ export async function getActiveStudyPlan(
   const totalWeeklyMinutes = typedItems.reduce((s, i) => s + i.duration_minutes, 0)
 
   return {
-    plan: plan as StudyPlan,
+    plan: toStudyPlan(plan, userId),
     days,
     totalWeeklyMinutes,
   }
@@ -438,15 +517,7 @@ export async function getTodayStudyItems(
 ): Promise<StudyPlanItemWithDetails[]> {
   const todayDow = getTodayDayOfWeekInSaoPaulo(now)
 
-  const { data: plans } = await supabase
-    .from("study_plans")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("active", true)
-    .order("created_at", { ascending: false })
-    .limit(1)
-
-  const plan = plans?.[0]
+  const plan = await fetchActivePlanInScope(supabase, userId)
   if (!plan) return []
 
   const { data: items, error } = await supabase
@@ -581,7 +652,7 @@ export async function createCycleStudyPlan(
 
   const { data: activeTarget } = await supabase
     .from("user_targets")
-    .select("target_exam")
+    .select("id, target_exam")
     .eq("user_id", userId)
     .eq("is_active", true)
     .limit(1)
@@ -592,21 +663,32 @@ export async function createCycleStudyPlan(
   const planName = `${targetExamName} — v${newVersion}`
 
   // 3. Inserir novo plano
-  const { data: newPlan, error: planError } = await supabase
+  const planInsert = {
+    user_id: userId,
+    version: newVersion,
+    name: planName,
+    plan_type: "CICLO_ROTATIVO",
+    status: "ACTIVE",
+    weekly_minutes: totalCycleMinutes,
+    generated_reason: "cycle_wizard",
+    active: true,
+    start_date: todayKeyInSaoPaulo(),
+  }
+  // P0-1: vincula ao concurso ativo para o plano não vazar para outro
+  // concurso quando o usuário trocar o alvo. Antes da migration 20261222 a
+  // coluna pode não existir: nesse caso repete sem o vínculo (legado).
+  let { data: newPlan, error: planError } = await supabase
     .from("study_plans")
-    .insert({
-      user_id: userId,
-      version: newVersion,
-      name: planName,
-      plan_type: "CICLO_ROTATIVO",
-      status: "ACTIVE",
-      weekly_minutes: totalCycleMinutes,
-      generated_reason: "cycle_wizard",
-      active: true,
-      start_date: todayKeyInSaoPaulo(),
-    })
+    .insert({ ...planInsert, target_id: activeTarget?.id ?? null })
     .select()
     .single()
+  if (planError && /target_id/.test(planError.message)) {
+    ;({ data: newPlan, error: planError } = await supabase
+      .from("study_plans")
+      .insert(planInsert)
+      .select()
+      .single())
+  }
 
   if (planError || !newPlan) {
     console.error("createCycleStudyPlan: insert plan error", planError)
@@ -642,16 +724,8 @@ export async function getCycleOverviewData(
   supabase: SupabaseClient,
   userId: string
 ): Promise<CycleOverviewData | null> {
-  const { data: plan, error: planError } = await supabase
-    .from("study_plans")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("active", true)
-    .order("generated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  if (planError || !plan) return null
+  const plan = await fetchActivePlanInScope(supabase, userId)
+  if (!plan) return null
 
   // Fase F (performance): itens do plano e histórico desde a criação do plano
   // dependem só do plano — saem juntos (antes: um depois do outro).

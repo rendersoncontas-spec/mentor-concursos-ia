@@ -2,6 +2,13 @@ import { type SupabaseClient } from "@supabase/supabase-js"
 import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
 
 import { disciplineColorHex } from "@/domain/disciplines/discipline-colors"
+import { sessionQuestionTotals } from "@/application/study-analytics/data-scope"
+import {
+  computeTopicCoverage,
+  parseMainStudySource,
+  type EditalTopicItem,
+  type TopicCoverage,
+} from "@/application/edital/edital-topics"
 import {
   type DisciplineStatus,
   type EditalDisciplineNode,
@@ -307,6 +314,168 @@ export async function getExamEdital(
   }
 }
 
+export interface UserEditalDiscipline {
+  /** Id do vínculo em user_disciplines. */
+  id: string
+  disciplineId: string
+  name: string
+  area: string | null
+  color: string
+  colorHex: string | null
+  status: DisciplineStatus
+  masteryLevel: number
+  topics: EditalTopicItem[]
+}
+
+export interface UserEditalTopicsData {
+  target: {
+    id: string
+    examId: string | null
+    name: string
+    role: string
+    editalName: string
+    observations: string
+    meta: Record<string, unknown>
+    sourceValid: boolean
+  } | null
+  disciplines: UserEditalDiscipline[]
+  completedTopics: Record<string, boolean>
+  coverage: TopicCoverage
+}
+
+/**
+ * P0 (fonte única): tópicos + conclusão + cobertura do concurso ativo.
+ *
+ * Fontes combinadas de forma determinística:
+ *  - `user_disciplines` do concurso ativo (disciplinas realmente cadastradas);
+ *  - `main_study_source.customEdital` (tópicos criados/editados em Disciplinas
+ *    ou no Edital — a MESMA entidade nas duas telas);
+ *  - `exam_subjects` do edital importado (quando a disciplina ainda não tem
+ *    tópicos próprios);
+ *  - `edital_topic_progress` (conclusão por tópico, escopada ao target).
+ *
+ * Nunca usa `mastery_level` nem lista hardcoded: o progresso é a razão entre
+ * tópicos concluídos e tópicos existentes.
+ */
+export async function getEditalTopicsForUser(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<UserEditalTopicsData> {
+  const { data: rawTarget } = await supabase
+    .from("user_targets")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("is_active", true)
+    .limit(1)
+    .maybeSingle()
+
+  const parsedSource = parseMainStudySource(rawTarget?.main_study_source)
+  const customEdital = parsedSource.customEdital
+
+  const [userDisciplines, checked] = await Promise.all([
+    getUserDisciplines(supabase, userId, rawTarget?.id),
+    (async (): Promise<Record<string, boolean>> => {
+      if (!rawTarget?.id) return {}
+      try {
+        const { data, error } = await supabase
+          .from("edital_topic_progress")
+          .select("topic_key, checked")
+          .eq("user_id", userId)
+          .eq("target_id", rawTarget.id)
+        if (error || !Array.isArray(data)) return {}
+        const map: Record<string, boolean> = {}
+        for (const row of data as Array<{ topic_key?: unknown; checked?: unknown }>) {
+          if (typeof row.topic_key === "string" && row.topic_key.trim() !== "") {
+            map[row.topic_key] = row.checked === true
+          }
+        }
+        return map
+      } catch {
+        // Tabela ainda não migrada ou indisponível: segue sem progresso
+        // persistido (o cliente tem o fallback próprio de storage).
+        return {}
+      }
+    })(),
+  ])
+
+  const examTopicsByDiscipline = new Map<string, EditalTopicItem[]>()
+  if (rawTarget?.exam_id) {
+    try {
+      const edital = await getExamEdital(supabase, rawTarget.exam_id)
+      for (const disc of edital?.disciplines ?? []) {
+        examTopicsByDiscipline.set(
+          disc.id,
+          (disc.subjects ?? []).map((subject, index) => ({
+            id: `subject-${subject.id}`,
+            number: index + 1,
+            title: subject.name,
+            correct: 0,
+            wrong: 0,
+            questions: 0,
+            accuracy: 0,
+            lastStudy: null,
+            studyCount: 0,
+            link: null,
+          })),
+        )
+      }
+    } catch {
+      // Edital importado indisponível: continua com tópicos próprios.
+    }
+  }
+
+  const disciplines: UserEditalDiscipline[] = userDisciplines.map((ud, idx) => {
+    const discId = ud.discipline_id || `disc-${idx}`
+    const display = resolveUserDisciplineDisplay(ud, ud.discipline)
+    const hasCustom = Object.prototype.hasOwnProperty.call(customEdital, discId)
+    const topics = hasCustom
+      ? customEdital[discId] ?? []
+      : (examTopicsByDiscipline.get(discId) ?? [])
+    return {
+      id: ud.id,
+      disciplineId: discId,
+      name: display.name,
+      area: ud.discipline?.area ?? null,
+      color: disciplineColorHex(discId, display.colorHex),
+      colorHex: display.colorHex,
+      status: ud.status,
+      masteryLevel: ud.mastery_level ?? 0,
+      topics,
+    }
+  })
+
+  const coverage = computeTopicCoverage(
+    disciplines.map((d) => ({ id: d.disciplineId, name: d.name, topics: d.topics })),
+    checked,
+  )
+
+  const meta = parsedSource.meta
+  const target = rawTarget
+    ? {
+        id: rawTarget.id as string,
+        examId: (rawTarget.exam_id as string | null) ?? null,
+        name:
+          (typeof meta["examName"] === "string" && meta["examName"].trim() !== ""
+            ? meta["examName"]
+            : rawTarget.target_exam) || "Concurso Alvo",
+        role:
+          (typeof meta["role"] === "string" && meta["role"].trim() !== "" ? meta["role"] : rawTarget.target_role) ||
+          "Concurseiro",
+        editalName: typeof meta["banca"] === "string" && meta["banca"].trim() !== "" ? meta["banca"] : "Edital Próprio",
+        observations: rawTarget.observations || "Sem informações extras",
+        meta,
+        sourceValid: parsedSource.valid,
+      }
+    : null
+
+  return {
+    target,
+    disciplines,
+    completedTopics: checked,
+    coverage,
+  }
+}
+
 export interface DisciplinesPageData {
   target: {
     id: string | null
@@ -329,10 +498,12 @@ export interface DisciplinesPageData {
     name: string
     topicsStudied: number
     topicsTotal: number
+    topics: { id: string; title: string }[]
     questionsSolved: number
     accuracy: number | null
     totalMinutes: number
     color: string
+    colorHex: string | null
     status: DisciplineStatus
     area: string | null
   }[]
@@ -356,73 +527,26 @@ export async function getEditalTopicCoverage(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<{ topicsTotal: number; topicsStudied: number }> {
-  const { data: rawTarget } = await supabase
-    .from("user_targets")
-    .select("id, exam_id")
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .limit(1)
-    .maybeSingle()
-  if (!rawTarget?.exam_id) return { topicsTotal: 0, topicsStudied: 0 }
-
-  const [userDisciplines, edital] = await Promise.all([
-    getUserDisciplines(supabase, userId, rawTarget.id),
-    getExamEdital(supabase, rawTarget.exam_id),
-  ])
-  const topicsByDiscipline = new Map<string, number>()
-  edital?.disciplines?.forEach((d) => topicsByDiscipline.set(d.id, d.subjects?.length || 0))
-
-  let topicsTotal = 0
-  let topicsStudied = 0
-  for (const ud of userDisciplines) {
-    const total = topicsByDiscipline.get(ud.discipline_id) || 0
-    topicsTotal += total
-    topicsStudied += topicsStudiedFromMastery(total, ud.mastery_level)
-  }
-  return { topicsTotal, topicsStudied }
+  const data = await getEditalTopicsForUser(supabase, userId)
+  return { topicsTotal: data.coverage.topicsTotal, topicsStudied: data.coverage.topicsCompleted }
 }
 
 export async function getDisciplinesPageData(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<DisciplinesPageData> {
-  const { data: rawTarget } = await supabase
-    .from("user_targets")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .limit(1)
-    .maybeSingle()
-
-  let exam_name = rawTarget?.target_exam || "Concurso Alvo"
-  let editalName = "Edital Próprio"
-  let role = rawTarget?.target_role || "Concurseiro"
-
-  if (rawTarget?.main_study_source) {
-    try {
-      if (rawTarget.main_study_source.startsWith("{")) {
-        const meta = JSON.parse(rawTarget.main_study_source)
-        if (meta.examName) exam_name = meta.examName
-        if (meta.role) role = meta.role
-        if (meta.banca) editalName = meta.banca
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  const userDisciplines = await getUserDisciplines(supabase, userId, rawTarget?.id)
-
-  // Buscar tópicos reais do edital do usuário (se houver target ativo)
-  const topicsByDiscipline: Map<string, number> = new Map()
-  if (rawTarget?.exam_id) {
-    const edital = await getExamEdital(supabase, rawTarget.exam_id)
-    if (edital?.disciplines) {
-      edital.disciplines.forEach((d) => {
-        topicsByDiscipline.set(d.id, d.subjects?.length || 0)
-      })
-    }
-  }
+  const editalData = await getEditalTopicsForUser(supabase, userId)
+  const rawTarget = editalData.target
+  const exam_name = rawTarget?.name || "Concurso Alvo"
+  const editalName = rawTarget?.editalName || "Edital Próprio"
+  const role = rawTarget?.role || "Concurseiro"
+  const userDisciplines = editalData.disciplines
+  const coverageByDiscipline = new Map(
+    editalData.coverage.byDiscipline.map((c) => [c.disciplineId, c]),
+  )
+  const topicsByDiscipline = new Map(
+    userDisciplines.map((d) => [d.disciplineId, d.topics]),
+  )
 
   // Fase F.1: leituras paginadas (antes: 1 requisição cada, cortada em 1.000
   // linhas pelo PostgREST — o histórico do usuário principal já passa de
@@ -479,33 +603,32 @@ export async function getDisciplinesPageData(
   let grandTotalTopicsStudied = 0
 
   const disciplineCards = userDisciplines.map((ud) => {
-    const discId = ud.discipline_id
-    // G1.1 (G-02): preferência pessoal vence o catálogo global.
-    const display = resolveUserDisciplineDisplay(ud, ud.discipline)
-    const discName = display.name
+    const discId = ud.disciplineId
+    const discName = ud.name
 
     const discAttempts = attempts.filter((a) => a.discipline_id === discId)
     let correctCount = discAttempts.filter((a) => a.correct).length
     let totalCount = discAttempts.length
 
-    const discHistory = history.filter((h) => h.discipline_id === discId && h.completed)
+    // P0-1: tempo do card usa a mesma regra do total do Dashboard
+    // (sessões com duration_minutes > 0, concluídas ou não).
+    const discHistory = history.filter((h) => h.discipline_id === discId)
     discHistory.forEach((h) => {
-      const meta = (h.metadata || {}) as Record<string, unknown>
-      if (meta["questions_answered"]) totalCount += Number(meta["questions_answered"])
-      if (meta["questions_correct"]) correctCount += Number(meta["questions_correct"])
+      const totals = sessionQuestionTotals(h.metadata)
+      totalCount += totals.answered
+      correctCount += totals.correct
     })
 
-    const totalMinutes = discHistory.reduce((acc, h) => acc + (Number(h.duration_minutes) || 0), 0)
+    const totalMinutes = discHistory.reduce(
+      (acc, h) => acc + Math.max(0, Number(h.duration_minutes) || 0),
+      0,
+    )
 
-    grandTotalMinutes += totalMinutes
-    grandTotalQuestions += totalCount
-    grandTotalCorrect += correctCount
-
-    // Tópicos reais do edital
-    const topicsTotal = topicsByDiscipline.get(discId) || 0
-
-    // Tópicos estudados baseado no mastery_level (0-100) aplicado ao total
-    const topicsStudied = topicsStudiedFromMastery(topicsTotal, ud.mastery_level)
+    // P0: tópicos e conclusão vêm da fonte única (customEdital/edital importado
+    // + edital_topic_progress), nunca de mastery_level.
+    const topics = topicsByDiscipline.get(discId) ?? []
+    const topicsTotal = coverageByDiscipline.get(discId)?.topicsTotal ?? topics.length
+    const topicsStudied = coverageByDiscipline.get(discId)?.topicsCompleted ?? 0
 
     grandTotalTopics += topicsTotal
     grandTotalTopicsStudied += topicsStudied
@@ -516,15 +639,32 @@ export async function getDisciplinesPageData(
       name: discName,
       topicsStudied,
       topicsTotal,
+      topics: topics.map((t) => ({ id: t.id, title: t.title })),
       questionsSolved: totalCount,
       accuracy: totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : null,
       totalMinutes,
-      color: disciplineColorHex(discId, display.colorHex),
-      colorHex: display.colorHex,
+      color: ud.color,
+      colorHex: ud.colorHex,
       status: ud.status,
-      area: ud.discipline?.area || null,
+      area: ud.area || null,
     }
   })
+
+  // P0-1: os totais do topo são do USUÁRIO (mesmo escopo de Dashboard,
+  // Histórico e Estatísticas), não só das disciplinas do concurso ativo:
+  // sessões sem disciplina ou de outro concurso também contam no total.
+  // Os cards continuam escopados por disciplina do concurso ativo.
+  grandTotalMinutes = history.reduce(
+    (acc, h) => acc + Math.max(0, Number(h.duration_minutes) || 0),
+    0,
+  )
+  grandTotalQuestions = attempts.length
+  grandTotalCorrect = attempts.filter((a) => a.correct).length
+  for (const h of history) {
+    const totals = sessionQuestionTotals(h.metadata)
+    grandTotalQuestions += totals.answered
+    grandTotalCorrect += totals.correct
+  }
 
   const totalH = Math.floor(grandTotalMinutes / 60)
   const totalM = grandTotalMinutes % 60

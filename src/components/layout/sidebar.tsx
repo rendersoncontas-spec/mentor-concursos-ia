@@ -69,7 +69,7 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
     {
       label: "Estudos",
       items: [
-        { href: "/dashboard", label: "Home", icon: LayoutDashboard },
+        { href: "/dashboard", label: "Início", icon: LayoutDashboard },
         { href: "/disciplines", label: "Disciplinas", icon: BookOpen },
         { href: "/ciclos", label: "Ciclos", icon: CircleDot },
         { href: "/planejamento", label: "Planejamento", icon: CalendarDays },

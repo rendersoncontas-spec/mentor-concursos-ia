@@ -3,6 +3,7 @@ import type { SessionCompletionPayload, SessionSummary } from "./study-session.m
 import { finishStudySession } from "@/application/study-history/study-history.service"
 import { MentorAIService } from "@/application/mentor-ai/mentor-ai.service"
 import { registerStudyToCycle } from "@/application/study-cycle/cycle-study-registration.service"
+import { ensureAutoReview } from "@/application/review-engine/auto-review"
 
 export class SessionOrchestrator {
   
@@ -33,14 +34,22 @@ export class SessionOrchestrator {
       await this.logQuestionsToEngine(supabase, userId, payload)
     }
 
-    // 3. Fase I.6 (achado M6): NÃO existe mais delegação ao motor de revisões.
-    //
-    // Havia aqui uma chamada a `logReviewsToEngine`, um stub que só escrevia no
-    // console: nenhum item de revisão era concluído, mas o fluxo (e o campo
-    // "Revisões concluídas" no cronômetro) sugeria que sim. O campo saiu junto.
-    //
-    // Decisão D2 intacta: estudo não cria, conclui nem agenda revisão. Quem
-    // revisa é a página de Revisões, respondendo os cards.
+    // 3. P1 item 6 — revisão automática (substitui a antiga decisão D2, que
+    // deixava a fila vazia após sessões com erros — auditoria de 21/12/2026).
+    // O conteúdo estudado entra na revisão vencendo em 24h e erros antecipam
+    // item existente; concluir revisão continua sendo só respondendo os cards
+    // na página de Revisões (o stub `logReviewsToEngine` da Fase I.6 não volta:
+    // nada aqui finge concluir revisão). Best-effort e idempotente — se a
+    // sessão também passar por saveStudySessionAction, a unicidade do item
+    // impede duplicar.
+    if (payload.disciplineId) {
+      await ensureAutoReview(supabase, userId, {
+        disciplineId: payload.disciplineId,
+        wrongCount: Math.max(0, payload.wrongAnswers || 0),
+        studied: payload.durationMinutes > 0 || payload.questionsAnswered > 0,
+        nowIso: new Date().toISOString(),
+      })
+    }
 
     // 4. Registrar no ciclo se a disciplina estiver no ciclo ativo
     // Qualquer origem de estudo pode contribuir para o ciclo (não só CYCLE)

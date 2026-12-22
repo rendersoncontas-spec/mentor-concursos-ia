@@ -158,7 +158,7 @@ export interface EditalSource {
  */
 export async function resolveEditalSource(
   supabase: Supabase,
-  sourceType: ReviewSourceType,
+  sourceType: Exclude<ReviewSourceType, "DISCIPLINE">,
   sourceId: string,
 ): Promise<EditalSource | null> {
   if (sourceType === "EDITAL_TOPIC") {
@@ -275,6 +275,36 @@ export async function applyMemory(
     .eq("id", itemId)
     .eq("user_id", userId)
     .eq("review_count", expectedReps)
+    .select("id")
+    .maybeSingle()
+  return Boolean(data)
+}
+
+/**
+ * P1 item 6 — antecipa o vencimento de um item ATIVO quando erros novos
+ * aparecem (sessão/simulado): só puxa para mais perto, nunca empurra para
+ * depois, e nunca mexe em item suspenso/arquivado (a escolha do aluno de
+ * tirar o item da fila é respeitada). A condição `next_review_at > dueAt`
+ * no próprio UPDATE torna a operação idempotente e segura sob corrida:
+ * repetir o mesmo evento não muda nada na segunda vez. Não toca no estado
+ * de memória do FSRS — quem recalcula intervalo é a próxima resposta.
+ * `true` quando o vencimento foi antecipado.
+ */
+export async function pullForwardDue(
+  supabase: Supabase,
+  userId: string,
+  itemId: string,
+  dueAt: string,
+  nowIso: string,
+): Promise<boolean> {
+  const { data } = await activeReviewItemsOnly(
+    supabase
+      .from("review_items")
+      .update({ next_review_at: dueAt, updated_at: nowIso })
+      .eq("id", itemId)
+      .eq("user_id", userId)
+      .gt("next_review_at", dueAt),
+  )
     .select("id")
     .maybeSingle()
   return Boolean(data)
@@ -525,6 +555,15 @@ export async function resolveNames(supabase: Supabase, items: ReviewItem[]): Pro
   ;((discRes.data ?? []) as Record<string, unknown>[]).forEach((row) =>
     disciplineNames.set(text(row["id"]), text(row["name"])),
   )
+
+  // P1 item 6: item de disciplina (geração automática) mostra o nome da
+  // própria disciplina como título — sem isso ele cairia em "Conteúdo
+  // removido do edital", que seria mentira.
+  for (const item of items) {
+    if (item.sourceType !== "DISCIPLINE") continue
+    const name = disciplineNames.get(item.sourceId) ?? disciplineNames.get(item.disciplineId)
+    if (name) titleBySource.set(item.sourceId, { title: name, parentTitle: null })
+  }
 
   return { titleBySource, disciplineNames }
 }

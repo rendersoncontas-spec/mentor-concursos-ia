@@ -138,7 +138,7 @@ export function createFakeHistoryActions(state: HistoryHarnessState, todayKey: s
     },
     async deleteSession() {
       await delay()
-      return { error: null }
+      return { error: null, deleted: true, warning: null }
     },
   }
 }

@@ -549,6 +549,7 @@ describe("G1.1 wiring — código chama os caminhos seguros", () => {
   const actions = readFileSync("src/application/admin/admin.actions.ts", "utf8")
   const disciplines = readFileSync("src/application/disciplines/discipline-actions.ts", "utf8")
   const library = readFileSync("src/application/library/library.action.ts", "utf8")
+  const libraryMaterial = readFileSync("src/domain/library/library-material.ts", "utf8")
   const accordion = readFileSync("src/features/edital/components/edital-accordion.tsx", "utf8")
   const biblioteca = readFileSync("src/features/biblioteca/components/biblioteca-view.tsx", "utf8")
   const login = readFileSync("src/features/auth/components/login-form.tsx", "utf8")
@@ -577,8 +578,9 @@ describe("G1.1 wiring — código chama os caminhos seguros", () => {
   })
 
   it("G-28: action valida URL no servidor; views usam rel seguro + href seguro", () => {
-    assert.match(library, /classifyLibraryUrl/)
-    assert.match(library, /http:\/\/.*https:\/\//)
+    assert.match(library, /validateLibraryMaterialInput/)
+    assert.match(libraryMaterial, /classifyLibraryUrl/)
+    assert.match(libraryMaterial, /http:\/\/.*https:\/\//)
     assert.match(biblioteca, /rel="noopener noreferrer"/)
     assert.match(biblioteca, /isSafeHref\(item\.url\)/)
     assert.match(accordion, /rel="noopener noreferrer"/)

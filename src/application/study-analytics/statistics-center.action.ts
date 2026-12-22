@@ -2,6 +2,7 @@
 
 import { activeReviewItemsOnly } from "@/application/review-engine/review.repository"
 import { loadDisciplineIdentity } from "@/application/disciplines/discipline-identity.loader"
+import { getEditalTopicsForUser } from "@/application/disciplines/disciplines.service"
 import { readSimuladoRecords } from "@/application/simulados/simulado-records.read"
 import { EMPTY_DISCIPLINE_IDENTITY, type DisciplineIdentitySnapshot } from "@/domain/disciplines/discipline-identity"
 import type { SimuladoRecord } from "@/domain/simulados/types"
@@ -23,6 +24,7 @@ import {
   type ActivePlan,
 } from "./engine/stats-engine"
 import { canonicalizeStatisticsInput, collectStatisticsDisciplineIds } from "./statistics-identity"
+import { isUserDisciplineInScope } from "./data-scope"
 import { toStudySessions } from "./study-sessions-read"
 
 // ─── Cache em memória (TTL 5 minutos) ──────────────────────────────────────
@@ -420,10 +422,40 @@ async function loadDisciplines(
     ])
 
     if (!udError) {
-      const rows = dedupeUserDisciplines(userDisciplineRows ?? [], activeTargetId)
+      // P0-1: mesmo escopo de Dashboard/Disciplinas/Edital — com concurso
+      // ativo, só disciplinas dele. Linhas legadas sem concurso (target_id
+      // nulo) inflavam a contagem aqui (33–34 contra 7 nas outras telas).
+      const scopedRows = (userDisciplineRows ?? []).filter((row) =>
+        isUserDisciplineInScope(row.target_id, activeTargetId),
+      )
+      const rows = dedupeUserDisciplines(scopedRows, activeTargetId)
       userDisciplines = rows
         .map((row) => sanitizeUserDiscipline({ discipline_id: row.discipline_id, status: row.status }))
         .filter((u): u is UserDisciplineInput => u !== null)
+
+      // P0-1: cobertura real de tópicos do concurso ativo (fonte única
+      // compartilhada com Edital/Disciplinas/Dashboard).
+      try {
+        const editalData = await getEditalTopicsForUser(supabase, effectiveUserId)
+        const coverageByDiscipline = new Map(
+          editalData.coverage.byDiscipline.map((item) => [item.disciplineId, item]),
+        )
+        const topicsTotalByDiscipline = new Map(
+          editalData.disciplines.map((item) => [item.disciplineId, item.topics.length]),
+        )
+        userDisciplines = userDisciplines.map((u) => {
+          const coverage = coverageByDiscipline.get(u.disciplineId)
+          const topicsTotal = coverage?.topicsTotal ?? topicsTotalByDiscipline.get(u.disciplineId) ?? 0
+          if (topicsTotal <= 0) return u
+          return {
+            ...u,
+            topicsTotal,
+            topicsCompleted: coverage?.topicsCompleted ?? 0,
+          }
+        })
+      } catch (err) {
+        console.error("[ESTATISTICAS] Cobertura de tópicos indisponível:", err)
+      }
 
       disciplines = rows
         .map((row) => {

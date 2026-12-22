@@ -64,6 +64,9 @@ export interface DisciplineMeta {
 export interface UserDisciplineInput {
   disciplineId: string
   status: string | null
+  /** P0-1: cobertura real por tópicos do concurso ativo (quando disponível). */
+  topicsTotal?: number
+  topicsCompleted?: number
 }
 
 export interface ReviewItemRow {
@@ -287,6 +290,9 @@ export interface EditalDisciplineStat {
   status: string
   studiedMinutes: number
   daysSinceLastStudy: number | null
+  /** P0-1: cobertura por tópicos desta disciplina (quando o concurso tem tópicos). */
+  topicsTotal?: number
+  topicsCompleted?: number
 }
 
 export interface EditalCoverage {
@@ -296,6 +302,9 @@ export interface EditalCoverage {
   revising: number
   notStarted: number
   percentage: number
+  /** P0-1: totais reais de tópicos (0 quando o edital ainda não tem tópicos). */
+  topicsTotal: number
+  topicsCompleted: number
   byDiscipline: EditalDisciplineStat[]
 }
 
@@ -2229,6 +2238,8 @@ export function computeEditalCoverage(
     .map((u) => {
       const meta = disciplineRegistry.get(u.disciplineId)
       const stats = statsByDiscipline.get(u.disciplineId)
+      const topicsTotal = Math.max(0, Math.round(u.topicsTotal ?? 0))
+      const topicsCompleted = Math.min(topicsTotal, Math.max(0, Math.round(u.topicsCompleted ?? 0)))
       return {
         disciplineId: u.disciplineId,
         name: meta?.name ?? stats?.name ?? "Sem disciplina",
@@ -2236,9 +2247,15 @@ export function computeEditalCoverage(
         status: u.status ?? "NOT_STARTED",
         studiedMinutes: stats?.minutes ?? 0,
         daysSinceLastStudy: stats?.daysSinceLastStudy ?? null,
+        ...(topicsTotal > 0 ? { topicsTotal, topicsCompleted } : {}),
       }
     })
     .sort((a, b) => b.studiedMinutes - a.studiedMinutes || a.name.localeCompare(b.name))
+
+  const topicDisciplines = byDiscipline.filter((d) => (d.topicsTotal ?? 0) > 0)
+  const topicsTotal = topicDisciplines.reduce((acc, d) => acc + (d.topicsTotal ?? 0), 0)
+  const topicsCompleted = topicDisciplines.reduce((acc, d) => acc + (d.topicsCompleted ?? 0), 0)
+  const hasTopicCoverage = topicsTotal > 0
 
   const total = byDiscipline.length
   const completed = byDiscipline.filter(
@@ -2252,13 +2269,22 @@ export function computeEditalCoverage(
   ).length
   const notStarted = byDiscipline.filter((d) => d.status === "NOT_STARTED").length
 
+  // P0-1: quando o concurso ATIVO tem tópicos, o percentual do edital é a
+  // cobertura real de tópicos (mesma regra de Edital/Disciplinas/Dashboard).
+  // Sem tópicos cadastrados, mantém a leitura histórica por status.
+  const percentage = hasTopicCoverage
+    ? (topicsTotal > 0 ? (topicsCompleted / topicsTotal) * 100 : 0)
+    : (total > 0 ? (completed / total) * 100 : 0)
+
   return {
     total,
     completed,
     studying,
     revising,
     notStarted,
-    percentage: total > 0 ? (completed / total) * 100 : 0,
+    percentage,
+    topicsTotal,
+    topicsCompleted,
     byDiscipline,
   }
 }

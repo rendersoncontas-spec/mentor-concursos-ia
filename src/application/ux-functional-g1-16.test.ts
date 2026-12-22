@@ -155,8 +155,23 @@ describe("G1.16 — controles mortos removidos ou honestos", () => {
 
 describe("G1.16 — empty states com orientação", () => {
   it("review vazia orienta de onde vêm as revisões", () => {
+    // P1 item 6: a geração automática existe — o vazio precisa dizer que
+    // sessões/simulados geram revisões sozinhos (não só o caminho manual,
+    // que era o texto antigo e já não é a verdade do sistema).
     const source = readSource("src/features/reviews/components/review-session-modal.tsx")
-    assert.ok(source.includes("Adicione tópicos do edital às revisões"))
+    assert.ok(
+      source.includes("Sessões de estudo e erros em simulados geram revisões automaticamente"),
+      "origem automática declarada no empty state do modal",
+    )
+    assert.ok(
+      source.includes("adicionar tópicos do edital manualmente"),
+      "caminho manual continua citado como alternativa",
+    )
+    const view = readSource("src/features/reviews/components/reviews-view.tsx")
+    assert.ok(
+      view.includes("entram aqui automaticamente no dia seguinte"),
+      "empty state da fila também orienta a origem automática",
+    )
   })
 
   it("disciplinas vazias têm CTA (sem beco sem saída)", () => {

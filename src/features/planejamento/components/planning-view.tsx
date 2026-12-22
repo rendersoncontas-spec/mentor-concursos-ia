@@ -46,9 +46,12 @@ export interface StudyCycleBlock {
 
 interface PlanningViewProps {
   initialData?: CycleOverviewData | null
+  /** P0-1: "Criar plano" (Planos) chega com ?criar=1 e abre o assistente de
+   * criação mesmo já existindo um plano — antes só caía no plano antigo. */
+  initialOpenCreate?: boolean
 }
 
-export function PlanningView({ initialData }: PlanningViewProps) {
+export function PlanningView({ initialData, initialOpenCreate = false }: PlanningViewProps) {
   const router = useRouter()
   const planningRef = usePlanningActionsRef()
   const [hasPlanning, setHasPlanning] = useState(() =>
@@ -126,16 +129,23 @@ export function PlanningView({ initialData }: PlanningViewProps) {
 
   // Modais
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false)
-  const [isWizardModalOpen, setIsWizardModalOpen] = useState(false)
+  const [isWizardModalOpen, setIsWizardModalOpen] = useState(initialOpenCreate)
   const [wizardTitle, setWizardTitle] = useState("Criar planejamento")
+  const [wizardMode, setWizardMode] = useState<"create" | "edit">(
+    initialOpenCreate ? "create" : "edit",
+  )
 
   const openCreateWizard = () => {
     setWizardTitle("Criar planejamento")
+    setWizardMode("create")
     setIsWizardModalOpen(true)
   }
 
   const openEditWizard = () => {
-    setWizardTitle("Editar planejamento")
+    // P3 item 17: o botão chama "Replanejar" — o modal abre com o mesmo
+    // nome, não "Editar planejamento".
+    setWizardTitle("Replanejar")
+    setWizardMode("edit")
     setIsWizardModalOpen(true)
   }
 
@@ -745,9 +755,9 @@ export function PlanningView({ initialData }: PlanningViewProps) {
       <PlanningWizardModal
         open={isWizardModalOpen}
         onOpenChange={setIsWizardModalOpen}
-        mode="edit"
+        mode={wizardMode}
         modalTitle={wizardTitle}
-        initialBlocks={blocks}
+        initialBlocks={wizardMode === "edit" ? blocks : undefined}
         onComplete={() => {
           setHasPlanning(true)
           setIsManualCreation(false)

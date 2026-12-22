@@ -392,7 +392,7 @@ export function PlanosView() {
                 title="Ainda não há um plano ativo"
                 description="Monte um plano no Planejamento para organizar a distribuição dos seus estudos."
                 action={
-                  <Button size="sm" onClick={() => router.push("/planejamento")}>
+                  <Button size="sm" onClick={() => router.push("/planejamento?criar=1")}>
                     Criar plano
                   </Button>
                 }

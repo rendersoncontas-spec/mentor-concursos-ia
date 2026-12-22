@@ -224,7 +224,7 @@ useEffect(() => {
             {avatarImg ? (
               <Image
                 src={avatarImg}
-                alt="User"
+                alt="Foto do usuário"
                 width={36}
                 height={36}
                 unoptimized

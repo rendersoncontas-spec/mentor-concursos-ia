@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 
-import { Download, ExternalLink, Library, Loader2, Search, Trash2 } from "lucide-react"
+import { Download, ExternalLink, Library, Loader2, Search, SquarePen, Trash2 } from "lucide-react"
 import { Import } from "lucide-react"
 import dynamic from "next/dynamic"
 import { toast } from "sonner"
@@ -12,6 +12,7 @@ import {
   createLibraryMaterialAction,
   deleteLibraryMaterialAction,
   listLibraryMaterialsAction,
+  updateLibraryMaterialAction,
 } from "@/application/library/library.action"
 import { classifyLibraryUrl, isSafeHref } from "@/domain/library/library-url"
 import { Badge } from "@/components/ui/badge"
@@ -47,6 +48,9 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
   const [isLoading, setIsLoading] = useState(!initialMaterials)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
+  // P2 item 15: null = cadastro; item = edição desse material (mesmo modal
+  // e mesmos campos do cadastro: título, disciplina, tipo e URL).
+  const [editingItem, setEditingItem] = useState<LibraryMaterialItem | null>(null)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [removingId, setRemovingId] = useState<string | null>(null)
@@ -79,26 +83,75 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
     loadMaterials()
   }, [loadMaterials, hasInitialMaterials])
 
-  const handleAddMaterial = async (e: React.FormEvent) => {
+  const openAddMaterial = () => {
+    setEditingItem(null)
+    setTitleInput("")
+    setDisciplineInput("")
+    setTypeInput("PDF")
+    setUrlInput("")
+    setIsModalOpen(true)
+  }
+
+  const openEditMaterial = (item: LibraryMaterialItem) => {
+    setEditingItem(item)
+    setTitleInput(item.title)
+    setDisciplineInput(item.disciplineName)
+    setTypeInput(item.type)
+    setUrlInput(item.url)
+    setIsModalOpen(true)
+  }
+
+  const closeMaterialModal = () => {
+    setIsModalOpen(false)
+    setEditingItem(null)
+  }
+
+  const handleSubmitMaterial = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmitting) return
     if (!titleInput.trim()) {
       toast.error("Informe o título do material.")
       return
     }
-    // G1.1 (G-28): checagem local por UX — o servidor decide (fail-closed).
+    // G1.1 (G-28): checagem local por UX — o servidor decide (fail-closed),
+    // com a mesma validação no cadastro e na edição.
     if (classifyLibraryUrl(urlInput) === "invalid") {
       toast.error("URL inválida. Use um link http:// ou https://.")
       return
     }
 
+    const input = {
+      title: titleInput,
+      disciplineName: disciplineInput,
+      type: typeInput,
+      url: urlInput,
+    }
+
     setIsSubmitting(true)
     try {
-      const res = await createLibraryMaterialAction({
-        title: titleInput,
-        disciplineName: disciplineInput,
-        type: typeInput,
-        url: urlInput,
-      })
+      if (editingItem) {
+        const res = await updateLibraryMaterialAction(editingItem.id, input)
+
+        if (!res.success) {
+          // Erro do servidor: modal continua aberto com o que foi digitado.
+          toast.error(res.error || "Erro ao salvar alterações do material.")
+          return
+        }
+
+        // Sucesso só após a confirmação do servidor; a lista é atualizada
+        // com o item devolvido, sem reload manual.
+        if (res.data) {
+          const updatedItem = res.data
+          setMaterials((prev) => prev.map((m) => (m.id === updatedItem.id ? updatedItem : m)))
+        } else {
+          loadMaterials()
+        }
+        toast.success("Material atualizado!")
+        closeMaterialModal()
+        return
+      }
+
+      const res = await createLibraryMaterialAction(input)
 
       if (!res.success) {
         toast.error(res.error || "Erro ao adicionar material.")
@@ -109,10 +162,14 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
       setTitleInput("")
       setDisciplineInput("")
       setUrlInput("")
-      setIsModalOpen(false)
+      closeMaterialModal()
       loadMaterials()
     } catch {
-      toast.error("Erro inesperado ao adicionar material.")
+      toast.error(
+        editingItem
+          ? "Erro inesperado ao salvar alterações do material."
+          : "Erro inesperado ao adicionar material.",
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -189,7 +246,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             }
             action={
               !normalizedSearch ? (
-                <Button onClick={() => setIsModalOpen(true)} size="sm">
+                <Button onClick={openAddMaterial} size="sm">
                   Adicionar material
                 </Button>
               ) : undefined
@@ -203,7 +260,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
     // disciplina, tipo, data, ações) em vez de um card por material.
     return (
       <div className="rounded-lg border border-border bg-card overflow-hidden">
-        <div className="type-label hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_110px_100px_96px] gap-4 border-b border-border bg-muted/40 px-4 py-2 tracking-[0.02em]">
+        <div className="type-label hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_110px_100px_128px] gap-4 border-b border-border bg-muted/40 px-4 py-2 tracking-[0.02em]">
           <span>Título</span>
           <span>Disciplina</span>
           <span>Tipo</span>
@@ -214,7 +271,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
           {filteredMaterials.map((item) => (
             <li
               key={item.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_110px_100px_96px] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-muted/30 transition-colors"
+              className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_110px_100px_128px] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-muted/30 transition-colors"
             >
               <div className="min-w-0">
                 {/* G1.1 (G-28): linhas legadas com URL insegura não viram link. */}
@@ -273,6 +330,16 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                   <span className="text-xs text-muted-foreground mr-1">Sem link</span>
                 )}
                 <button
+                  type="button"
+                  onClick={() => openEditMaterial(item)}
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  title="Editar"
+                  aria-label={`Editar ${item.title}`}
+                >
+                  <SquarePen className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleRemoveMaterial(item.id)}
                   disabled={removingId === item.id}
                   className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
@@ -292,6 +359,8 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
       </div>
     )
   }
+
+  const submitLabel = editingItem ? "Salvar alterações" : "Salvar material"
 
   return (
     <div className="space-y-6">
@@ -314,7 +383,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             <Import className="h-4 w-4" />
             Importar histórico
           </Button>
-          <Button onClick={() => setIsModalOpen(true)}>
+          <Button onClick={openAddMaterial}>
             Adicionar material
           </Button>
         </div>
@@ -351,22 +420,28 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
       {/* Materials Cards Grid */}
       {renderContent()}
 
-      {/* Modal Adicionar Material */}
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+      {/* Modal Adicionar/Editar Material (mesmos campos nos dois casos) */}
+      <Dialog
+        open={isModalOpen}
+        onOpenChange={(open) => {
+          if (!open) closeMaterialModal()
+        }}
+      >
         {" "}
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              Adicionar material de estudo
+              {editingItem ? "Editar material de estudo" : "Adicionar material de estudo"}
             </DialogTitle>
           </DialogHeader>
 
-          <form onSubmit={handleAddMaterial} className="space-y-4 pt-2">
+          <form onSubmit={handleSubmitMaterial} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">
+              <label className="text-xs font-semibold text-muted-foreground" htmlFor="biblioteca-titulo">
                 Título do Material *
               </label>
               <Input
+                id="biblioteca-titulo"
                 placeholder="Ex: Apostila Resumida de Direito Tributário..."
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}
@@ -376,8 +451,9 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">Disciplina</label>
+              <label className="text-xs font-semibold text-muted-foreground" htmlFor="biblioteca-disciplina">Disciplina</label>
               <Input
+                id="biblioteca-disciplina"
                 placeholder="Ex: Direito Tributário, RLM..."
                 value={disciplineInput}
                 onChange={(e) => setDisciplineInput(e.target.value)}
@@ -385,8 +461,9 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">Tipo</label>
+              <label className="text-xs font-semibold text-muted-foreground" htmlFor="biblioteca-tipo">Tipo</label>
               <select
+                id="biblioteca-tipo"
                 value={typeInput}
                 onChange={(e) => setTypeInput(e.target.value as LibraryMaterialItem["type"])}
                 className="w-full h-9 rounded-md border border-input bg-card px-3 py-1 text-sm focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
@@ -399,10 +476,11 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">
+              <label className="text-xs font-semibold text-muted-foreground" htmlFor="biblioteca-url">
                 Link (URL ou Drive)
               </label>
               <Input
+                id="biblioteca-url"
                 placeholder="https://drive.google.com/file/..."
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
@@ -410,7 +488,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             </div>
 
             <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+              <Button type="button" variant="outline" onClick={closeMaterialModal} disabled={isSubmitting}>
                 Cancelar
               </Button>
               <Button
@@ -423,7 +501,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                     Salvando...
                   </>
                 ) : (
-                  "Salvar material"
+                  submitLabel
                 )}
               </Button>
             </DialogFooter>

@@ -37,6 +37,8 @@ import type {
   SimuladoAlternative,
 } from "@/domain/simulados/types"
 
+import { ensureAutoReviews } from "@/application/review-engine/auto-review"
+
 import { buildSimuladoAttemptRows, persistSimuladoFinalization } from "./simulado-finalize"
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
@@ -760,12 +762,30 @@ async function buildResultPayload(
     })
     if (outcome.status === "FAILED") return { data: null, error: outcome.error }
 
-    // Fase I.1 — decisões D1 e D2: nesta versão o sistema de revisões cobre
-    // SOMENTE tópicos e subtópicos do edital, e a criação de item de revisão é
-    // manual ("Adicionar à revisão", na página de Revisões). Por isso o
-    // fechamento do simulado NÃO cria revisões a partir dos erros (o tipo
-    // "QUESTION" nem é aceito pelo CHECK de review_items.source_type).
-    // Revisar erros de questão é item de roadmap (FUTURO), não algo entregue.
+    // P1 item 6 — erros do simulado geram revisão automática em 24h
+    // (substitui a antiga D2; auditoria de 21/12/2026: fila vazia após
+    // simulado). Só na requisição que FINALIZOU de verdade: retry/duplo
+    // clique (ALREADY_CLOSED) não reagenda nada, e a unicidade do item
+    // impede duplicar. O item é do tópico do edital quando o nome casa
+    // exatamente, senão da disciplina — nunca um item por questão (o tipo
+    // "QUESTION" continua fora do schema, D1). Best-effort.
+    if (outcome.status === "FINALIZED") {
+      const nowIso = new Date().toISOString()
+      await ensureAutoReviews(
+        supabase,
+        userId,
+        corrected
+          .filter((c) => c.answered && c.isCorrect === false && c.disciplineId)
+          .map((c) => ({
+            disciplineId: String(c.disciplineId),
+            topicName: c.topicName ?? null,
+            wrongCount: 1,
+            studied: false,
+            nowIso,
+          })),
+      )
+      revalidatePath("/dashboard/reviews")
+    }
   }
 
   // Histórico e comparação

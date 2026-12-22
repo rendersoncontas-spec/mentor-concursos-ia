@@ -26,7 +26,8 @@ import {
 import { AddToReviewModal } from "@/features/reviews/components/add-to-review-modal"
 import { ReviewSessionModal } from "@/features/reviews/components/review-session-modal"
 import { useReviewActionsRef } from "@/features/reviews/review-actions"
-import { formatStudyDateInSaoPaulo, getDayInSaoPaulo, todayKeyInSaoPaulo } from "@/lib/sao-paulo"
+import { pluralWord } from "@/lib/plural"
+import { daysAgoKeyInSaoPaulo, formatStudyDateInSaoPaulo, todayKeyInSaoPaulo } from "@/lib/sao-paulo"
 
 /** Data/hora de vencimento em texto curto, no fuso do aluno. */
 function dueLabel(iso: string): string {
@@ -38,6 +39,34 @@ function queueSummary(dueTotal: number, nextDueAt: string | null): string {
   if (dueTotal > 0) return `${dueTotal} ${dueTotal === 1 ? "item" : "itens"} para revisar hoje.`
   if (nextDueAt) return `Nada para hoje. Próxima revisão: ${dueLabel(nextDueAt)}.`
   return "Você não tem revisões agendadas."
+}
+
+/** "Próximas" visíveis conforme o filtro de período (ordem do servidor). */
+function visibleUpcomingItems(
+  periodFilter: ReviewPeriodFilter,
+  upcoming: ReviewItemView[],
+  todayKey: string,
+  horizonKey: string,
+): ReviewItemView[] {
+  if (periodFilter === "todas") return upcoming
+  if (periodFilter === "proximos-7d") return filterReviewQueue(upcoming, periodFilter, todayKey, horizonKey)
+  return []
+}
+
+/** Título do vazio da fila conforme o filtro ativo. */
+function emptyQueueTitle(periodFilter: ReviewPeriodFilter): string {
+  if (periodFilter === "atrasadas") return "Nenhuma revisão atrasada"
+  if (periodFilter === "hoje") return "Nada vencendo hoje"
+  return "Nenhuma revisão para agora"
+}
+
+/** Orientação do vazio: filtro, agendadas ou de onde vêm as revisões. */
+function emptyQueueDescription(isFiltered: boolean, globallyEmpty: boolean, upcomingCount: number): string {
+  if (isFiltered && !globallyEmpty) {
+    return "Nenhum item neste período. Troque o filtro para ver o restante da fila."
+  }
+  if (upcomingCount > 0) return "Os itens agendados aparecem em “Próximas”."
+  return "Estude ou registre um simulado: o conteúdo e os erros entram aqui automaticamente no dia seguinte. Você também pode adicionar um tópico do edital."
 }
 
 function ItemRow({
@@ -91,8 +120,15 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
   const [periodFilter, setPeriodFilter] = useState<ReviewPeriodFilter>("todas")
 
   const refresh = useCallback(async () => {
-    const res = await reviewRef.current.getReviewsOverviewAction()
-    if (res.data) setOverview(res.data)
+    // P1 item 6: falha ao atualizar não pode deixar a tela presa nem exigir
+    // reload — mantém o que já estava na tela e avisa.
+    try {
+      const res = await reviewRef.current.getReviewsOverviewAction()
+      if (res.data) setOverview(res.data)
+      else if (res.error) toast.error(res.error)
+    } catch {
+      toast.error("Não foi possível atualizar as revisões. Tente novamente.")
+    }
     startTransition(() => router.refresh())
   }, [router, reviewRef])
 
@@ -166,15 +202,12 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
   // Filtro aplicado sobre as listas já ordenadas do servidor (ordem canônica
   // preservada). Resumo/contagens seguem globais (verdade do servidor).
   const todayKey = todayKeyInSaoPaulo()
-  const horizonKey = getDayInSaoPaulo(new Date(Date.now() + 7 * 86400_000))
+  // Horizonte de 7 dias derivado da chave de hoje (sem relógio no render:
+  // daysAgo negativo desloca para frente, na mesma aritmética de calendário).
+  const horizonKey = daysAgoKeyInSaoPaulo(-7, todayKey)
   const visibleDue =
     periodFilter === "proximos-7d" ? [] : filterReviewQueue(due, periodFilter, todayKey, horizonKey)
-  const visibleUpcoming =
-    periodFilter === "todas"
-      ? upcoming
-      : periodFilter === "proximos-7d"
-        ? filterReviewQueue(upcoming, periodFilter, todayKey, horizonKey)
-        : []
+  const visibleUpcoming = visibleUpcomingItems(periodFilter, upcoming, todayKey, horizonKey)
   const isFiltered = periodFilter !== "todas"
   const globallyEmpty = due.length === 0 && upcoming.length === 0
 
@@ -262,20 +295,8 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
         <div className="rounded-lg border border-border bg-card">
           {visibleDue.length === 0 ? (
             <EmptyState
-              title={
-                periodFilter === "atrasadas"
-                  ? "Nenhuma revisão atrasada"
-                  : periodFilter === "hoje"
-                    ? "Nada vencendo hoje"
-                    : "Nenhuma revisão para agora"
-              }
-              description={
-                isFiltered && !globallyEmpty
-                  ? "Nenhum item neste período. Troque o filtro para ver o restante da fila."
-                  : counts.upcoming > 0
-                    ? "Os itens agendados aparecem em “Próximas”."
-                    : "Adicione um tópico ou subtópico do seu edital para começar a revisar."
-              }
+              title={emptyQueueTitle(periodFilter)}
+              description={emptyQueueDescription(isFiltered, globallyEmpty, counts.upcoming)}
               action={
                 globallyEmpty ? (
                   <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
@@ -410,16 +431,19 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
 
       {counts.archived > archived.length && (
         <p className="text-xs text-muted-foreground">
-          Mostrando {archived.length} de {counts.archived} itens arquivados.
+          Mostrando {archived.length} de {counts.archived}{" "}
+          {pluralWord(counts.archived, "item arquivado", "itens arquivados")}.
         </p>
       )}
 
       {/* G2.24: era <p> com <Badge> (um <div>) dentro — HTML inválido que gerava erro de hidratação. */}
       <div className="text-xs text-muted-foreground">
         <Badge variant="outline">Como funciona</Badge>{" "}
-        Cada resposta recalcula a data da próxima revisão pelo algoritmo FSRS, a partir do seu
-        histórico. Nada é agendado automaticamente a partir das sessões de estudo: você escolhe o que
-        entra na revisão.
+        Sessões de estudo e erros em simulados entram automaticamente na revisão, vencendo no dia
+        seguinte (24h); erros novos antecipam um item já agendado. Depois disso, cada resposta
+        recalcula a próxima data pelo algoritmo FSRS, a partir do seu histórico — e o prazo exibido
+        em cada botão é exatamente o vencimento gravado. Você também pode adicionar tópicos do
+        edital manualmente, e suspender ou arquivar o que não quiser revisar.
       </div>
 
       <ReviewSessionModal

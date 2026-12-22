@@ -3,10 +3,11 @@ import type { Metadata } from "next"
 import { Compass } from "lucide-react"
 
 import { getStudentMentorContextAction } from "@/application/mentor/student-context.action"
-import { isMentorAIAvailableForSessionUser } from "@/application/mentor-llm/mentor-ai-availability"
+import { getMentorAIStateForSessionUser } from "@/application/mentor-llm/mentor-ai-availability"
 import { EmptyState } from "@/components/ui/empty-state"
 import { PageHeader } from "@/components/ui/page-header"
 import { MentorAnalysisPanel } from "@/features/mentor/components/mentor-analysis-panel"
+import { MentorChatPanel } from "@/features/mentor/components/mentor-chat-panel"
 import { MentorOverview } from "@/features/mentor/components/mentor-overview"
 
 export const metadata: Metadata = {
@@ -18,11 +19,12 @@ export const dynamic = "force-dynamic"
 
 export default async function MentorPage() {
   // G2.15: aluno resolvido no servidor; nenhum parâmetro do cliente.
-  // G2.17: piloto — o bloco de IA só aparece para alunos da allowlist (sessão
-  // resolvida no servidor). Os demais veem o Mentor determinístico normal.
-  // A tela só recebe um booleano: nenhum segredo, modelo ou endpoint chega ao
-  // navegador. Nenhuma chamada ao LLM no render.
-  const [result, aiAvailable] = await Promise.all([getStudentMentorContextAction(), isMentorAIAvailableForSessionUser()])
+  // G2.17: piloto — análise/chat por IA só para alunos da allowlist (sessão
+  // resolvida no servidor). Item 8 (P1): quando a IA não está configurada ou
+  // não foi liberada, o chat mostra a mensagem honesta (com os nomes das
+  // variáveis que faltam) em vez de sumir sem explicação. Nenhum segredo,
+  // modelo ou endpoint chega ao navegador; nenhuma chamada ao LLM no render.
+  const [result, aiState] = await Promise.all([getStudentMentorContextAction(), getMentorAIStateForSessionUser()])
 
   return (
     <div className="flex flex-col min-h-full">
@@ -32,20 +34,23 @@ export default async function MentorPage() {
         description="Seu momento atual, a partir dos dados que você registrou"
       />
       <div className="flex-1 page-container py-5 max-w-4xl">
-        {result.data ? (
-          <MentorOverview
-            context={result.data}
-            analysisSlot={aiAvailable ? <MentorAnalysisPanel quality={result.data.contextQuality.level} /> : undefined}
-          />
-        ) : (
-          <section className="rounded-lg border bg-card">
-            <EmptyState
-              icon={Compass}
-              title="Não foi possível montar sua visão agora."
-              description={result.error ?? "Tente novamente em instantes."}
+        <div className="space-y-6">
+          {result.data ? (
+            <MentorOverview
+              context={result.data}
+              analysisSlot={aiState.available ? <MentorAnalysisPanel quality={result.data.contextQuality.level} /> : undefined}
             />
-          </section>
-        )}
+          ) : (
+            <section className="rounded-lg border bg-card">
+              <EmptyState
+                icon={Compass}
+                title="Não foi possível montar sua visão agora."
+                description={result.error ?? "Tente novamente em instantes."}
+              />
+            </section>
+          )}
+          <MentorChatPanel state={aiState} />
+        </div>
       </div>
     </div>
   )

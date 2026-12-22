@@ -236,8 +236,13 @@ describe("G-21 — geração sem meio-plano", () => {
     const svc = src("src/application/study-plan/study-plan.service.ts")
     const start = svc.indexOf("export async function generateStudyPlan(")
     assert.ok(start !== -1, "generateStudyPlan deve existir")
-    const end = svc.indexOf("\nexport async function", start + 1)
-    return svc.slice(start, end === -1 ? svc.length : end)
+    // Recorta SÓ a função (até o "}" na coluna 0 que a fecha). Recortar até
+    // a próxima função exportada incluía helpers de leitura que vêm depois
+    // dela no arquivo (fetchActivePlanInScope faz SELECT em study_plans),
+    // gerando falso positivo: leitura não é escrita direta.
+    const end = svc.indexOf("\n}\n", start + 1)
+    assert.ok(end !== -1, "generateStudyPlan deve ter fechamento")
+    return svc.slice(start, end + 2)
   }
 
   it("19/20. service não escreve direto: plano+itens só via RPC", () => {
@@ -247,6 +252,17 @@ describe("G-21 — geração sem meio-plano", () => {
     assert.doesNotMatch(body, /\.from\("study_plan_items"\)/)
     assert.doesNotMatch(body, /\.from\("user_disciplines"\)/)
     assert.doesNotMatch(body, /\.from\("profiles"\)/)
+    // A persistência em si também não pode escrever direto: o único write
+    // do caminho de geração é a RPC transacional (inclusive o vínculo
+    // target_id, gravado dentro da RPC — migration p0_rpc_target_id).
+    const svc = src("src/application/study-plan/study-plan.service.ts")
+    const pStart = svc.indexOf("export async function persistStudyPlanDraftAtomic(")
+    const pEnd = svc.indexOf("\n}\n", pStart + 1)
+    assert.ok(pStart !== -1 && pEnd !== -1, "persistStudyPlanDraftAtomic deve existir")
+    const persist = svc.slice(pStart, pEnd + 2)
+    assert.match(persist, /\.rpc\("generate_study_plan_atomic"/)
+    assert.doesNotMatch(persist, /\.from\("study_plans"\)\s*\n?\s*\.(insert|update|delete|upsert)\(/)
+    assert.doesNotMatch(persist, /\.from\("study_plan_items"\)\s*\n?\s*\.(insert|update|delete|upsert)\(/)
   })
 
   it("21/22. action não apaga disciplinas: replace só dentro da RPC, após draft", () => {

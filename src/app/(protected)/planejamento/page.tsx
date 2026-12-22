@@ -15,7 +15,12 @@ export const metadata = {
   description: "Gerencie seu ciclo de estudos rotativo e contínuo no NomeIA.",
 }
 
-export default async function PlanejamentoPage() {
+export default async function PlanejamentoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ criar?: string }>
+}) {
+  const { criar } = await searchParams
   let cycleData: CycleOverviewData | null = null
 
   try {
@@ -40,7 +45,7 @@ export default async function PlanejamentoPage() {
       />
 
       <div className="flex-1 page-container py-5 pb-12">
-        <PlanejamentoClient initialData={cycleData} />
+        <PlanejamentoClient initialData={cycleData} initialOpenCreate={criar === "1"} />
       </div>
     </div>
   )

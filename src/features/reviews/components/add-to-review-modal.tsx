@@ -27,7 +27,7 @@ interface CatalogState {
   loadError: boolean
 }
 
-/** Adiciona tópicos/subtópicos do edital à revisão. Nada é criado sozinho. */
+/** Adiciona tópicos/subtópicos do edital à revisão manualmente (a geração automática de sessões/erros vive em auto-review.ts). */
 export function AddToReviewModal({
   open,
   onOpenChange,
@@ -43,13 +43,18 @@ export function AddToReviewModal({
 
   const load = useCallback(async (disciplineId?: string | null) => {
     setLoading(true)
-    const res = await reviewRef.current.getReviewCatalogAction(disciplineId ?? null)
-    setLoading(false)
-    if (res.error) {
-      toast.error(res.error)
-      return
+    try {
+      const res = await reviewRef.current.getReviewCatalogAction(disciplineId ?? null)
+      if (res.error) {
+        toast.error(res.error)
+        return
+      }
+      setCatalog(res.data)
+    } catch {
+      toast.error("Não foi possível carregar o catálogo. Tente novamente.")
+    } finally {
+      setLoading(false)
     }
-    setCatalog(res.data)
   }, [reviewRef])
 
   useEffect(() => {

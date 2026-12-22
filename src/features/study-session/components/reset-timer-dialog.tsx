@@ -16,36 +16,43 @@ interface ResetTimerDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: () => void
+  title?: string
+  description?: string
+  confirmLabel?: string
 }
 
-export function ResetTimerDialog({ open, onOpenChange, onConfirm }: ResetTimerDialogProps) {
+export function ResetTimerDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+  title = "Resetar o cronômetro?",
+  description = "Todo o tempo desta sessão em andamento será zerado. O estudo ainda não foi salvo no Histórico.",
+  confirmLabel = "Resetar",
+}: ResetTimerDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <RefreshCcw className="w-4 h-4" />
-            Resetar o cronômetro?
+            {title}
           </DialogTitle>
-          <DialogDescription>
-            Todo o tempo desta sessão em andamento será zerado. O estudo ainda não foi salvo no
-            Histórico.
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:gap-0">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            aria-label="Cancelar reset do cronômetro"
+            aria-label="Voltar sem confirmar"
           >
             Cancelar
           </Button>
           <Button
             variant="destructive"
             onClick={onConfirm}
-            aria-label="Confirmar reset do cronômetro"
+            aria-label={`Confirmar: ${confirmLabel}`}
           >
-            Resetar
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

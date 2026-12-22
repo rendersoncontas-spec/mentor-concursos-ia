@@ -24,12 +24,21 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { type LoginInput, loginSchema } from "@/domain/auth/auth.schemas"
+import { type AuthErrorCode } from "@/domain/auth/auth.types"
 import { GoogleAuthButton } from "@/features/auth/components/google-auth-button"
 
 export function LoginForm({ next }: { next?: string | null } = {}) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [showPassword, setShowPassword] = useState(false)
+  // P3 item 18: erro vindo do servidor fica fixo no formulário (role=alert
+  // abaixo), não só num toast que some — e sem marcar um campo específico
+  // como errado, para não sugerir se foi o e-mail ou a senha.
+  const [serverError, setServerError] = useState<{
+    message: string
+    code?: AuthErrorCode
+    email: string
+  } | null>(null)
 
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -39,34 +48,25 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
     },
   })
 
+  async function handleResendConfirmation(email: string) {
+    const res = await resendConfirmationAction(email)
+    if (res.success) toast.success("E-mail de confirmação reenviado!")
+    else toast.error(res.error ?? "Não foi possível reenviar o e-mail.")
+  }
+
   function onSubmit(values: LoginInput) {
+    setServerError(null)
     startTransition(async () => {
       const response = await loginAction(values)
 
       if (!response.success) {
-        if (response.code === "UNCONFIRMED_EMAIL") {
-          toast.error(response.error, {
-            action: {
-              label: "Reenviar E-mail",
-              onClick: async () => {
-                const res = await resendConfirmationAction(values.email)
-                if (res.success) toast.success("E-mail reenviado com sucesso!")
-                else toast.error(res.error)
-              }
-            },
-            duration: 10000,
-          })
-        } else if (response.code === "INVALID_CREDENTIALS") {
-          toast.error(response.error, {
-            action: {
-              label: "Esqueci a senha",
-              onClick: () => router.push("/forgot-password")
-            },
-            duration: 5000,
-          })
-        } else {
-          toast.error(response.error)
-        }
+        setServerError({
+          message: response.error ?? "Não foi possível entrar agora. Tente novamente.",
+          // exactOptionalPropertyTypes: sem código, a chave é omitida (não
+          // vai como undefined) — mesmo padrão de AuthResponse.code.
+          ...(response.code !== undefined ? { code: response.code } : {}),
+          email: values.email,
+        })
         return
       }
 
@@ -90,7 +90,15 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
   return (
     <>
       <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
+      {/* noValidate: sem ele, a bolha nativa do navegador para type=email
+          bloqueia o envio antes da validação do formulário, e o erro em
+          português ligado ao campo (FormMessage/aria) nunca aparece. */}
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        onChange={() => setServerError(null)}
+        noValidate
+        className="space-y-4 w-full"
+      >
         <FormField
           control={form.control}
           name="email"
@@ -105,7 +113,10 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
                   <Input
                     placeholder="seu.email@exemplo.com"
                     type="email"
+                    inputMode="email"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     disabled={isPending}
                     className="pl-9 h-11 bg-background"
                     {...field}
@@ -160,6 +171,32 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
             </FormItem>
           )}
         />
+        {serverError && (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            <p>{serverError.message}</p>
+            {serverError.code === "INVALID_CREDENTIALS" && (
+              <Link
+                href="/forgot-password"
+                className="mt-1 inline-block font-medium underline underline-offset-2"
+              >
+                Esqueci a senha
+              </Link>
+            )}
+            {serverError.code === "UNCONFIRMED_EMAIL" && (
+              <button
+                type="button"
+                onClick={() => handleResendConfirmation(serverError.email)}
+                disabled={isPending}
+                className="mt-1 block font-medium underline underline-offset-2 disabled:opacity-50"
+              >
+                Reenviar e-mail de confirmação
+              </button>
+            )}
+          </div>
+        )}
         <Button
           type="submit"
           className="w-full h-11 font-semibold text-base gap-2 shadow-xs transition-all"

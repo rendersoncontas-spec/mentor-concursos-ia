@@ -14,6 +14,7 @@ import {
   type ReviewGrade,
   type ReviewSessionReport,
   type ReviewSessionState,
+  type ReviewSourceType,
 } from "@/domain/reviews/models"
 import { useReviewActionsRef } from "@/features/reviews/review-actions"
 import { formatStudyDateInSaoPaulo } from "@/lib/sao-paulo"
@@ -41,6 +42,15 @@ function describeSession(
   const answered = session?.itemsAnswered ?? null
   const done = answered === null ? "—" : String(answered)
   return `${done} respondidas · ${queue} na fila`
+}
+
+/** Convite do card: revelar, relembrar erros da disciplina ou o tópico. */
+function cardPrompt(revealed: boolean, sourceType: ReviewSourceType): string {
+  if (revealed) return "Você lembrou deste conteúdo?"
+  if (sourceType === "DISCIPLINE") {
+    return "Relembre os erros e pontos fracos desta disciplina antes de responder."
+  }
+  return "Tente lembrar do conteúdo deste tópico antes de responder."
 }
 
 const GRADE_ORDER: ReviewGrade[] = [1, 2, 3, 4]
@@ -75,27 +85,48 @@ export function ReviewSessionModal({
   // servidor deduplicar; card novo gera ID novo. Antes, cada clique gerava
   // um ID novo e o retry virava evento duplicado.
   const answerOpRef = useRef<{ key: string; id: string } | null>(null)
+  // P1 item 6 — o pai passa `onOpenChange` inline (identidade nova a cada
+  // render). Com ele nas dependências, `load` mudava a cada render do pai e o
+  // efeito de abertura recarregava a sessão no meio da revisão. A ref mantém
+  // o callback atual sem recriar `load`.
+  const onOpenChangeRef = useRef(onOpenChange)
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
+  const loadingRef = useRef(false)
 
   const load = useCallback(async () => {
+    if (loadingRef.current) return
+    loadingRef.current = true
     setLoading(true)
     setReport(null)
     setRevealed(false)
-    const res = itemId ? await reviewRef.current.startReviewSessionAction(itemId) : await reviewRef.current.startReviewSessionAction()
-    setLoading(false)
-    if (res.error) {
-      toast.error(res.error)
-      onOpenChange(false)
-      return
+    try {
+      const res = itemId
+        ? await reviewRef.current.startReviewSessionAction(itemId)
+        : await reviewRef.current.startReviewSessionAction()
+      if (res.error) {
+        toast.error(res.error)
+        onOpenChangeRef.current(false)
+        return
+      }
+      setSession(res.data)
+      shownAtRef.current = Date.now()
+    } catch {
+      // P1 item 6: sem este catch/finally, uma falha da action deixava o
+      // modal preso em "Carregando…" até recarregar a página (auditoria).
+      toast.error("Não foi possível carregar a revisão. Tente novamente.")
+      onOpenChangeRef.current(false)
+    } finally {
+      loadingRef.current = false
+      setLoading(false)
     }
-    setSession(res.data)
-    shownAtRef.current = Date.now()
-  }, [itemId, onOpenChange, reviewRef])
+  }, [itemId, reviewRef])
 
   useEffect(() => {
     if (!open) return
     // A sessão existente (ou nova) só é conhecida pelo servidor; carregar ao
     // abrir é o mesmo padrão dos outros modais do app.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load()
   }, [open, load])
 
@@ -116,6 +147,8 @@ export function ReviewSessionModal({
       }
       setReport(res.data)
       if (res.data?.cycleSyncError) toast.error(res.data.cycleSyncError)
+    } catch {
+      toast.error("Não foi possível encerrar a sessão. Tente novamente.")
     } finally {
       setLoading(false)
     }
@@ -167,9 +200,15 @@ export function ReviewSessionModal({
         // como tratar erro igual a "acabou": o aluno perderia a sessão em curso.
         if (next && !next.card && next.remaining === 0) {
           const finalize = await reviewRef.current.finalizeReviewSessionAction(next.sessionId)
+          if (finalize.error) toast.error(finalize.error)
           if (finalize.data) setReport(finalize.data)
           if (finalize.data?.cycleSyncError) toast.error(finalize.data.cycleSyncError)
         }
+      } catch {
+        // A resposta pode já ter sido gravada (o servidor deduplica pelo
+        // clientOperationId): avisa e mantém o card para tentar de novo,
+        // sem travar a tela em carregamento.
+        toast.error("Não foi possível registrar a resposta. Tente novamente.")
       } finally {
         // G1.16 (TRAP 2): throw nunca deixa os botões de nota desabilitados.
         setAnswering(false)
@@ -182,8 +221,12 @@ export function ReviewSessionModal({
   useEffect(() => {
     if (!open || session || loading || report) return
     void (async () => {
-      const res = await reviewRef.current.getActiveReviewSessionAction()
-      if (res.data) setSession(res.data)
+      try {
+        const res = await reviewRef.current.getActiveReviewSessionAction()
+        if (res.data) setSession(res.data)
+      } catch {
+        // Retomada é oportunista: a abertura normal (load) já tratou o erro.
+      }
     })()
   }, [open, session, loading, report, reviewRef])
 
@@ -249,7 +292,8 @@ export function ReviewSessionModal({
             {/* G1.16: o vazio mais fraco do app — dizia só "nada", sem dizer
                 de onde vêm as revisões. */}
             <p className="text-xs text-muted-foreground">
-              Adicione tópicos do edital às revisões para vê-los aqui.
+              Sessões de estudo e erros em simulados geram revisões automaticamente para o dia
+              seguinte. Você também pode adicionar tópicos do edital manualmente.
             </p>
             <Button variant="outline" onClick={() => void finish()}>
               Encerrar sessão
@@ -272,9 +316,7 @@ export function ReviewSessionModal({
               )}
               <p className="mt-1 text-base font-medium leading-snug text-foreground">{card.title}</p>
               <p className="mt-3 text-[13px] text-muted-foreground">
-                {revealed
-                  ? "Você lembrou deste conteúdo?"
-                  : "Tente lembrar do conteúdo deste tópico antes de responder."}
+                {cardPrompt(revealed, card.sourceType)}
               </p>
             </div>
 

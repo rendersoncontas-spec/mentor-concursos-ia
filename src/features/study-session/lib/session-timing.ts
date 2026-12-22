@@ -7,11 +7,17 @@
  * derivado dos timestamps reais da sessão (startTime/pausas).
  */
 
+/** Fase do cronômetro de estudo (fonte única; provider/snapshot usam os mesmos valores). */
+export type TimerPhase = "IDLE" | "STUDYING" | "PAUSED" | "SHORT_BREAK" | "LONG_BREAK"
+
 /** Campos de tempo comuns à sessão em memória e ao snapshot do IndexedDB. */
 export interface SessionTiming {
   startTime: number | null
   totalPausedMs: number
   lastPauseStartTime: number | null
+  /** Descanso programado do Pomodoro (opcional: snapshots antigos não têm). */
+  totalBreakMs?: number
+  lastBreakStartTime?: number | null
 }
 
 /**
@@ -27,6 +33,33 @@ export function totalPausedMsAt(state: SessionTiming, now: number): number {
 }
 
 /**
+ * Total de descanso programado (Pomodoro) até `now`, incluindo o descanso
+ * em andamento. Separado da pausa manual de propósito: descanso não conta
+ * como estudo nem como pausa nas métricas/foco%.
+ */
+export function totalBreakMsAt(state: SessionTiming, now: number): number {
+  let breakMs = state.totalBreakMs ?? 0
+  if (state.lastBreakStartTime != null) {
+    breakMs += Math.max(0, now - state.lastBreakStartTime)
+  }
+  return breakMs
+}
+
+export function breakSecondsAt(state: SessionTiming, now: number = Date.now()): number {
+  return Math.floor(totalBreakMsAt(state, now) / 1000)
+}
+
+/**
+ * Foco%: tempo ativo sobre ativo + pausa MANUAL (descanso programado fora
+ * dos dois lados). Null sem medição — nunca 0% inventado.
+ */
+export function focusPercent(activeSeconds: number, pausedSeconds: number): number | null {
+  const total = activeSeconds + pausedSeconds
+  if (total <= 0) return null
+  return Math.round((activeSeconds / total) * 100)
+}
+
+/**
  * Tempo ativo/pausado (em segundos) derivado dos timestamps reais.
  * `now` é injetável para testes; em produção o default é o relógio atual.
  */
@@ -36,7 +69,7 @@ export function calculateTimes(
 ): { activeSeconds: number; pausedSeconds: number } {
   if (!state.startTime) return { activeSeconds: 0, pausedSeconds: 0 }
   const pausedMs = totalPausedMsAt(state, now)
-  const activeMs = Math.max(0, now - state.startTime - pausedMs)
+  const activeMs = Math.max(0, now - state.startTime - pausedMs - totalBreakMsAt(state, now))
   return {
     activeSeconds: Math.floor(activeMs / 1000),
     pausedSeconds: Math.floor(pausedMs / 1000),
@@ -47,7 +80,7 @@ export function calculateTimes(
  * FONTE ÚNICA DE VERDADE do tempo ativo da sessão (em segundos).
  * Usado pelo cronômetro visual, widget flutuante, título da guia e salvamento.
  * Calculado sempre a partir de timestamps reais (Date.now()):
- *   elapsed = now - startTime - totalPaused - pausaAtual
+ *   elapsed = now - startTime - totalPaused - pausaAtual - descansoPomodoro
  * Nunca incrementa por +1.
  */
 export function getActiveElapsedSeconds(
@@ -55,5 +88,7 @@ export function getActiveElapsedSeconds(
   now: number = Date.now(),
 ): number {
   if (!state.startTime) return 0
-  return Math.max(0, Math.floor((now - state.startTime - totalPausedMsAt(state, now)) / 1000))
+  const activeMs =
+    now - state.startTime - totalPausedMsAt(state, now) - totalBreakMsAt(state, now)
+  return Math.max(0, Math.floor(activeMs / 1000))
 }

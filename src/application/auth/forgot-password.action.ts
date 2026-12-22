@@ -2,6 +2,10 @@
 
 import { type ForgotPasswordInput, forgotPasswordSchema } from "@/domain/auth/auth.schemas"
 import { type AuthResponse } from "@/domain/auth/auth.types"
+import {
+  describeProviderErrorForLog,
+  forgotPasswordResponse,
+} from "@/domain/auth/login-errors"
 import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
 
@@ -10,9 +14,17 @@ export async function forgotPasswordAction(
   redirectTo?: string,
 ): Promise<AuthResponse> {
   if (isMaintenanceMode()) return { success: false, error: "Sistema temporariamente indisponível." }
-  try {
-    const validatedData = forgotPasswordSchema.parse(data)
 
+  // Formato inválido é erro claro antes do provedor e não revela nada sobre
+  // a conta existir ou não. Sem logar o erro cru (pode carregar o e-mail).
+  let validatedData: ForgotPasswordInput
+  try {
+    validatedData = forgotPasswordSchema.parse(data)
+  } catch {
+    return { success: false, error: "E-mail inválido. Confira o endereço digitado." }
+  }
+
+  try {
     const supabase = await createClient()
 
     // redirectTo vem de window.location.origin no client (mesmo padrão do
@@ -27,12 +39,20 @@ export async function forgotPasswordAction(
     )
 
     if (error) {
-      return { success: false, error: "Erro ao enviar e-mail de recuperação." }
+      // Anti-enumeração (login-errors.ts): a resposta ao usuário é a mesma
+      // exista a conta ou não; o erro real fica só no log, sem o e-mail.
+      console.warn(
+        "Recuperação de senha: provedor retornou erro:",
+        describeProviderErrorForLog(error),
+      )
     }
 
-    return { success: true }
+    return forgotPasswordResponse()
   } catch (err: unknown) {
-    console.error("Forgot password erro:", err)
-    return { success: false, error: "Erro interno no servidor." }
+    console.warn(
+      "Recuperação de senha: provedor inacessível:",
+      describeProviderErrorForLog(err),
+    )
+    return forgotPasswordResponse()
   }
 }

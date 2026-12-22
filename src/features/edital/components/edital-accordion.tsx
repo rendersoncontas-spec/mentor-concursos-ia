@@ -1,11 +1,11 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState } from "react"
 
 import { useRouter } from "next/navigation"
 
 import { Check, ChevronDown, ChevronUp, ExternalLink, Plus } from "lucide-react"
-import { Loader2, Trash2 } from "lucide-react"
+import { Loader2, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { isSafeHref } from "@/domain/library/library-url"
@@ -56,7 +56,7 @@ export function EditalAccordion({
 }: {
   initialDisciplines?: DisciplineData[]
   activeTargetName?: string
-  activeTargetId?: string
+  activeTargetId?: string | undefined
 }) {
   const router = useRouter()
   const editalRef = useEditalActionsRef()
@@ -263,7 +263,12 @@ export function EditalAccordion({
   }
 
   const totalTopicsCount = data.reduce((acc, d) => acc + d.topics.length, 0) || 0
-  const completedTopicsCount = Object.values(completedTopics).filter(Boolean).length
+  // P0: conta somente tópicos que ainda existem. Chaves antigas em
+  // edital_topic_progress de tópicos removidos não inflam mais o progresso.
+  const existingTopicIds = new Set(data.flatMap((d) => d.topics.map((t) => t.id)))
+  const completedTopicsCount = Array.from(existingTopicIds).filter(
+    (id) => completedTopics[id] === true,
+  ).length
   const overallProgressPercentage =
     totalTopicsCount > 0 ? Math.round((completedTopicsCount / totalTopicsCount) * 100) : 0
 
@@ -394,6 +399,27 @@ export function EditalAccordion({
       router.refresh()
     } else {
       toast.error(res.error || "Erro ao remover matéria")
+    }
+    setIsSaving(false)
+  }
+
+  const handleEditTopic = async (discId: string, topic: TopicItem, nextTitle: string) => {
+    if (isSaving) return
+    if (!activeTargetId) return
+    const disc = data.find((d) => d.id === discId)
+    if (!disc) return
+    setIsSaving(true)
+    const previousTopics = disc.topics
+    const updatedTopics = disc.topics.map((t) =>
+      t.id === topic.id ? { ...t, title: nextTitle } : t,
+    )
+    setData((prev) => prev.map((d) => (d.id === discId ? { ...d, topics: updatedTopics } : d)))
+    const res = await editalRef.current.saveCustomTopicsAction(activeTargetId, discId, updatedTopics)
+    if (!res.success) {
+      setData((prev) => prev.map((d) => (d.id === discId ? { ...d, topics: previousTopics } : d)))
+      toast.error(res.error || "Erro ao editar tópico")
+    } else {
+      toast.success("Tópico atualizado!")
     }
     setIsSaving(false)
   }
@@ -629,16 +655,32 @@ export function EditalAccordion({
                                     {topic.number}. {topic.title}
                                   </span>
 
-                                  {topic.id.startsWith("custom-") && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteTopic(disc.id, topic.id)}
-                                      className="opacity-0 group-hover/topic:opacity-100 focus-visible:opacity-100 absolute -right-6 top-0 p-1 text-muted-foreground hover:text-red-500 transition-colors"
-                                      title="Excluir Tópico"
-                                      aria-label={`Excluir tópico: ${topic.title}`}
-                                    >
-                                      <Trash2 aria-hidden className="h-3 w-3" />
-                                    </button>
+                                  {!topic.id.startsWith("subject-") && (
+                                    <div className="opacity-0 group-hover/topic:opacity-100 focus-within:opacity-100 absolute -right-14 top-0 flex items-center gap-0.5 transition-opacity">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const next = window.prompt("Editar título do tópico", topic.title)
+                                          if (next && next.trim() && next.trim() !== topic.title) {
+                                            void handleEditTopic(disc.id, topic, next.trim())
+                                          }
+                                        }}
+                                        className="p-1 text-muted-foreground hover:text-primary transition-colors"
+                                        title="Editar tópico"
+                                        aria-label={`Editar tópico: ${topic.title}`}
+                                      >
+                                        <Pencil aria-hidden className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteTopic(disc.id, topic.id)}
+                                        className="p-1 text-muted-foreground hover:text-red-500 transition-colors"
+                                        title="Excluir Tópico"
+                                        aria-label={`Excluir tópico: ${topic.title}`}
+                                      >
+                                        <Trash2 aria-hidden className="h-3 w-3" />
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
                               </td>

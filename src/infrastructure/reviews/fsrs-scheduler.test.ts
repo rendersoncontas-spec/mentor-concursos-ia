@@ -37,7 +37,11 @@ describe("ReviewScheduler — item novo", () => {
 })
 
 describe("ReviewScheduler — primeira resposta e graduação", () => {
-  it("NEW + \"Bom\" entra em LEARNING, no passo seguinte, ainda dentro do mesmo dia", () => {
+  // P1 item 6 (auditoria 21/12/2026): os passos padrão da biblioteca são em
+  // minutos (flashcard); a fila daqui é diária e o item respondido "Bom"
+  // voltava no mesmo dia/na mesma sessão. Os passos agora são de 1 dia —
+  // estes testes travam a nova regra, não a antiga.
+  it("NEW + \"Bom\" entra em LEARNING vencendo no dia seguinte, nunca no mesmo dia", () => {
     const { memory, event } = reviewScheduler.schedule({
       memory: reviewScheduler.newMemory(T0),
       grade: 3,
@@ -49,7 +53,7 @@ describe("ReviewScheduler — primeira resposta e graduação", () => {
     assert.equal(memory.learningSteps, 1, "o passo de aprendizado avança (e é isso que precisa ser persistido)")
     assert.ok(memory.stability > 0, "a estabilidade passa a ser medida pela biblioteca")
     const minutes = minutesBetween(T0, memory.dueAt)
-    assert.ok(minutes > 0 && minutes < 60 * 24, `deveria voltar em minutos, voltou em ${minutes} min`)
+    assert.ok(minutes >= 60 * 24, `deveria voltar em um dia futuro, voltou em ${minutes} min`)
 
     assert.equal(event.stateBefore, "NEW")
     assert.equal(event.stateAfter, "LEARNING")
@@ -76,21 +80,21 @@ describe("ReviewScheduler — primeira resposta e graduação", () => {
     // Esta é a razão pela qual a coluna `learning_steps` existe em review_items.
     // Se o passo voltar a ser descartado entre uma resposta e outra, a mesma
     // sequência de respostas mantém o item em LEARNING para sempre — o aluno
-    // revisaria o mesmo tópico de 10 em 10 minutos, sem fim.
+    // revisaria o mesmo tópico todo dia, sem nunca graduar.
     const first = reviewScheduler.schedule({ memory: reviewScheduler.newMemory(T0), grade: 3, now: T0 })
     const memoryWithoutStep = { ...first.memory, learningSteps: 0 }
     const second = reviewScheduler.schedule({ memory: memoryWithoutStep, grade: 3, now: first.memory.dueAt })
 
     assert.equal(second.memory.state, "LEARNING")
     assert.ok(
-      minutesBetween(first.memory.dueAt, second.memory.dueAt) < 60 * 24,
-      "sem o passo, a resposta apenas reagenda em minutos",
+      minutesBetween(first.memory.dueAt, second.memory.dueAt) >= 60 * 24,
+      "sem o passo, a resposta apenas reagenda para o dia seguinte",
     )
   })
 })
 
 describe("ReviewScheduler — recaída", () => {
-  it("REVIEW + \"Errei\" cai para RELEARNING, conta a recaída e volta em minutos", () => {
+  it("REVIEW + \"Errei\" cai para RELEARNING, conta a recaída e volta no dia seguinte", () => {
     const first = reviewScheduler.schedule({ memory: reviewScheduler.newMemory(T0), grade: 3, now: T0 })
     const graduated = reviewScheduler.schedule({ memory: first.memory, grade: 3, now: first.memory.dueAt })
     const lapse = reviewScheduler.schedule({
@@ -104,11 +108,43 @@ describe("ReviewScheduler — recaída", () => {
     assert.ok(lapse.memory.stability < graduated.memory.stability, "errar reduz a estabilidade")
     assert.ok(lapse.memory.difficulty > graduated.memory.difficulty, "errar aumenta a dificuldade")
     const minutes = minutesBetween(graduated.memory.dueAt, lapse.memory.dueAt)
-    assert.ok(minutes > 0 && minutes < 60 * 24, `deveria voltar em minutos, voltou em ${minutes} min`)
+    assert.ok(minutes >= 60 * 24, `deveria voltar em um dia futuro, voltou em ${minutes} min`)
 
     assert.equal(lapse.event.stateBefore, "REVIEW")
     assert.equal(lapse.event.stateAfter, "RELEARNING")
-    assert.equal(lapse.event.elapsedDays, 2, "dois dias entre a graduação e a recaída")
+    assert.ok(lapse.event.elapsedDays >= 1, "dias reais entre a graduação e a recaída")
+  })
+})
+
+describe("ReviewScheduler — fases de (re)aprendizagem com passo de 1 dia", () => {
+  // A biblioteca força REVIEW no card quando o passo é >= 1 dia; o estado
+  // gravado precisa continuar sendo a fase real, senão LEARNING/RELEARNING
+  // somem do sistema. Estes testes travam o remapeamento do adaptador.
+  it("NEW + \"Errei\"/\"Difícil\" entra em LEARNING no dia seguinte, sem recaída contada", () => {
+    for (const grade of [1, 2] as const) {
+      const { memory } = reviewScheduler.schedule({ memory: reviewScheduler.newMemory(T0), grade, now: T0 })
+      assert.equal(memory.state, "LEARNING", `nota ${grade}`)
+      assert.equal(memory.lapses, 0, "recaída só conta a partir de REVIEW")
+      assert.ok(minutesBetween(T0, memory.dueAt) >= 60 * 24)
+    }
+  })
+
+  it("RELEARNING + \"Bom\" avança o passo e só gradua no último, sempre em dia futuro", () => {
+    const first = reviewScheduler.schedule({ memory: reviewScheduler.newMemory(T0), grade: 3, now: T0 })
+    const graduated = reviewScheduler.schedule({ memory: first.memory, grade: 3, now: first.memory.dueAt })
+    const lapse = reviewScheduler.schedule({ memory: graduated.memory, grade: 1, now: graduated.memory.dueAt })
+    assert.equal(lapse.memory.state, "RELEARNING")
+    assert.equal(lapse.memory.learningSteps, 0)
+
+    const advancing = reviewScheduler.schedule({ memory: lapse.memory, grade: 3, now: lapse.memory.dueAt })
+    assert.equal(advancing.memory.state, "RELEARNING")
+    assert.equal(advancing.memory.learningSteps, 1)
+    assert.ok(minutesBetween(lapse.memory.dueAt, advancing.memory.dueAt) >= 60 * 24)
+
+    const back = reviewScheduler.schedule({ memory: advancing.memory, grade: 3, now: advancing.memory.dueAt })
+    assert.equal(back.memory.state, "REVIEW")
+    assert.equal(back.memory.learningSteps, 0)
+    assert.ok(back.memory.scheduledDays >= 1)
   })
 })
 
@@ -121,7 +157,7 @@ describe("ReviewScheduler — revisão antecipada", () => {
     const early = reviewScheduler.schedule({ memory: graduated.memory, grade: 3, now: oneDayBeforeDue })
 
     assert.equal(early.event.early, true)
-    assert.equal(early.event.elapsedDays, 1)
+    assert.ok(early.event.elapsedDays >= 1, "dias reais decorridos, sem número mágico")
     assert.equal(early.event.reviewedAt, oneDayBeforeDue)
     assert.ok(new Date(early.memory.dueAt).getTime() > new Date(oneDayBeforeDue).getTime())
   })
@@ -147,6 +183,20 @@ describe("ReviewScheduler — previsão das quatro notas", () => {
     const snapshot = JSON.stringify(memory)
     reviewScheduler.forecast(memory, T0)
     assert.equal(JSON.stringify(memory), snapshot)
+  })
+
+  it("P1 item 6: nenhuma nota reagenda para o mesmo dia (fila diária)", () => {
+    const memory = reviewScheduler.newMemory(T0)
+    for (const grade of [1, 2, 3, 4] as const) {
+      const applied = reviewScheduler.schedule({ memory, grade, now: T0 })
+      assert.ok(
+        minutesBetween(T0, applied.memory.dueAt) >= 60 * 24,
+        `nota ${grade} deveria agendar para um dia futuro, agendou ${applied.memory.dueAt}`,
+      )
+    }
+    // E a previsão exibida no botão "Bom" é esse mesmo vencimento futuro.
+    const bom = reviewScheduler.forecast(memory, T0).find((f) => f.grade === 3)
+    assert.ok(bom && minutesBetween(T0, bom.dueAt) >= 60 * 24)
   })
 
   it("a previsão de uma nota é exatamente o que essa nota agenda de verdade", () => {

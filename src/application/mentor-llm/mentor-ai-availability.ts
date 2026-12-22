@@ -1,6 +1,7 @@
 import { getEffectiveSessionUser } from "@/application/admin/auth-guard"
 import { createClient } from "@/infrastructure/supabase/server"
 
+import { missingMentorAIConfigVars } from "./mentor-llm.config"
 import { getMentorAIAccess, isMentorAIEnabled } from "./mentor-llm.runtime"
 
 /**
@@ -19,5 +20,32 @@ export async function isMentorAIAvailableForSessionUser(): Promise<boolean> {
     return getMentorAIAccess(user ? { id: user.id, isSupportMode: user.isSupportMode } : null).allowed
   } catch {
     return false
+  }
+}
+
+/**
+ * Item 8 (P1) — estado da IA para a tela, sem fingir: disponível, não
+ * configurada (com os NOMES das variáveis que faltam — nunca valores, modelo
+ * ou endpoint) ou configurada mas não liberada para este aluno (piloto/modo
+ * suporte). Antes o bloco simplesmente sumia e a tela parecia "sem IA" sem
+ * explicação.
+ */
+export type MentorAIState =
+  | { available: true }
+  | { available: false; kind: "NOT_CONFIGURED"; missing: string[] }
+  | { available: false; kind: "NOT_RELEASED" }
+
+export async function getMentorAIStateForSessionUser(): Promise<MentorAIState> {
+  const missing = missingMentorAIConfigVars()
+  if (!isMentorAIEnabled() || missing.length > 0) {
+    return { available: false, kind: "NOT_CONFIGURED", missing }
+  }
+  try {
+    const supabase = await createClient()
+    const user = await getEffectiveSessionUser(supabase)
+    const access = getMentorAIAccess(user ? { id: user.id, isSupportMode: user.isSupportMode } : null)
+    return access.allowed ? { available: true } : { available: false, kind: "NOT_RELEASED" }
+  } catch {
+    return { available: false, kind: "NOT_RELEASED" }
   }
 }

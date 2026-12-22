@@ -10,6 +10,11 @@ import {
 } from "@/domain/disciplines/discipline-naming"
 import { createClient } from "@/infrastructure/supabase/server"
 import { hideCatalogAliases, loadCatalogAliasIds } from "@/application/disciplines/discipline-aliases"
+import {
+  mergeTopicsForPersistence,
+  parseMainStudySource,
+} from "@/application/edital/edital-topics"
+import { invalidateStatisticsCenterCache } from "@/application/study-analytics/statistics-center.action"
 
 export async function addCustomDisciplineAction(
   name: string,
@@ -87,23 +92,43 @@ export async function addCustomDisciplineAction(
 
     if (!d) return { success: false, error: "Não foi possível resolver a matéria." }
 
+    // P2-10: uma disciplina por concurso — duplicata por nome canônico é
+    // bloqueada no SERVIDOR (nunca toast de sucesso em cima de ignoreDuplicates).
+    const { data: existingRows, error: existingError } = await supabase
+      .from("user_disciplines")
+      .select("id, discipline_id, disciplines ( name )")
+      .eq("user_id", user.id)
+      .eq("target_id", targetId)
+    if (existingError) return { success: false, error: "Não foi possível verificar as disciplinas existentes." }
+    const alreadyExists = (existingRows ?? []).some((row: {
+      discipline_id?: string | null
+      disciplines?: { name?: string | null } | Array<{ name?: string | null }> | null
+    }) => {
+      if (row.discipline_id === d.id) return true
+      const joined = Array.isArray(row.disciplines) ? row.disciplines[0] : row.disciplines
+      return typeof joined?.name === "string" && canonicalDisciplineKey(joined.name) === discKey
+    })
+    if (alreadyExists) {
+      return { success: false, error: "Esta disciplina já está cadastrada neste concurso." }
+    }
+
     // 3. Adicionar ao user_disciplines
-    const { error: udError } = await supabase.from("user_disciplines").upsert(
-      {
-        user_id: user.id,
-        target_id: targetId,
-        discipline_id: d.id,
-        status: "NOT_STARTED",
-        mastery_level: 0,
-      },
-      { onConflict: "user_id,target_id,discipline_id", ignoreDuplicates: true },
-    )
+    const { error: udError } = await supabase.from("user_disciplines").insert({
+      user_id: user.id,
+      target_id: targetId,
+      discipline_id: d.id,
+      status: "NOT_STARTED",
+      mastery_level: 0,
+    })
 
     if (udError) return { success: false, error: "Erro ao vincular matéria ao seu perfil." }
 
+    await invalidateStatisticsCenterCache(user.id)
     revalidatePath("/edital")
+    revalidatePath("/disciplines")
     revalidatePath("/dashboard")
     revalidatePath("/planejamento")
+    revalidatePath("/estatisticas")
 
     return { success: true, data: d }
   } catch {
@@ -111,10 +136,24 @@ export async function addCustomDisciplineAction(
   }
 }
 
+const TOPIC_MUTATION_PATHS = [
+  "/edital",
+  "/disciplines",
+  "/dashboard",
+  "/estatisticas",
+  "/planejamento",
+  "/conquistas",
+] as const
+
+async function revalidateTopicMutation(userId: string): Promise<void> {
+  await invalidateStatisticsCenterCache(userId)
+  for (const path of TOPIC_MUTATION_PATHS) revalidatePath(path)
+}
+
 export async function saveCustomTopicsAction(
   targetId: string,
   disciplineId: string,
-  topics: { id: string }[],
+  topics: Array<{ id?: string; title?: string; link?: string | null }>,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const supabase = await createClient()
@@ -133,27 +172,24 @@ export async function saveCustomTopicsAction(
 
     if (!targetData) return { success: false, error: "Concurso não encontrado." }
 
-    // 2. Fazer o parser do JSON e injetar as novas topics.
-    // G1.6 (G-42): JSON corrompido NÃO pode virar `{}` e ser sobrescrito —
-    // isso apagava silenciosamente examDate/examName/etc. Erro honesto.
-    let meta: { customEdital?: Record<string, { id: string }[]> } = {}
-    if (targetData.main_study_source) {
-      if (typeof targetData.main_study_source === "object") {
-        meta = { ...targetData.main_study_source }
-      } else if (
-        typeof targetData.main_study_source === "string" &&
-        targetData.main_study_source.startsWith("{")
-      ) {
-        try {
-          meta = JSON.parse(targetData.main_study_source)
-        } catch {
-          return { success: false, error: "Dados do concurso inválidos. Não foi possível salvar." }
-        }
-      }
+    // P0-2: mesma fonte única do modal de Disciplinas — parse seguro
+    // (JSON corrompido é erro honesto, nunca overwrite com `{}`) e merge
+    // que preserva estatísticas/link dos tópicos existentes.
+    const parsed = parseMainStudySource(targetData.main_study_source)
+    if (!parsed.valid) {
+      return { success: false, error: "Dados do concurso inválidos. Não foi possível salvar os tópicos." }
     }
-
-    if (!meta.customEdital) meta.customEdital = {}
-    meta.customEdital[disciplineId] = topics
+    const meta: Record<string, unknown> = { ...parsed.meta }
+    const customEdital = { ...parsed.customEdital }
+    customEdital[disciplineId] = mergeTopicsForPersistence(
+      customEdital[disciplineId] ?? [],
+      topics.map((topic) => ({
+        ...(typeof topic.id === "string" && topic.id ? { id: topic.id } : {}),
+        title: typeof topic.title === "string" ? topic.title : "",
+        ...(topic.link !== undefined ? { link: topic.link } : {}),
+      })),
+    )
+    meta["customEdital"] = customEdital
 
     // 3. Salvar de volta
     const { error } = await supabase
@@ -164,7 +200,58 @@ export async function saveCustomTopicsAction(
 
     if (error) return { success: false, error: "Erro ao salvar tópicos." }
 
-    revalidatePath("/edital")
+    await revalidateTopicMutation(user.id)
+    return { success: true }
+  } catch {
+    return { success: false, error: "Erro interno." }
+  }
+}
+
+/**
+ * P0-2 — persiste os tópicos editados no modal de Disciplinas na MESMA fonte
+ * do Edital (`user_targets.main_study_source.customEdital`).
+ */
+export async function saveDisciplineTopicsAction(
+  disciplineId: string,
+  topics: Array<{ id?: string; title: string; link?: string | null }>,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user) return { success: false, error: "Não autenticado." }
+    if (!disciplineId) return { success: false, error: "Disciplina inválida." }
+    if (!Array.isArray(topics)) return { success: false, error: "Tópicos inválidos." }
+
+    const { data: targetData, error: targetError } = await supabase
+      .from("user_targets")
+      .select("id, main_study_source")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle()
+    if (targetError) return { success: false, error: "Não foi possível carregar o concurso ativo." }
+    if (!targetData) return { success: false, error: "Nenhum concurso ativo." }
+
+    const parsed = parseMainStudySource(targetData.main_study_source)
+    if (!parsed.valid) {
+      return { success: false, error: "Os dados do concurso estão corrompidos. Não foi possível salvar os tópicos." }
+    }
+    const meta: Record<string, unknown> = { ...parsed.meta }
+    const customEdital = { ...parsed.customEdital }
+    const merged = mergeTopicsForPersistence(customEdital[disciplineId] ?? [], topics)
+    customEdital[disciplineId] = merged
+    meta["customEdital"] = customEdital
+
+    const { error } = await supabase
+      .from("user_targets")
+      .update({ main_study_source: JSON.stringify(meta) })
+      .eq("id", targetData.id)
+      .eq("user_id", user.id)
+    if (error) return { success: false, error: "Erro ao salvar tópicos." }
+
+    await revalidateTopicMutation(user.id)
     return { success: true }
   } catch {
     return { success: false, error: "Erro interno." }
@@ -308,32 +395,20 @@ export async function removeCustomTopicAction(
 
     if (!targetData) return { success: false, error: "Concurso não encontrado." }
 
-    let meta: { customEdital?: Record<string, { id: string }[]> } = {}
-    if (targetData.main_study_source) {
-      if (typeof targetData.main_study_source === "object") {
-        meta = { ...targetData.main_study_source }
-      } else if (
-        typeof targetData.main_study_source === "string" &&
-        targetData.main_study_source.startsWith("{")
-      ) {
-        try {
-          meta = JSON.parse(targetData.main_study_source)
-        } catch {
-          // G1.6 (G-42): mesmo contrato de saveCustomTopicsAction — JSON
-          // corrompido vira erro honesto, nunca overwrite com `{}`.
-          return { success: false, error: "Dados do concurso inválidos. Não foi possível salvar." }
-        }
-      }
+    const parsed = parseMainStudySource(targetData.main_study_source)
+    if (!parsed.valid) {
+      return { success: false, error: "Dados do concurso inválidos. Não foi possível salvar os tópicos." }
     }
-
-    if (!meta.customEdital || !meta.customEdital[disciplineId]) {
+    const meta: Record<string, unknown> = { ...parsed.meta }
+    const customEdital = { ...parsed.customEdital }
+    const current = customEdital[disciplineId]
+    if (!current || !current.some((t) => t.id === topicId)) {
       return { success: false, error: "Tópico não encontrado." }
     }
-
-    // Filtra o tópico fora da lista
-    meta.customEdital[disciplineId] = meta.customEdital[disciplineId].filter(
-      (t) => t.id !== topicId,
-    )
+    customEdital[disciplineId] = current
+      .filter((t) => t.id !== topicId)
+      .map((t, index) => ({ ...t, number: index + 1 }))
+    meta["customEdital"] = customEdital
 
     const { error } = await supabase
       .from("user_targets")
@@ -343,7 +418,7 @@ export async function removeCustomTopicAction(
 
     if (error) return { success: false, error: "Erro ao remover tópico." }
 
-    revalidatePath("/edital")
+    await revalidateTopicMutation(user.id)
     return { success: true }
   } catch {
     return { success: false, error: "Erro interno." }

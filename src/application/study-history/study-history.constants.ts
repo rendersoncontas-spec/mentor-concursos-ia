@@ -24,4 +24,6 @@ export const HISTORY_PATHS = [
   "/disciplines",
   "/planejamento",
   "/ciclos",
+  "/ranking",
+  "/conquistas",
 ]

@@ -172,12 +172,20 @@ describe("G2.24 — cobertura registrada", () => {
 
   it("os testes novos de unidade estão no script `npm test`", () => {
     const script = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts["test"] ?? ""
+    // Desde 22/12/2026 o script usa o glob "src/**/*.test.ts" (a lista
+    // explícita estourou o limite de linha de comando do Windows), que
+    // cobre todo *.test.ts de src/ por construção — mesmo critério da
+    // trava em test-registry.test.ts. Sem o glob, vale a lista explícita.
+    const coversAll = script.includes("src/**/*.test.ts")
     for (const t of [
       "src/lib/a11y/contrast.test.ts",
       "src/features/history/lib/monthly-load.test.ts",
       "src/application/e2e-hardening-g2-24.test.ts",
     ]) {
-      assert.ok(script.includes(t), `${t} fora do npm test`)
+      assert.ok(
+        script.includes(t) || (coversAll && t.startsWith("src/") && t.endsWith(".test.ts")),
+        `${t} fora do npm test`,
+      )
     }
   })
 })

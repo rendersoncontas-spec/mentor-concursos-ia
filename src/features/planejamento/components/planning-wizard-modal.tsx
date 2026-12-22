@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   AlertTriangle,
@@ -23,7 +23,7 @@ import {
 import { generateStudyPlanAction } from "@/application/study-plan/generate-study-plan.action"
 import { getDisciplinesForAutocomplete } from "@/application/study-session/get-disciplines.action"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -67,7 +67,7 @@ export interface PlanningWizardModalProps {
   modalTitle?: string
   /** "create" (estado default) ou "edit" (pré-preenchido com os dados existentes). */
   mode?: PlanningMode
-  initialBlocks?: StudyCycleBlock[]
+  initialBlocks?: StudyCycleBlock[] | undefined
   onComplete?: () => void
 }
 
@@ -227,6 +227,22 @@ export function PlanningWizardModal({
   // Step 3 State: Relevância & Conhecimento Sliders
   const [importanceMap, setImportanceMap] = useState<Record<string, number>>({})
   const [knowledgeMap, setKnowledgeMap] = useState<Record<string, number>>({})
+
+  // P3 item 17 (modal Replanejar): cada abertura começa do zero. Antes o
+  // passo atual, o erro de salvamento e a busca sobreviviam ao fechamento —
+  // fechar na etapa 4 (ou com erro) e reabrir caía direto na etapa 4 com o
+  // banner de erro velho. O reset é só na transição fechado -> aberto, para
+  // não apagar o progresso se `initialBlocks` mudar com o modal aberto.
+  const wasOpenRef = useRef(false)
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      setCurrentStep(1)
+      setSaveError(null)
+      setSearchTerm("")
+      setShowAutocomplete(false)
+    }
+    wasOpenRef.current = open
+  }, [open])
 
   // Pre-fill state when modal opens or initialBlocks change
   useEffect(() => {
@@ -659,8 +675,16 @@ export function PlanningWizardModal({
     personalizado: "border-primary bg-primary/8 text-primary",
   }
 
+  // P3 item 17: durante o salvamento o modal não fecha (X, Esc, clique
+  // fora ou Cancelar) — fechar no meio deixava a geração rodando sem
+  // feedback e o estado do assistente inconsistente ao reabrir.
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && isSaving) return
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       {/* Mobile: tela inteira, scroll natural do viewport (sem scroll interno).
           Desktop: altura ajustada ao conteúdo, sem scroll. */}
       <DialogContent
@@ -677,12 +701,14 @@ export function PlanningWizardModal({
         <div className="shrink-0 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b bg-card">
           <div className="flex items-start justify-between gap-4 pr-8">
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-xl font-semibold tracking-tight text-foreground">
+              {/* P3 item 17: título/descrição reais do Dialog (antes eram
+                  h2/p soltos — leitor de tela abria o modal sem título). */}
+              <DialogTitle className="text-lg sm:text-xl font-semibold tracking-tight text-foreground">
                 {modalTitle}
-              </h2>
-              <p className="text-[11px] sm:text-xs text-muted-foreground font-medium mt-0.5">
+              </DialogTitle>
+              <DialogDescription className="text-[11px] sm:text-xs text-muted-foreground font-medium mt-0.5">
                 Vamos ajustar sua rotina para criar um cronograma que realmente caiba no seu dia.
-              </p>
+              </DialogDescription>
             </div>
           </div>
 
@@ -1664,14 +1690,20 @@ export function PlanningWizardModal({
             <Button
               variant="outline"
               onClick={handlePrevStep}
+              disabled={isSaving}
               className="border-primary text-primary font-semibold text-xs px-4 h-9 rounded-xl cursor-pointer w-full sm:w-auto"
             >
               Voltar
             </Button>
           ) : (
-            <span className="type-label text-center sm:text-left py-2 sm:py-0">
-              Etapa 1 de 4
-            </span>
+            <Button
+              variant="outline"
+              onClick={() => handleOpenChange(false)}
+              disabled={isSaving}
+              className="font-semibold text-xs px-4 h-9 rounded-xl cursor-pointer w-full sm:w-auto"
+            >
+              Cancelar
+            </Button>
           )}
 
           <Button

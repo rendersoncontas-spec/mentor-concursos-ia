@@ -6,6 +6,7 @@ import { ArrowUpDown, Check, ChevronDown, ChevronUp, Plus, SquarePen, Trash2, X 
 import { toast } from "sonner"
 
 import { updateDisciplineAppearanceAction } from "@/application/disciplines/discipline-actions"
+import { saveDisciplineTopicsAction } from "@/application/edital/edital.action"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -14,6 +15,7 @@ import {
   DISCIPLINE_COLOR_PALETTE,
   disciplineColorHex,
 } from "@/domain/disciplines/discipline-colors"
+import { canonicalDisciplineKey } from "@/domain/disciplines/discipline-naming"
 
 const COLOR_OPTIONS = DISCIPLINE_COLOR_PALETTE.map((hex) => ({ value: hex, name: hex }))
 
@@ -34,6 +36,8 @@ export interface EditDisciplineModalProps {
   storedColorHex?: string | null
   badgeText?: string
   initialTopics?: DisciplineTopicItem[]
+  /** Nomes exibidos das OUTRAS disciplinas (pré-checagem P2-10 de duplicada). */
+  otherDisciplineNames?: string[]
   onSave?: (data: { name: string; color: string; topics: DisciplineTopicItem[] }) => void
   onRemove?: () => void
 }
@@ -47,6 +51,7 @@ export function EditDisciplineModal({
   storedColorHex = null,
   badgeText,
   initialTopics,
+  otherDisciplineNames,
   onSave,
   onRemove,
 }: EditDisciplineModalProps) {
@@ -77,6 +82,24 @@ export function EditDisciplineModal({
       toast.error("Informe o nome da disciplina.")
       return
     }
+    // P2-10: pré-checagem instantânea contra as outras disciplinas da
+    // lista (servidor é a autoridade e recusa mesmo sem esta lista).
+    const nameKey = canonicalDisciplineKey(name)
+    if ((otherDisciplineNames ?? []).some((other) => canonicalDisciplineKey(other) === nameKey)) {
+      toast.error("Já existe uma disciplina com esse nome neste concurso. Escolha outro nome.")
+      return
+    }
+    const sanitizedTopics: Array<{ id?: string; title: string }> = topics
+      .map((t) => {
+        const id = t.id.trim()
+        const title = t.title.replace(/^\d+\.\s*/, "").trim()
+        return id ? { id, title } : { title }
+      })
+      .filter((t) => t.title.length > 0)
+    if (sanitizedTopics.some((t) => !t.title)) {
+      toast.error("Remova os tópicos sem título antes de salvar.")
+      return
+    }
     setIsSaving(true)
     try {
       if (disciplineId) {
@@ -88,24 +111,40 @@ export function EditDisciplineModal({
           toast.error(res.error || "Erro ao salvar disciplina.")
           return
         }
+        // P0-2: os tópicos do modal são a MESMA entidade exibida no Edital.
+        // Só confirmamos sucesso depois que o servidor persistiu os dois.
+        const topicsRes = await saveDisciplineTopicsAction(disciplineId, sanitizedTopics)
+        if (!topicsRes.success) {
+          toast.error(topicsRes.error || "Erro ao salvar os tópicos da disciplina.")
+          return
+        }
+        // P2-10: fecha assim que o servidor confirma os dois saves, antes
+        // do onSave do pai (que atualiza a lista e dispara router.refresh)
+        // — era a espera percebida com o modal aberto após salvar.
+        onOpenChange(false)
         if (onSave) {
           onSave({
             name: name.trim(),
             color: disciplineColorHex(disciplineId, colorHex),
-            topics,
+            topics: sanitizedTopics.map((t, index) => ({
+              id: t.id ?? `topic-${index + 1}`,
+              title: t.title,
+            })),
+            // (o tipo garante id?: string; abaixo normalizamos para o modal)
           })
         } else {
           toast.success(`Disciplina "${name.trim()}" salva com sucesso!`)
         }
-        onOpenChange(false)
         return
       }
+      onOpenChange(false)
       if (onSave) {
         onSave({ name: name.trim(), color: disciplineColorHex("", colorHex), topics })
       } else {
         toast.success(`Disciplina "${name}" salva com sucesso!`)
       }
-      onOpenChange(false)
+    } catch {
+      toast.error("Erro inesperado ao salvar a disciplina. Tente novamente.")
     } finally {
       setIsSaving(false)
     }
@@ -130,7 +169,8 @@ export function EditDisciplineModal({
     setTopics([...topics, newTopic])
     setNewTopicText("")
     setShowAddTopicInput(false)
-    toast.success("Novo tópico adicionado!")
+    // Nada de sucesso antes do servidor: o tópico ainda é local até "Salvar".
+    toast.info("Tópico adicionado à lista. Clique em Salvar para confirmar.")
   }
 
   const handleMoveUp = (index: number) => {
@@ -198,7 +238,7 @@ export function EditDisciplineModal({
                 />
                 <select
                   value={colorHex ?? ""}
-                  onChange={(e) => setColorHex(e.target.value)}
+                  onChange={(e) => setColorHex(e.target.value === "" ? null : e.target.value)}
                   className="w-full h-8 bg-transparent border-b border-primary text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                 >
                   <option value="">Automática</option>

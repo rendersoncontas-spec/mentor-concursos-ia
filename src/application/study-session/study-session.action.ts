@@ -18,6 +18,8 @@ import {
   isUuid,
   nonNegativeIntOrNull,
 } from "@/domain/study-session/study-input"
+import { ensureAutoReview } from "@/application/review-engine/auto-review"
+import { sessionQuestionTotals } from "@/application/study-analytics/data-scope"
 import { buildIsoFromSaoPauloDateTime } from "@/lib/sao-paulo"
 import { saveOrReplayStudyHistory } from "./study-session-idempotency"
 
@@ -104,7 +106,8 @@ export async function saveStudySessionAction(data: Record<string, unknown>) {
       // G1.6: finiteOrNull — "abc"/NaN/Infinity viram NULL em vez de NaN
       // silencioso (que o driver serializaria como null sem avisar).
       focus_percentage: finiteOrNull(data["focusPercentage"]),
-      completed_cycles: data["completedCycles"] || 0,
+      completed_cycles: nonNegativeIntOrNull(data["completedCycles"]) || 0,
+      break_seconds: nonNegativeIntOrNull(data["breakSeconds"]),
       topic_name: data["topic_name"] || null,
       focus_sound: data["focus_sound"] || null,
       focus_sound_volume: data["focus_sound_volume"] ?? null,
@@ -139,8 +142,15 @@ export async function saveStudySessionAction(data: Record<string, unknown>) {
         totalPausedMs += Math.max(0, now - lastPauseStartTime)
       }
 
+      let totalBreakMs = Number(data["sessionTotalBreakMs"] || 0)
+      const lastBreakStartTime = Number(data["sessionLastBreakStartTime"])
+      if (lastBreakStartTime > 0) {
+        totalBreakMs += Math.max(0, now - lastBreakStartTime)
+      }
+      if (!Number.isFinite(totalBreakMs) || totalBreakMs < 0) totalBreakMs = 0
+
       const totalElapsedMs = now - startTime
-      const activeMs = Math.max(0, totalElapsedMs - totalPausedMs)
+      const activeMs = Math.max(0, totalElapsedMs - totalPausedMs - totalBreakMs)
 
       // Banco espera integer — arredondar para inteiro
       activeMinutesFinal = studyMinutesFromMs(activeMs)
@@ -253,7 +263,7 @@ export async function saveStudySessionAction(data: Record<string, unknown>) {
     // operação já processada) e, só no caminho de INSERT normal, atualiza o
     // progresso do ciclo — nunca no replay (item 5 do pedido de Fase C.1).
     // Ver `saveOrReplayStudyHistory` para a lógica completa e testável.
-    return await saveOrReplayStudyHistory({
+    const result = await saveOrReplayStudyHistory({
       operationId,
       insert: () =>
         supabase
@@ -274,7 +284,10 @@ export async function saveStudySessionAction(data: Record<string, unknown>) {
         revalidatePath("/dashboard/history")
         revalidatePath("/estatisticas")
         revalidatePath("/disciplines")
-        revalidatePath("/home")
+        // Fase P3 (item 16): saiu o revalidatePath("/home") — /home nunca
+        // foi uma página (a home é /dashboard, já revalidada acima) e
+        // revalidar rota inexistente não atualiza nada. Quem digitar /home
+        // cai no redirect para /dashboard (src/config/legacy-routes.ts).
         revalidatePath("/ciclos")
         // G1.14 — o cache em memória de Estatísticas (TTL 5min) não é
         // invalidado por revalidatePath; sem isso, salvar estudo mostrava
@@ -297,6 +310,29 @@ export async function saveStudySessionAction(data: Record<string, unknown>) {
         })
       },
     })
+
+    // P1 item 6 — revisão automática: sessão salva (INSERT novo, nunca replay
+    // idempotente) agenda o conteúdo estudado para daqui a 24h; erros da
+    // sessão antecipam item existente. Sessão de REVISÃO não gera outra
+    // revisão: quem agenda os itens respondidos é o FSRS. Best-effort —
+    // ensureAutoReview nunca lança nem desfaz o estudo já gravado.
+    if (result.success && !result.idempotentReplay && studySource !== "REVIEW") {
+      const totals = sessionQuestionTotals(metadata)
+      await ensureAutoReview(supabase, user.id, {
+        disciplineId: String(disciplineId),
+        topicName: typeof metadata["topic_name"] === "string" ? metadata["topic_name"] : null,
+        wrongCount: totals.wrong,
+        studied: activeMinutesFinal > 0 || totals.answered > 0,
+        // Fim real da sessão (manual retroativa conta da data estudada).
+        nowIso:
+          finishedAtISO ??
+          (typeof insertPayload["finished_at"] === "string"
+            ? insertPayload["finished_at"]
+            : new Date().toISOString()),
+      })
+      revalidatePath("/dashboard/reviews")
+    }
+    return result
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Erro inesperado ao salvar."
     console.error("[saveStudySession] Erro inesperado:", err)

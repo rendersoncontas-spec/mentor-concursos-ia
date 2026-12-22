@@ -24,6 +24,7 @@ import { toast } from "sonner"
 
 import { sendTestEmailAction } from "@/application/email/email.action"
 import { getProfileAction, updateProfileAction, uploadAvatarAction } from "@/application/profile/profile.action"
+import { BRAZIL_UFS, isBrazilUf } from "@/domain/profile/brazil-uf"
 import { TIMER_SOUND_PREFERENCE_EVENT, normalizeTimerSoundOption } from "@/features/study-session/hooks/use-focus-sound"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -353,6 +354,13 @@ export function AccountSettingsModal({
       if (avatarDirty) {
         if (avatarImg) {
           const uploadRes = await uploadAvatarAction(avatarImg)
+          // P2 item 14: falha do upload (ex.: validação de imagem) não pode
+          // ser ignorada salvando a imagem crua nem exibindo sucesso —
+          // aborta mantendo o modal aberto para corrigir.
+          if (!uploadRes.success) {
+            toast.error(uploadRes.error || "Erro ao enviar a foto de perfil.")
+            return
+          }
           uploadedAvatarUrl = uploadRes.url || avatarImg
           update.avatar_url = uploadedAvatarUrl
         } else {
@@ -411,20 +419,26 @@ export function AccountSettingsModal({
     setCustomCategories([...customCategories, trimmed])
     setNewCategoryInput("")
     setShowAddCat(false)
-    toast.success("Categoria personalizada adicionada!")
+    // P2 item 14: ainda é só estado local — só persiste ao clicar em Salvar.
+    toast.info("Categoria adicionada à lista. Clique em Salvar para confirmar.")
   }
 
   const handleRemoveCategory = (catToRemove: string) => {
     setCustomCategories(customCategories.filter((c) => c !== catToRemove))
-    toast.info(`Categoria "${catToRemove}" removida.`)
+    toast.info(`Categoria "${catToRemove}" removida da lista. Clique em Salvar para confirmar.`)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl p-0 overflow-hidden rounded-xl border shadow-xl" onCloseAutoFocus={onCloseAutoFocus}>
-        <div className="flex flex-col sm:flex-row min-h-[520px] bg-card text-foreground">
-          {/* Painel Esquerdo (Sidebar de Configurações) */}
-          <div className="w-full sm:w-64 bg-muted/40 p-5 border-r flex flex-col justify-between space-y-6">
+      {/* P2 item 14: altura máxima em dvh (acompanha a barra do navegador
+          no celular). Antes não havia teto: em abas altas (Preferências,
+          Notificações etc.) o modal crescia além da tela e o rodapé
+          Salvar/Cancelar ficava fora da área visível, sem rolagem útil. */}
+      <DialogContent className="sm:max-w-3xl max-h-[calc(100dvh-2rem)] p-0 overflow-hidden flex flex-col rounded-xl border shadow-xl" onCloseAutoFocus={onCloseAutoFocus}>
+        <div className="flex flex-col sm:flex-row flex-1 min-h-0 sm:min-h-[min(520px,calc(100dvh-2rem))] bg-card text-foreground">
+          {/* Painel Esquerdo (Sidebar de Configurações) — rolável e com teto
+              no celular para não empurrar conteúdo/rodapé para fora. */}
+          <div className="w-full sm:w-64 shrink-0 sm:shrink max-h-[42dvh] sm:max-h-none overflow-y-auto bg-muted/40 p-5 border-b sm:border-b-0 sm:border-r flex flex-col justify-between space-y-6">
             <div className="space-y-6">
               {/* Header Minha Conta — G2.23: é o título do modal (antes o
                   diálogo não tinha nome acessível; o Radix exige um). */}
@@ -617,9 +631,12 @@ export function AccountSettingsModal({
             </button>
           </div>
 
-          {/* Painel Direito (Conteúdo das Tabs + Botões Cancelar/Salvar) */}
-          <div className="flex-1 p-6 flex flex-col justify-between space-y-6 overflow-y-auto">
-            <div role="tabpanel" id={sectionPanelId} aria-labelledby={sectionTabId(activeTab)}>
+          {/* Painel Direito: só o conteúdo da aba rola (min-h-0 + overflow);
+              o rodapé abaixo fica fora da rolagem e sempre visível, em
+              todas as abas (Dados/Preferências/Ranking/Categorias/
+              Notificações/Segurança compartilham este mesmo rodapé). */}
+          <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+            <div role="tabpanel" id={sectionPanelId} aria-labelledby={sectionTabId(activeTab)} className="flex-1 min-h-0 overflow-y-auto p-6">
             {isLoadingProfile ? (
               <div className="flex flex-1 items-center justify-center py-20">
                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -702,11 +719,17 @@ export function AccountSettingsModal({
                           className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
                         >
                           <option value="">—</option>
-                          <option value="ES">ES</option>
-                          <option value="SP">SP</option>
-                          <option value="RJ">RJ</option>
-                          <option value="MG">MG</option>
-                          <option value="PR">PR</option>
+                          {/* P2 item 14: as 27 UFs em ordem alfabética (antes
+                              só ES/SP/RJ/MG/PR). Valor salvo continua sendo
+                              a sigla, então o já gravado é preservado. */}
+                          {BRAZIL_UFS.map((brazilUf) => (
+                            <option key={brazilUf.code} value={brazilUf.code}>
+                              {brazilUf.code} — {brazilUf.name}
+                            </option>
+                          ))}
+                          {/* Valor legado fora da lista continua visível em
+                              vez de sumir do select ao abrir o modal. */}
+                          {uf && !isBrazilUf(uf) ? <option value={uf}>{uf}</option> : null}
                         </select>
                       </div>
                     </div>
@@ -1311,8 +1334,9 @@ export function AccountSettingsModal({
             )}
             </div>
 
-            {/* Botões do Rodapé: Cancelar & Salvar */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t">
+            {/* Botões do Rodapé: Cancelar & Salvar — fixo (shrink-0), fora da
+                área rolável, visível no desktop e no celular. */}
+            <div className="shrink-0 flex items-center justify-end gap-3 px-6 py-4 border-t bg-card">
               <Button
                 variant="outline"
                 onClick={() => onOpenChange(false)}

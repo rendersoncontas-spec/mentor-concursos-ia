@@ -69,10 +69,23 @@ describe("P1.2 — concorrência: sem dois ACTIVE após corrida de criação", (
   // parcial (migration g14). A invariante (nunca 2 ACTIVE) ficou MAIS forte.
   it("geração persiste só via RPC atômica (sem insert direto de plano)", () => {
     const start = gen.indexOf("export async function generateStudyPlan(")
-    const end = gen.indexOf("export async function getActiveStudyPlan(")
-    const fn = gen.slice(start, end === -1 ? gen.length : end)
+    // Recorta SÓ a função (até o "}" na coluna 0). Até getActiveStudyPlan
+    // incluía helpers de leitura posteriores (SELECT em study_plans de
+    // fetchActivePlanInScope) — falso positivo, leitura não é escrita.
+    const end = gen.indexOf("\n}\n", start + 1)
+    assert.ok(start !== -1 && end !== -1, "generateStudyPlan deve existir")
+    const fn = gen.slice(start, end + 2)
     assert.match(fn, /persistStudyPlanDraftAtomic\(/)
     assert.doesNotMatch(fn, /\.from\("study_plans"\)/)
+    // E a persistência não escreve direto em study_plans/study_plan_items:
+    // único write é a RPC (target_id gravado dentro dela).
+    const pStart = gen.indexOf("export async function persistStudyPlanDraftAtomic(")
+    const pEnd = gen.indexOf("\n}\n", pStart + 1)
+    assert.ok(pStart !== -1 && pEnd !== -1, "persistStudyPlanDraftAtomic deve existir")
+    const persist = gen.slice(pStart, pEnd + 2)
+    assert.match(persist, /\.rpc\("generate_study_plan_atomic"/)
+    assert.doesNotMatch(persist, /\.from\("study_plans"\)\s*\n?\s*\.(insert|update|delete|upsert)\(/)
+    assert.doesNotMatch(persist, /\.from\("study_plan_items"\)\s*\n?\s*\.(insert|update|delete|upsert)\(/)
   })
 
   it("índice único + archive-first garantem 1 ACTIVE (migration g14)", () => {

@@ -43,6 +43,7 @@ import {
   LS_SHIFT_ANCHOR_DATE,
 } from "@/features/planejamento/lib/planning-form"
 import { REPLAN_UNAVAILABLE_MESSAGE } from "@/features/planejamento/lib/study-plan-shared"
+import { pluralize, pluralWord } from "@/lib/plural"
 import { usePlanningActionsRef } from "@/features/planejamento/planning-actions"
 import { STUDY_SESSION_SAVED_EVENT } from "@/features/study-session/lib/study-session-events"
 import { cn } from "@/lib/utils"
@@ -1204,9 +1205,10 @@ export function DailyPlanningView({
                   blockToClose && blockToClose.studiedMinutes > 0
                     ? pendingOf(blockToClose.durationMinutes, blockToClose.studiedMinutes)
                     : 0
+                const studiedLabel = `${blockToClose?.studiedMinutes} de ${pluralize(blockToClose?.durationMinutes ?? 0, "minuto", "minutos")}`
                 return pending > 0
-                  ? `Você estudou ${blockToClose?.studiedMinutes} de ${blockToClose?.durationMinutes} minutos. Os ${pending} minutos restantes não serão reprogramados para o futuro.`
-                  : `Você estudou ${blockToClose?.studiedMinutes} de ${blockToClose?.durationMinutes} minutos. Este bloco será marcado como concluído.`
+                  ? `Você estudou ${studiedLabel}. ${pluralWord(pending, "O", "Os")} ${pluralize(pending, "minuto", "minutos")} ${pluralWord(pending, "restante", "restantes")} não ${pluralWord(pending, "será reprogramado", "serão reprogramados")} para o futuro.`
+                  : `Você estudou ${studiedLabel}. Este bloco será marcado como concluído.`
               })()}
             </DialogDescription>
           </DialogHeader>

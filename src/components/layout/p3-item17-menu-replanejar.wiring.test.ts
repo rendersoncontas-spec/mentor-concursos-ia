@@ -1,0 +1,102 @@
+// ============================================================================
+// P3 item 17 — menu em português + modal Replanejar.
+// Por inspeção de fonte, no padrão dos wiring tests do repo.
+// ============================================================================
+
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { describe, it } from "node:test"
+
+const sidebar = readFileSync("src/components/layout/sidebar.tsx", "utf8")
+const header = readFileSync("src/components/layout/header.tsx", "utf8")
+const planningView = readFileSync(
+  "src/features/planejamento/components/planning-view.tsx",
+  "utf8",
+)
+const wizard = readFileSync(
+  "src/features/planejamento/components/planning-wizard-modal.tsx",
+  "utf8",
+)
+const rankingView = readFileSync(
+  "src/features/ranking/components/ranking-view.tsx",
+  "utf8",
+)
+
+describe("P3 item 17 — menu principal em português", () => {
+  it("rótulos do menu sem mistura de inglês", () => {
+    for (const label of [
+      "Início",
+      "Disciplinas",
+      "Ciclos",
+      "Planejamento",
+      "Revisões",
+      "Histórico",
+      "Estatísticas",
+      "Concursos",
+      "Biblioteca",
+      "Conquistas",
+    ]) {
+      assert.match(sidebar, new RegExp(`label: "${label}"`), `menu deve ter "${label}"`)
+    }
+    assert.doesNotMatch(sidebar, /label: "(Home|Cycles|Reviews|History|Dashboard|Settings)"/)
+  })
+
+  it("destinos do menu preservados", () => {
+    for (const href of [
+      "/dashboard",
+      "/disciplines",
+      "/ciclos",
+      "/planejamento",
+      "/dashboard/reviews",
+      "/dashboard/history",
+      "/estatisticas",
+      "/ranking",
+    ]) {
+      assert.match(sidebar, new RegExp(`href: "${href.replace(/\//g, "\\/")}"`))
+    }
+  })
+
+  it("avatar do header com texto alternativo em português", () => {
+    assert.match(header, /alt="Foto do usuário"/)
+    assert.doesNotMatch(header, /alt="User"/)
+  })
+})
+
+describe("P3 item 17 — modal Replanejar abre, fecha e reabre limpo", () => {
+  it("botão Replanejar abre o assistente em modo edit com o mesmo nome", () => {
+    assert.match(planningView, /setWizardTitle\("Replanejar"\)/)
+    assert.match(planningView, /onClick=\{openEditWizard\}/)
+  })
+
+  it("cada abertura reseta passo, erro e busca (só na transição fechado -> aberto)", () => {
+    assert.match(wizard, /wasOpenRef/)
+    assert.match(wizard, /if \(open && !wasOpenRef\.current\)/)
+    assert.match(wizard, /setCurrentStep\(1\)/)
+    assert.match(wizard, /setSaveError\(null\)/)
+  })
+
+  it("título e descrição reais do Dialog", () => {
+    assert.match(wizard, /<DialogTitle/)
+    assert.match(wizard, /<DialogDescription/)
+  })
+
+  it("não fecha durante o salvamento e tem Cancelar no rodapé", () => {
+    assert.match(wizard, /if \(!nextOpen && isSaving\) return/)
+    assert.match(wizard, /onOpenChange=\{handleOpenChange\}/)
+    assert.match(wizard, />\s*Cancelar\s*</)
+  })
+
+  it("erro de salvamento continua visível e acionável", () => {
+    assert.match(wizard, /saveError &&/)
+    assert.match(wizard, /Tentar novamente/)
+  })
+})
+
+describe("P3 item 17 — ranking sem comparação absurda", () => {
+  it("sem linguagem de liderança para participante único", () => {
+    assert.doesNotMatch(rankingView, /message = "Você é o líder absoluto/)
+    assert.match(rankingView, /único participante neste período/)
+    assert.match(rankingView, /participationNotice\(/)
+    assert.match(rankingView, /averageMultiplierLabel\(/)
+  })
+})

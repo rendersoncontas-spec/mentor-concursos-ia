@@ -6,7 +6,10 @@
  * (`auth.uid() = user_id`) barra escrita de operador sobre terceiros
  * (fail-closed com erro honesto).
  */
+import { revalidatePath } from "next/cache"
+
 import { getEffectiveUserId } from "@/application/admin/auth-guard"
+import { invalidateStatisticsCenterCache } from "@/application/study-analytics/statistics-center.action"
 import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
 
@@ -16,6 +19,18 @@ import {
   importTopicProgress,
   saveTopicChecked,
 } from "./edital-topic-progress.service"
+
+/**
+ * P0-2: concluir/desconcluir tópico muda o progresso do edital em todas as
+ * telas — invalida o cache de Estatísticas e revalida as rotas que exibem
+ * cobertura, para nenhuma continuar com o percentual antigo.
+ */
+async function revalidateTopicProgress(userId: string): Promise<void> {
+  await invalidateStatisticsCenterCache(userId)
+  for (const path of ["/edital", "/disciplines", "/dashboard", "/estatisticas", "/conquistas"]) {
+    revalidatePath(path)
+  }
+}
 
 export async function getEditalTopicProgressAction(
   targetId: string,
@@ -66,6 +81,7 @@ export async function setEditalTopicProgressAction(
     if (result.status === "invalid-target") {
       return { success: false, storageUnavailable: false, error: "Concurso ou tópico inválido." }
     }
+    await revalidateTopicProgress(effectiveUserId)
     return { success: true, storageUnavailable: false }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido."
@@ -96,6 +112,7 @@ export async function deleteEditalTopicProgressAction(
     if (result.status === "invalid-target") {
       return { success: false, storageUnavailable: false, error: "Concurso ou tópico inválido." }
     }
+    await revalidateTopicProgress(effectiveUserId)
     return { success: true, storageUnavailable: false }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido."
@@ -119,6 +136,7 @@ export async function importEditalTopicProgressAction(  targetId: string,
 
     const result = await importTopicProgress(supabase, effectiveUserId, targetId, legacy)
     if (result.status === "imported") {
+      await revalidateTopicProgress(effectiveUserId)
       return { success: true, imported: result.imported, storageUnavailable: false }
     }
     if (result.status === "storage-unavailable") {

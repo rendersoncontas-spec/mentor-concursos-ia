@@ -56,6 +56,11 @@ import {
 
 import { PublicStudyProfileModal } from "./public-study-profile-modal"
 import { top1CountsLabel } from "@/features/ranking/lib/top1-counts-label"
+import {
+  averageMultiplierLabel,
+  participationNotice,
+} from "@/features/ranking/lib/ranking-participation"
+import { pluralize } from "@/lib/plural"
 
 export interface RankingStudent {
   rank: number
@@ -175,8 +180,8 @@ function metricLabelFor(metric: RankingMetric): string {
 
 function metricValueFor(student: RankingStudent, metric: RankingMetric): string {
   if (metric === "TEMPO") return student.hours
-  if (metric === "QUESTOES") return `${student.questions} questões`
-  return `${student.pages} páginas`
+  if (metric === "QUESTOES") return pluralize(student.questions, "questão", "questões")
+  return pluralize(student.pages, "página", "páginas")
 }
 
 // Valor numérico da métrica (para cálculos de distância/progresso)
@@ -436,7 +441,41 @@ export function RankingView() {
 
   const totalParticipants = data?.totalParticipants ?? 0
   const periodInfo = periodRangeFor(period)
-  const isOnlyParticipant = totalParticipants <= 1 && rankedStudents.length === 1 && myIndex >= 0
+  // P3 item 17: "único" é quem pontuou sozinho no período — mesmo que
+  // existam outros cadastrados sem atividade, não há comparação real.
+  const isOnlyParticipant = rankedStudents.length === 1 && myIndex >= 0
+  const fewParticipantsNotice = participationNotice({
+    totalParticipants,
+    activeParticipants: rankedStudents.length,
+    period,
+    isCurrentUserActive: myIndex >= 0,
+  })
+  // Multiplicador sobre a média só com 3+ ativos; com 1–2 a média inclui
+  // o próprio usuário e o texto virava absurdo ("450x a média").
+  const comparisonLabel =
+    myIndex >= 0 && currentUserStats
+      ? averageMultiplierLabel({
+          userValue: metricNumber(currentUserStats, activeTab),
+          averageValue:
+            rankedStudents.length > 0
+              ? rankedStudents.reduce(
+                  (sum, student) => sum + metricNumber(student, activeTab),
+                  0,
+                ) / rankedStudents.length
+              : 0,
+          activeParticipants: rankedStudents.length,
+        })
+      : null
+  if (isOnlyParticipant) {
+    // Sem ninguém para comparar, "manteve/subiu posição" não significa nada.
+    positionCaption = null
+  }
+  let podiumCaption = "Três melhores do período"
+  if (rankedStudents.length === 1) {
+    podiumCaption = "Um participante neste período"
+  } else if (rankedStudents.length === 2) {
+    podiumCaption = "Dois participantes neste período"
+  }
 
   return (
     <div className="space-y-6 pb-8">
@@ -541,11 +580,20 @@ export function RankingView() {
         <MetricSummaryCard
           icon={Flame}
           label="Sequência Atual"
-          value={`${personal?.streak.consecutiveDays ?? 0} dias`}
-          caption={`Recorde: ${personal?.streak.longestDays ?? 0} dias`}
+          value={pluralize(personal?.streak.consecutiveDays ?? 0, "dia", "dias")}
+          caption={`Recorde: ${pluralize(personal?.streak.longestDays ?? 0, "dia", "dias")}`}
           highlight={false}
         />
       </section>
+
+      {/* P3 item 17: com 1–2 participantes ativos, dizer isso com todas as
+          letras em vez de linguagem de liderança ou multiplicador da média. */}
+      {fewParticipantsNotice && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-4 py-3 text-foreground">
+          <Users aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <p className="text-[13px] leading-relaxed">{fewParticipantsNotice}</p>
+        </div>
+      )}
 
       {/* ── ÁREA DE BATALHA: SUA POSIÇÃO & PRÓXIMO ALVO ─────────────────────── */}
       <section
@@ -563,6 +611,7 @@ export function RankingView() {
           isOnlyParticipant={isOnlyParticipant}
           positionCaption={positionCaption}
           top1Counts={personal?.top1Counts ?? null}
+          comparisonLabel={comparisonLabel}
         />
         <ProximoAlvoCard
           student={currentUserStats}
@@ -595,7 +644,7 @@ export function RankingView() {
               <Crown className="h-4 w-4 text-amber-500" /> Pódio
             </h2>
             <span className="text-xs text-muted-foreground font-medium">
-              Três melhores do período
+              {podiumCaption}
             </span>
           </div>
 
@@ -818,6 +867,7 @@ function SuaPosicaoCard({
   isOnlyParticipant,
   positionCaption,
   top1Counts,
+  comparisonLabel,
 }: {
   student: RankingStudent | null
   hasActivity: boolean
@@ -828,6 +878,7 @@ function SuaPosicaoCard({
   isOnlyParticipant: boolean
   positionCaption: ReactNode
   top1Counts: { daysAtTop: number; weeksAtTop: number } | null
+  comparisonLabel: string | null
 }) {
   const rank = student?.rank ?? 0
   const value = student ? metricNumber(student, metric) : 0
@@ -853,9 +904,11 @@ function SuaPosicaoCard({
       aboveValue !== null && aboveValue === value
 
     if (isOnlyParticipant) {
-      message = "Você é o líder absoluto do Ranking Global agora!"
-      goalLabel = "Continue estudando para manter sua liderança."
-      progress = value > 0 ? 100 : 0
+      // P3 item 17: sem ninguém para comparar, nada de "líder absoluto"
+      // nem barra de progresso contra um objetivo que não existe.
+      message = "Você é o único participante neste período."
+      goalLabel = ""
+      progress = 0
     } else if (rank === 1) {
       message = "Parabéns! Você está no topo da liderança."
       goalLabel =
@@ -960,6 +1013,10 @@ function SuaPosicaoCard({
       <div className="space-y-2.5 pt-2 border-t border-border/60">
         <p className="text-xs sm:text-sm font-semibold text-foreground leading-snug">{message}</p>
 
+        {comparisonLabel && (
+          <p className="text-xs text-muted-foreground tabular-nums">{comparisonLabel}</p>
+        )}
+
         {goalLabel && (
           <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
             <span className="flex items-center gap-1.5">
@@ -969,10 +1026,12 @@ function SuaPosicaoCard({
           </div>
         )}
 
-        <ProgressBar
-          value={progress}
-          ariaLabel="Progresso em direção ao próximo objetivo no ranking"
-        />
+        {!isOnlyParticipant && (
+          <ProgressBar
+            value={progress}
+            ariaLabel="Progresso em direção ao próximo objetivo no ranking"
+          />
+        )}
       </div>
     </div>
   )
@@ -986,7 +1045,21 @@ function renderAboveTargetBanner(
   metric: RankingMetric,
   userValue: number,
   isTop1: boolean,
+  isOnlyParticipant: boolean,
 ) {
+  if (isOnlyParticipant) {
+    return (
+      <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+        <Users aria-hidden className="h-5 w-5 text-muted-foreground shrink-0" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground">Sem adversário neste período</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Você é o único participante — não há posição para defender ainda.
+          </p>
+        </div>
+      </div>
+    )
+  }
   if (above) {
     const distance = calculateDistanceAhead(metricNumber(above, metric), userValue, metric)
 
@@ -1103,6 +1176,12 @@ function ProximoAlvoCard({
   const isTop1 = student?.rank === 1
   const userValue = student ? metricNumber(student, metric) : 0
   const belowValue = below ? metricNumber(below, metric) : null
+  let targetTitle = "Próximo Adversário à Frente"
+  if (isOnlyParticipant) {
+    targetTitle = "Próximo alvo"
+  } else if (isTop1) {
+    targetTitle = "Defesa da Liderança"
+  }
 
   return (
     <div className="relative rounded-lg border border-border bg-card p-5 flex flex-col justify-between gap-4">
@@ -1110,10 +1189,10 @@ function ProximoAlvoCard({
       <div>
         <span className="type-label flex items-center gap-1.5">
           <Crosshair className="h-4 w-4 text-primary" />
-          {isTop1 ? "Defesa da Liderança" : "Próximo Adversário à Frente"}
+          {targetTitle}
         </span>
 
-        {renderAboveTargetBanner(above, metric, userValue, isTop1)}
+        {renderAboveTargetBanner(above, metric, userValue, isTop1, isOnlyParticipant)}
       </div>
 
       {renderBelowDefenseBanner(below, belowValue, userValue, metric, isOnlyParticipant)}
@@ -1473,7 +1552,7 @@ function ConsistencyCard({ personal }: { personal: RankingPersonalContext | null
       <div className="flex items-center justify-between p-3 rounded-xl bg-muted/30 border text-xs font-semibold text-muted-foreground">
         <span>Melhor sequência:</span>
         <span className="text-foreground font-semibold tabular-nums">
-          {streak?.longestDays ?? 0} dias
+          {pluralize(streak?.longestDays ?? 0, "dia", "dias")}
         </span>
       </div>
     </section>

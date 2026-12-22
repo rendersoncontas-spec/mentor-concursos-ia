@@ -6,9 +6,13 @@
 // `logReviewsToEngine` — um stub que apenas escrevia no console. Nenhum item do
 // motor de revisões era concluído, mas o campo dava a entender que sim.
 //
-// Decisão D2 continua valendo: estudo não cria, conclui nem agenda revisão. Este
-// teste garante as duas coisas: o campo enganoso não volta e o fluxo de estudo
-// segue sem nenhum contato com o motor de revisões.
+// P1 item 6 (22/12/2026) — a decisão D2 ("estudo não cria revisão") foi
+// SUPERADA: a auditoria de 21/12 mostrou a fila vazia após sessões com erros
+// e simulado. Estudo agora GERA revisão automática (auto-review.ts, 24h),
+// mas continua NÃO concluindo revisão nenhuma — concluir é só responder os
+// cards. Este teste garante: o campo enganoso não volta, a geração passa
+// pelo módulo único de revisão automática e nenhum arquivo do fluxo de
+// estudo escreve direto nas tabelas de revisão.
 // ============================================================================
 
 import assert from "node:assert/strict"
@@ -66,7 +70,7 @@ describe("M6 — o campo enganoso de revisões saiu do cronômetro", () => {
   })
 })
 
-describe("M6 — D2 continua de pé: estudo não toca no motor de revisões", () => {
+describe("P1 item 6 — estudo gera revisão só pelo módulo de geração automática", () => {
   it("nenhum arquivo do fluxo de estudo escreve nas tabelas de revisão", () => {
     for (const file of [RUNNER, PROVIDER, ACTION, MODELS, ORCHESTRATOR]) {
       const src = read(file)
@@ -76,7 +80,7 @@ describe("M6 — D2 continua de pé: estudo não toca no motor de revisões", ()
     }
   })
 
-  it("nenhum arquivo do fluxo de estudo importa o módulo de revisões", () => {
+  it("nenhum arquivo do fluxo de estudo importa o serviço de sessão de revisão", () => {
     for (const file of walkSource("src/application/study-session").concat(
       walkSource("src/features/study-session"),
     )) {
@@ -85,16 +89,23 @@ describe("M6 — D2 continua de pé: estudo não toca no motor de revisões", ()
       assert.equal(
         /review-engine\/review\.(service|actions|repository)/.test(src),
         false,
-        `${file} não pode chamar o módulo de revisões (D2)`,
+        `${file} só pode gerar revisão via review-engine/auto-review (P1 item 6)`,
       )
     }
+  })
+
+  it("a geração automática está ligada no salvamento e no orquestrador", () => {
+    assert.match(code(ACTION), /ensureAutoReview\(/, "salvar sessão gera revisão")
+    assert.match(code(ACTION), /!result\.idempotentReplay/, "replay idempotente não gera de novo")
+    assert.match(code(ACTION), /studySource !== "REVIEW"/, "sessão de revisão não gera outra")
+    assert.match(code(ORCHESTRATOR), /ensureAutoReview\(/, "orquestrador gera revisão")
   })
 
   it("o único ponto que grava estudo a partir de revisão continua sendo o próprio módulo de revisões", () => {
     const reviewService = read("src/application/review-engine/review.service.ts")
     assert.match(reviewService, /from\("study_history"\)\s*\.insert\(/, "a revisão grava seu estudo")
-    // E o caminho inverso não existe: no código do orquestrador (sem
-    // comentários) não sobrou nenhuma menção a revisão.
-    assert.equal(/review/i.test(code(ORCHESTRATOR)), false)
+    // P1 item 6: o caminho inverso existe, mas só como GERAÇÃO (auto-review);
+    // o stub que fingia concluir revisões continua proibido.
+    assert.equal(code(ORCHESTRATOR).includes("logReviewsToEngine"), false)
   })
 })

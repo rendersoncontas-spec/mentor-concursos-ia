@@ -9,6 +9,12 @@ import { invalidateStatisticsCenterCache } from "@/application/study-analytics/s
 import { getCatalogTopicsByDiscipline } from "@/application/topic-catalog/topic-catalog.service"
 import { type CatalogTopicWithSubTopics } from "@/domain/topic-catalog/topic-catalog.types"
 import {
+  DUPLICATE_DISCIPLINE_ERROR,
+  findDuplicateForCreate,
+  findDuplicateForRename,
+  type ExistingUserDiscipline,
+} from "@/domain/disciplines/discipline-duplicate"
+import {
   canonicalDisciplineKey,
   isValidDisciplineColorHex,
   isValidDisciplineDisplayName,
@@ -116,6 +122,46 @@ async function insertGlobalDiscipline(
   // Corrida no caminho legado: alguém criou entre o resolve e o insert.
   const existing = await findDisciplineByName(supabase, displayName)
   return existing
+}
+
+/**
+ * P2-10: vínculos do usuário com nome global + pessoal, para a regra única
+ * de duplicidade (`discipline-duplicate`). Retorna null em erro de leitura
+ * (quem chama recusa a escrita — nunca salva sem conseguir verificar).
+ * Sem a coluna `custom_name` (migration G1.1 pendente), repete sem ela.
+ */
+async function fetchExistingUserDisciplines(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<ExistingUserDiscipline[] | null> {
+  type Row = {
+    discipline_id?: string | null
+    target_id?: string | null
+    custom_name?: string | null
+    disciplines?: { name?: string | null } | Array<{ name?: string | null }> | null
+  }
+  const run = (columns: string) =>
+    supabase.from("user_disciplines").select(columns).eq("user_id", userId)
+
+  let { data, error } = await run("discipline_id, target_id, custom_name, disciplines ( name )")
+  if (error && isMissingColumnError(error, "custom_name")) {
+    ;({ data, error } = await run("discipline_id, target_id, disciplines ( name )"))
+  }
+  if (error || !data) {
+    console.error("[fetchExistingUserDisciplines] leitura falhou:", error)
+    return null
+  }
+  return (data as Row[])
+    .filter((row) => typeof row.discipline_id === "string" && row.discipline_id !== "")
+    .map((row) => {
+      const joined = Array.isArray(row.disciplines) ? row.disciplines[0] : row.disciplines
+      return {
+        disciplineId: row.discipline_id as string,
+        targetId: row.target_id ?? null,
+        globalName: joined?.name ?? null,
+        customName: row.custom_name ?? null,
+      }
+    })
 }
 
 // Busca os tópicos do catálogo (com subtópicos) de uma disciplina por nome
@@ -234,6 +280,19 @@ export async function addUserDisciplineAction(name: string) {
     }
     const displayName = normalizeDisciplineDisplay(name)
 
+    // P2-10: regra única de duplicidade por usuário/concurso, no servidor,
+    // ANTES de qualquer escrita (nem a linha global é criada para um nome
+    // que já é exibido no escopo). Antes o upsert com ignoreDuplicates
+    // devolvia sucesso sem criar nada — contador subia e sumia no reload.
+    const existing = await fetchExistingUserDisciplines(supabase, effectiveUserId)
+    if (!existing) {
+      return { success: false, error: "Não foi possível verificar as disciplinas existentes." }
+    }
+    const activeTargetId = target?.id ?? null
+    if (findDuplicateForCreate({ name: displayName, activeTargetId, existing })) {
+      return { success: false, error: DUPLICATE_DISCIPLINE_ERROR }
+    }
+
     let disc = await findDisciplineByName(supabase, displayName)
 
     if (!disc) {
@@ -242,25 +301,51 @@ export async function addUserDisciplineAction(name: string) {
 
     if (!disc) return { success: false, error: "Erro ao cadastrar disciplina." }
 
-    const { error } = await supabase.from("user_disciplines").upsert(
-      {
+    // Mesmo discipline_id já vinculado no escopo (ex.: nome global de uma
+    // disciplina que o aluno renomeou via custom_name) também é duplicada.
+    if (
+      findDuplicateForCreate({ name: displayName, disciplineId: disc.id, activeTargetId, existing })
+    ) {
+      return { success: false, error: DUPLICATE_DISCIPLINE_ERROR }
+    }
+
+    const { data: createdLink, error } = await supabase
+      .from("user_disciplines")
+      .insert({
         user_id: effectiveUserId,
-        target_id: target?.id || null,
+        target_id: activeTargetId,
         discipline_id: disc.id,
         status: "STUDYING",
-      },
-      { onConflict: "user_id,target_id,discipline_id", ignoreDuplicates: true },
-    )
+      })
+      .select("id")
+      .single()
 
-    if (error) return { success: false, error: error.message }
+    if (error || !createdLink) {
+      // Corrida: outro request criou o vínculo entre a checagem e o insert.
+      if ((error as { code?: string } | null)?.code === "23505") {
+        return { success: false, error: DUPLICATE_DISCIPLINE_ERROR }
+      }
+      return { success: false, error: "Erro ao vincular disciplina ao seu perfil." }
+    }
 
     // G2.13: as Estatísticas listam as disciplinas do aluno (edital/identidade).
     await invalidateStatisticsCenterCache(effectiveUserId)
     revalidatePath("/disciplines")
     revalidatePath("/dashboard")
     revalidatePath("/planejamento")
+    revalidatePath("/edital")
 
-    return { success: true }
+    // P2-10: devolve o vínculo REAL criado para a interface refletir o que
+    // o servidor salvou (sem id local inventado que some no reload).
+    return {
+      success: true,
+      discipline: {
+        id: createdLink.id as string,
+        disciplineId: disc.id,
+        name: displayName,
+        targetId: activeTargetId,
+      },
+    }
   } catch (err) {
     const message = (err as { message?: string }).message || "Erro desconhecido."
     return { success: false, error: message }
@@ -334,6 +419,28 @@ export async function updateDisciplineAppearanceAction(
     }
 
     if (newName === undefined && newColor === undefined) return { success: true }
+
+    // P2-10: rename para nome já exibido por OUTRA disciplina do usuário no
+    // mesmo concurso é duplicada (caixa/acentos/espaços ignorados, nome
+    // efetivo com custom_name). Antes só o caminho admin checava colisão
+    // global; o rename pessoal aceitava duplicar o cartão. Só checa quando
+    // a disciplina está vinculada ao usuário (rename global de disciplina
+    // fora da lista dele segue só a colisão de catálogo abaixo).
+    if (newName !== undefined) {
+      const existing = await fetchExistingUserDisciplines(supabase, effectiveUserId)
+      if (!existing) {
+        return { success: false, error: "Não foi possível verificar as disciplinas existentes." }
+      }
+      if (
+        existing.some((row) => row.disciplineId === disciplineId) &&
+        findDuplicateForRename({ newName, disciplineId, existing })
+      ) {
+        return {
+          success: false,
+          error: "Já existe uma disciplina com esse nome neste concurso. Escolha outro nome.",
+        }
+      }
+    }
 
     // Operador REAL para a decisão administrativa (modo suporte nunca concede
     // poder de catálogo: o `role` efetivo em suporte é preservado, mas a

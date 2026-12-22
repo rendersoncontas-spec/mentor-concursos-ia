@@ -16,10 +16,19 @@ import {
   Upload,
 } from "lucide-react"
 import dynamic from "next/dynamic"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import { unpackHistoryList } from "@/application/study-history/history-list-payload"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { disciplineColorHex } from "@/domain/disciplines/discipline-colors"
 import type { StudyHistory } from "@/domain/study-history/study-history.types"
@@ -34,6 +43,7 @@ import { originDisplayName } from "@/features/importacao/lib/origin"
 import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
 import { useHistoryActions } from "@/features/history/history-actions"
 import { handleTabListKeyDown } from "@/lib/a11y/tab-keyboard"
+import { pluralize } from "@/lib/plural"
 import {
   STUDY_SESSION_OFFLINE_RESOLVED_EVENT,
   STUDY_SESSION_QUEUED_EVENT,
@@ -176,6 +186,7 @@ export function HistoryView() {
   // G2.23: Server Actions pela fronteira (padrão = as reais); ref para manter
   // os callbacks estáveis (mesmas dependências de antes).
   const actions = useHistoryActions()
+  const router = useRouter()
   const actionsRef = useRef(actions)
   useEffect(() => {
     actionsRef.current = actions
@@ -202,6 +213,12 @@ export function HistoryView() {
   )
   const monthlyRequests = useRef(createRequestTracker())
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
+  const [isDeletingSession, setIsDeletingSession] = useState(false)
+  // Trava síncrona contra clique duplo: o estado acima só desabilita o botão
+  // no próximo render, então dois cliques no mesmo tick chamariam a action
+  // duas vezes (a segunda cairia em "sessão não encontrada").
+  const deletingSessionRef = useRef(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isManageOpen, setIsManageOpen] = useState(false)
   const [importFilterId, setImportFilterId] = useState<string | null>(() => {
@@ -530,14 +547,17 @@ export function HistoryView() {
     viewMode === "calendar" && !loadingMonthly && hasMonthlyError(monthlyLoad, calendarYear, calendarMonth)
   const currentSessions = viewMode === "calendar" ? filteredMonthlySessions : filteredSessions
   const totalMinutes = currentSessions.reduce((acc, s) => acc + (s.duration_minutes || 0), 0)
-  const totalCorrect = currentSessions.reduce(
-    (acc, s) => acc + Number(s.metadata?.["questions_correct"] || 0),
-    0,
-  )
+  // P0-1: mesma regra de Dashboard/Estatísticas — acertos limitados às
+  // questões respondidas em cada sessão (erros nunca negativos).
   const totalAnswered = currentSessions.reduce(
-    (acc, s) => acc + Number(s.metadata?.["questions_answered"] || 0),
+    (acc, s) => acc + Math.max(0, Number(s.metadata?.["questions_answered"]) || 0),
     0,
   )
+  const totalCorrect = currentSessions.reduce((acc, s) => {
+    const answered = Math.max(0, Number(s.metadata?.["questions_answered"]) || 0)
+    const correct = Math.max(0, Number(s.metadata?.["questions_correct"]) || 0)
+    return acc + Math.min(answered, correct)
+  }, 0)
   const totalWrong = totalAnswered - totalCorrect
   // Fase H: sem questões nas sessões filtradas não há desempenho — "—", não "0%".
   const accuracy = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : null
@@ -634,25 +654,54 @@ export function HistoryView() {
     }
   }
 
-  const handleDeleteSession = async (sessionId: string) => {
-    const confirmed = window.confirm(
-      "Excluir esta sessão de estudo?\nEsta ação não pode ser desfeita.",
-    )
-    if (!confirmed) return
+  const handleDeleteSession = (sessionId: string) => {
+    setPendingDeleteId(sessionId)
+  }
+
+  const confirmDeleteSession = async () => {
+    if (!pendingDeleteId || deletingSessionRef.current) return
+    const sessionId = pendingDeleteId
+    deletingSessionRef.current = true
+    setIsDeletingSession(true)
+    // Remove da lista e do calendário: os totais do topo e o agrupamento por
+    // dia derivam dessas listas, então revertem na hora, sem recarregar.
+    const removeLocally = () => {
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId))
+      setMonthlySessions((prev) => prev.filter((s) => s.id !== sessionId))
+      setPendingDeleteId(null)
+      router.refresh()
+    }
     try {
-      const { error } = await actionsRef.current.deleteSession(sessionId)
+      const { error, warning } = await actionsRef.current.deleteSession(sessionId)
       if (error) {
+        // Idempotência na tela: se a sessão já não existe no servidor (ex.:
+        // excluída em outra aba), a linha local está obsoleta — sai da lista
+        // em vez de prender o usuário num diálogo que sempre falha. Qualquer
+        // outro erro mantém a sessão visível (nada de sucesso falso).
+        if (error.includes("não encontrada")) {
+          toast.info("Essa sessão já não estava mais no histórico.")
+          removeLocally()
+          return
+        }
         toast.error("Erro ao excluir: " + error)
+        return
+      }
+      // `warning` = sessão excluída, mas algo posterior falhou (ciclo/cache):
+      // avisa sem fingir que a exclusão não aconteceu.
+      if (warning) {
+        toast.warning(warning)
       } else {
         toast.success("Sessão excluída com sucesso")
-        setSessions((prev) => prev.filter((s) => s.id !== sessionId))
-        setMonthlySessions((prev) => prev.filter((s) => s.id !== sessionId))
       }
+      removeLocally()
     } catch {
       Sentry.captureMessage("Erro inesperado ao excluir sessão de estudo", {
         extra: { feature: "historico" },
       })
       toast.error("Erro inesperado ao excluir")
+    } finally {
+      deletingSessionRef.current = false
+      setIsDeletingSession(false)
     }
   }
 
@@ -942,7 +991,8 @@ export function HistoryView() {
           <div className="flex items-baseline gap-2 flex-wrap">
             <p className="text-xl font-semibold text-foreground tabular-nums">{accuracy === null ? "—" : `${accuracy}%`}</p>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {totalCorrect} acertos · {totalWrong > 0 ? totalWrong : 0} erros
+              {pluralize(totalCorrect, "acerto", "acertos")} ·{" "}
+              {pluralize(totalWrong > 0 ? totalWrong : 0, "erro", "erros")}
             </span>
           </div>
         </div>
@@ -1165,7 +1215,7 @@ export function HistoryView() {
                                   ? `Questões ${Number(session.metadata?.["questions_correct"] || 0)}/${questionsAnswered}`
                                   : null,
                                 flashcardsReviewed > 0
-                                  ? `Flashcards ${flashcardsReviewed} (${Number(session.metadata?.["flashcards_correct"] || 0)} acertos)`
+                                  ? `Flashcards ${flashcardsReviewed} (${pluralize(Number(session.metadata?.["flashcards_correct"] || 0), "acerto", "acertos")})`
                                   : null,
                               ]
                                 .filter(Boolean)
@@ -1262,6 +1312,48 @@ export function HistoryView() {
         }}
         onImportClick={() => setIsImportOpen(true)}
       />
+
+      <Dialog
+        open={pendingDeleteId !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingSession) setPendingDeleteId(null)
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Excluir sessão de estudo?</DialogTitle>
+            <DialogDescription>
+              Esta ação remove a sessão do histórico e recalcula seus totais. Não pode ser desfeita.
+              Revisões já respondidas e tentativas de questões são registros separados e não são apagados.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isDeletingSession}
+              onClick={() => setPendingDeleteId(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isDeletingSession}
+              onClick={() => void confirmDeleteSession()}
+            >
+              {isDeletingSession ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
+                  Excluindo...
+                </>
+              ) : (
+                "Excluir sessão"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

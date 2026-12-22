@@ -3,7 +3,7 @@ import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
 import { readOrFlag, resolveMaybeSingle } from "@/application/dashboard/dashboard-read-outcome"
 import { type DashboardDataIssues, type DashboardSnapshot } from "@/domain/dashboard/dashboard.types"
 import { getTodayStudyItems, getCycleOverviewData } from "@/application/study-plan/study-plan.service"
-import { getUserDisciplines } from "@/application/disciplines/disciplines.service"
+import { getEditalTopicsForUser, getUserDisciplines, resolveUserDisciplineDisplay } from "@/application/disciplines/disciplines.service"
 import { getStudyHistoryForAnalytics, AnalyticsEngine } from "@/application/study-analytics/study-analytics.service"
 import { loadDisciplineIdentity } from "@/application/disciplines/discipline-identity.loader"
 import {
@@ -129,6 +129,12 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
     const disciplineIdentity = identityResult.error ? EMPTY_DISCIPLINE_IDENTITY : identityResult.data
     const rawHistory = canonicalizeHistoryRows(rawHistoryRead, disciplineIdentity)
     const disciplines = mergeUserDisciplinesByIdentity(disciplinesOutcome.value || [], disciplineIdentity)
+
+    // P0-1 (fonte única): progresso do edital é a cobertura REAL de tópicos do
+    // concurso ativo (mesma regra de Edital, Disciplinas e Estatísticas), nunca
+    // a contagem de disciplinas por status.
+    const editalTopicsOutcome = await readOrFlag(getEditalTopicsForUser(supabase, userId), null)
+    const editalTopicCoverage = editalTopicsOutcome.value?.coverage ?? null
 
     const dataIssues: DashboardDataIssues = {
       profile: profileError,
@@ -265,9 +271,9 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
       studying: typedDisciplines.filter((d) => d.status === "STUDYING").length,
     }
 
-    const completedTopics = disciplinesStats.completed
-    const pendingTopics = Math.max(0, disciplinesStats.total - completedTopics)
-    const editalProgress = disciplinesStats.total > 0 ? Math.round((completedTopics / disciplinesStats.total) * 100) : 0
+    const completedTopics = editalTopicCoverage?.topicsCompleted ?? 0
+    const pendingTopics = Math.max(0, (editalTopicCoverage?.topicsTotal ?? 0) - completedTopics)
+    const editalProgress = editalTopicCoverage?.percentage ?? 0
 
     const ctx = AnalyticsEngine.createContext(rawHistory as unknown as Parameters<typeof AnalyticsEngine.createContext>[0], 30, "America/Sao_Paulo", weekStartDay)
     const baseStats = AnalyticsEngine.aggregations.getBase(ctx)
@@ -348,8 +354,13 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
 
     const knownDisciplines = new Map<string, string>()
     for (const ud of disciplines || []) {
-      const discId = (ud as { discipline?: { id?: string; name?: string } }).discipline?.id
-      const discName = (ud as { discipline?: { id?: string; name?: string } }).discipline?.name
+      const rawDiscId = (ud as { discipline?: { id?: string; name?: string } }).discipline?.id
+      const discId = rawDiscId ? canonicalIdOf(disciplineIdentity, rawDiscId) : rawDiscId
+      const display = resolveUserDisciplineDisplay(
+        ud as { custom_name?: string | null; custom_color_hex?: string | null },
+        (ud as { discipline?: { name: string; color_hex?: string | null } | null }).discipline ?? null,
+      )
+      const discName = display.name
       if (discId && discName && !knownDisciplines.has(discId)) {
         knownDisciplines.set(discId, discName)
       }
@@ -407,7 +418,8 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
       cycleBlocks: cycleOverview?.blocks || [],
       subjectContexts,
       rawDisciplines: (disciplines || []).map((ud) => {
-        const discId = ud.discipline?.id
+        const rawDiscId = ud.discipline?.id
+        const discId = rawDiscId ? canonicalIdOf(disciplineIdentity, rawDiscId) : rawDiscId
         const discAttempts = attempts.filter((a) => a.discipline_id === discId)
         let correctCount = discAttempts.filter((a) => a.correct).length
         let totalCount = discAttempts.length
@@ -425,11 +437,15 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
         const totalMinutes = discHistory.reduce((acc: number, h) => acc + (h.duration_minutes || 0), 0)
         
         const tempoFormatted = totalMinutes > 0 ? formatDurationMinutes(totalMinutes) : "-"
+        const display = resolveUserDisciplineDisplay(
+          ud as { custom_name?: string | null; custom_color_hex?: string | null },
+          ud.discipline ?? null,
+        )
 
         return {
           id: ud.id,
           discipline_id: discId,
-          name: ud.discipline?.name || "Desconhecida",
+          name: display.name || "Desconhecida",
           tempoFormatted,
           correctCount,
           wrongCount,

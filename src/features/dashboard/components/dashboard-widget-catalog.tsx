@@ -16,6 +16,7 @@ import {
 
 import { cn } from "@/lib/utils"
 import { formatDurationMinutes } from "@/lib/format-duration"
+import { pluralize, pluralWord } from "@/lib/plural"
 import {
   dailyBars,
   dashboardMilestones,
@@ -334,16 +335,16 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
           </div>
           <div className="text-right text-[10px] sm:text-[11px] text-muted-foreground font-medium leading-tight">
             <div>
-              <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">{correctDisplay}</strong> acertos
+              <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">{correctDisplay}</strong> {pluralWord(typeof correctDisplay === "number" ? correctDisplay : 0, "acerto", "acertos")}
             </div>
             <div>
-              <strong className="text-rose-600 dark:text-rose-400 font-semibold">{wrongDisplay}</strong> erros
+              <strong className="text-rose-600 dark:text-rose-400 font-semibold">{wrongDisplay}</strong> {pluralWord(typeof wrongDisplay === "number" ? wrongDisplay : 0, "erro", "erros")}
             </div>
           </div>
         </div>
         <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-semibold text-muted-foreground border-t pt-1.5">
           <span>Total ({periodLabel})</span>
-          <span className="tabular-nums text-foreground font-semibold">{totalDisplay} questões</span>
+          <span className="tabular-nums text-foreground font-semibold">{totalDisplay} {pluralWord(typeof totalDisplay === "number" ? totalDisplay : 0, "questão", "questões")}</span>
         </div>
       </div>
     )
@@ -377,10 +378,10 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
             <span className="metric-value text-xl text-foreground">{accuracyText}</span>
             <div className="text-xs text-muted-foreground font-medium">
               <div>
-                <strong className="text-emerald-700 dark:text-emerald-400">{correctDisplay}</strong> acertos
+                <strong className="text-emerald-700 dark:text-emerald-400">{correctDisplay}</strong> {pluralWord(typeof correctDisplay === "number" ? correctDisplay : 0, "acerto", "acertos")}
               </div>
               <div>
-                <strong className="text-rose-600 dark:text-rose-400">{wrongDisplay}</strong> erros
+                <strong className="text-rose-600 dark:text-rose-400">{wrongDisplay}</strong> {pluralWord(typeof wrongDisplay === "number" ? wrongDisplay : 0, "erro", "erros")}
               </div>
             </div>
           </div>
@@ -499,7 +500,7 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
           <span className="metric-value text-xl sm:text-2xl text-foreground">
             {completedLabel} <span className="text-xs text-muted-foreground font-semibold">/ {totalLabel}</span>
           </span>
-          <span className="text-[10px] text-muted-foreground font-semibold">matérias</span>
+          <span className="text-[10px] text-muted-foreground font-semibold">{pluralWord(total, "matéria", "matérias")}</span>
         </div>
         <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
           <div
@@ -528,7 +529,7 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
         <div className="flex justify-between text-xs font-semibold text-muted-foreground">
           <span>Cobertura do conteúdo</span>
           <span className="text-foreground tabular-nums font-semibold">
-            {completedLabel} / {totalLabel} matérias
+            {completedLabel} / {totalLabel} {pluralWord(total, "matéria", "matérias")}
           </span>
         </div>
         <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
@@ -558,8 +559,10 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
   const streakBadge = historyUnavailable ? "—" : `${streak}d`
   const streakBig = historyUnavailable ? "—" : String(streak)
   const recordeBadge = historyUnavailable ? "—" : `${longest}d`
-  const streakConsecutiveLabel = historyUnavailable ? "—" : `${streak} dias consecutivos`
-  const longestLabel = historyUnavailable ? "—" : `${longest} dias`
+  const streakConsecutiveLabel = historyUnavailable
+    ? "—"
+    : `${pluralize(streak, "dia", "dias")} ${pluralWord(streak, "consecutivo", "consecutivos")}`
+  const longestLabel = historyUnavailable ? "—" : pluralize(longest, "dia", "dias")
 
   if (colSpan === 1) {
     return (
@@ -841,10 +844,10 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
         <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-border/50 text-[10px] font-semibold">
           <div className="flex items-center gap-2">
             <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-0.5">
-              <Check className="w-3 h-3 stroke-[2.5]" /> {correctDisplay} acertos
+              <Check className="w-3 h-3 stroke-[2.5]" /> {correctDisplay} {pluralWord(typeof correctDisplay === "number" ? correctDisplay : 0, "acerto", "acertos")}
             </span>
             <span className="text-rose-600 dark:text-rose-400 flex items-center gap-0.5">
-              <X className="w-3 h-3 stroke-[2.5]" /> {wrongDisplay} erros
+              <X className="w-3 h-3 stroke-[2.5]" /> {wrongDisplay} {pluralWord(typeof wrongDisplay === "number" ? wrongDisplay : 0, "erro", "erros")}
             </span>
           </div>
           <div className="text-muted-foreground" title="Acertos, erros e aproveitamento de todo o histórico">
@@ -1264,7 +1267,7 @@ export function WidgetRanking({ snapshot, colSpan }: DashboardWidgetProps) {
                 <span className="truncate font-medium text-foreground">{item.name}</span>
                 {typeof item.secondaryValue === "number" && item.secondaryValue > 0 && (
                   <span className="text-[11px] text-muted-foreground shrink-0">
-                    {item.secondaryValue} sessões
+                    {pluralize(item.secondaryValue, "sessão", "sessões")}
                   </span>
                 )}
               </div>
@@ -1419,6 +1422,16 @@ export function WidgetDataProva({ snapshot }: DashboardWidgetProps) {
   }
 
   const daysUntil = targetDate ? getDaysUntil(targetDate) : null
+  let daysUntilLabel: string | null = null
+  if (daysUntil !== null) {
+    if (daysUntil === 1) {
+      daysUntilLabel = "Falta 1 dia"
+    } else if (daysUntil > 0) {
+      daysUntilLabel = `Faltam ${daysUntil} dias`
+    } else {
+      daysUntilLabel = "Prova hoje ou já realizada"
+    }
+  }
 
   return (
     <div className="p-3 flex flex-col space-y-1.5">
@@ -1435,7 +1448,7 @@ export function WidgetDataProva({ snapshot }: DashboardWidgetProps) {
               {new Date(targetDate + "T00:00:00").toLocaleDateString("pt-BR")}
               {daysUntil !== null && (
                 <span className="block font-sans text-xs font-medium tracking-normal text-muted-foreground">
-                  {daysUntil > 0 ? `Faltam ${daysUntil} dias` : "Prova hoje ou já realizada"}
+                  {daysUntilLabel}
                 </span>
               )}
             </div>

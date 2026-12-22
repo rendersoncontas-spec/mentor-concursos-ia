@@ -17,6 +17,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { chipColors } from "@/lib/a11y/contrast"
+import { pluralize } from "@/lib/plural"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { type ReplanInfoPayload } from "@/application/study-plan/replan/adaptive-replan.service"
 import {
@@ -53,7 +54,7 @@ function getDaySummary(
   disciplinesCount: number,
 ): string {
   if (onShift && scheduleMode !== "normal") return "Escala 24h"
-  if (disciplinesCount > 0) return `${disciplinesCount} matérias`
+  if (disciplinesCount > 0) return pluralize(disciplinesCount, "matéria", "matérias")
   return "Folga"
 }
 
@@ -602,7 +603,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                               </h4>
                               <span className="text-xs tabular-nums text-muted-foreground flex items-center gap-1">
                                 <Clock className="w-3 h-3" />
-                                {disc.durationMinutes} minutos (
+                                {pluralize(disc.durationMinutes, "minuto", "minutos")} (
                                 {formatHoursClean(disc.durationMinutes)})
                               </span>
                             </div>

@@ -9,6 +9,7 @@ import { type DisciplineDetailStats } from "@/application/disciplines/discipline
 import { Button } from "@/components/ui/button"
 import { type CatalogTopicWithSubTopics } from "@/domain/topic-catalog/topic-catalog.types"
 import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
+import { pluralize, pluralWord } from "@/lib/plural"
 
 export interface TopicItem {
   id: number
@@ -131,9 +132,13 @@ export function DisciplineDetailView({
               {accuracyPct === null ? "–" : `${accuracyPct}%`}
             </p>
             <span className="text-[11px] font-semibold">
-              <span className="text-emerald-600">{stats ? `${statsCorrect} acertos` : "–"}</span>
+              <span className="text-emerald-600">
+                {stats ? pluralize(statsCorrect, "acerto", "acertos") : "–"}
+              </span>
               <span className="text-muted-foreground"> · </span>
-              <span className="text-rose-500">{stats ? `${statsWrong} erros` : "–"}</span>
+              <span className="text-rose-500">
+                {stats ? pluralize(statsWrong, "erro", "erros") : "–"}
+              </span>
             </span>
           </div>
         </div>
@@ -145,9 +150,14 @@ export function DisciplineDetailView({
           <div className="flex items-baseline gap-2 flex-wrap">
             <p className="text-2xl font-semibold text-foreground tabular-nums">{progressPercent}%</p>
             <span className="text-[11px] font-semibold">
-              <span className="text-emerald-600">{doneTopics} concluídos</span>
+              <span className="text-emerald-600">
+                {doneTopics} {pluralWord(doneTopics, "concluído", "concluídos")}
+              </span>
               <span className="text-muted-foreground"> · </span>
-              <span className="text-rose-500">{totalTopics - doneTopics} pendentes</span>
+              <span className="text-rose-500">
+                {totalTopics - doneTopics}{" "}
+                {pluralWord(totalTopics - doneTopics, "pendente", "pendentes")}
+              </span>
             </span>
           </div>
         </div>

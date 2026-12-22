@@ -235,8 +235,32 @@ export async function updateStudySessionAction(
   }
 }
 
-export async function deleteStudySessionAction(sessionId: string) {
-  if (isMaintenanceMode()) return { error: "Sistema temporariamente indisponível." }
+/**
+ * P1 item 4 — resultado da exclusão de uma sessão do Histórico.
+ *
+ * `deleted: true` só depois que a linha saiu de study_history (o service
+ * lança se nada foi apagado: sessão inexistente ou de outro usuário nunca
+ * vira sucesso falso). Falhas POSTERIORES à exclusão (rebuild do ciclo,
+ * revalidação, cache de Estatísticas) vão em `warning`, nunca em `error`:
+ * antes elas voltavam como erro, a tela mantinha a sessão na lista com o
+ * diálogo aberto e a nova tentativa caía em "sessão não encontrada" para
+ * sempre — a sessão já tinha sido excluída, mas parecia que não.
+ */
+export type DeleteStudySessionResult = {
+  error: string | null
+  deleted: boolean
+  warning: string | null
+}
+
+export async function deleteStudySessionAction(
+  sessionId: string,
+): Promise<DeleteStudySessionResult> {
+  if (isMaintenanceMode()) {
+    return { error: "Sistema temporariamente indisponível.", deleted: false, warning: null }
+  }
+  if (typeof sessionId !== "string" || sessionId.trim() === "") {
+    return { error: "Sessão inválida.", deleted: false, warning: null }
+  }
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase, { action: "DELETE_STUDY_SESSION", resource: sessionId })
@@ -245,28 +269,62 @@ export async function deleteStudySessionAction(sessionId: string) {
       throw new Error("Usuário não autenticado")
     }
 
+    // Ownership: o service apaga com .eq("id", sessionId).eq("user_id",
+    // effectiveUserId) e lança se nenhuma linha foi removida — sessão de
+    // outro usuário (ou já excluída) não é apagada nem reportada como ok.
     await deleteStudySession(supabase, effectiveUserId, sessionId)
+
+    // Daqui em diante a sessão JÁ foi excluída: qualquer falha abaixo é
+    // aviso de consistência, não erro da exclusão.
+    const warnings: string[] = []
 
     // BUG CRÍTICO CORRIGIDO: esta é a action por trás do botão "Excluir" do
     // Histórico. Antes, ela apagava a linha de study_history e nunca avisava
     // o ciclo — o progresso/extra/cursor ficavam presos ao estudo que não
     // existe mais até algum outro evento disparar um rebuild por acidente.
     // Reconciliar aqui é o que torna a exclusão automaticamente consistente.
-    const cycleResult = await registerStudyToCycle()
+    try {
+      const cycleResult = await registerStudyToCycle()
+      if (!cycleResult.success) {
+        warnings.push(
+          `Sessão excluída, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+        )
+      }
+    } catch (cycleError) {
+      Sentry.captureException(cycleError instanceof Error ? cycleError : new Error(String(cycleError)), {
+        extra: { feature: "historico", step: "delete_cycle_sync" },
+      })
+      warnings.push("Sessão excluída, mas o ciclo não foi atualizado.")
+    }
 
-    for (const path of HISTORY_PATHS) revalidatePath(path)
-    // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
-    // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
-    // desatualizados por até 5 minutos após qualquer mutação de study_history.
-    await invalidateStatisticsCenterCache(effectiveUserId)
+    try {
+      for (const path of HISTORY_PATHS) revalidatePath(path)
+      // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
+      // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
+      // desatualizados por até 5 minutos após qualquer mutação de study_history.
+      await invalidateStatisticsCenterCache(effectiveUserId)
+    } catch (revalidateError) {
+      Sentry.captureException(
+        revalidateError instanceof Error ? revalidateError : new Error(String(revalidateError)),
+        { extra: { feature: "historico", step: "delete_revalidate" } },
+      )
+      warnings.push("Sessão excluída, mas algumas telas podem demorar a atualizar.")
+    }
+
     return {
-      error: cycleResult.success ? null : `Sessão excluída, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+      error: null,
+      deleted: true,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
     }
   } catch (error) {
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       extra: { feature: "historico" },
     })
-    return { error: (error as { message?: string }).message }
+    return {
+      error: (error as { message?: string }).message ?? "Erro ao excluir sessão.",
+      deleted: false,
+      warning: null,
+    }
   }
 }
 
