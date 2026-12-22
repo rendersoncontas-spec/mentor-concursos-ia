@@ -136,12 +136,20 @@ export interface MentorGoalsSection {
 
 export interface MentorEditalSection {
   status: MentorSectionStatus
+  /** Disciplinas do concurso ativo (contagem por status). */
   total: number | null
   completed: number | null
   studying: number | null
   revising: number | null
   notStarted: number | null
+  /**
+   * Percentual do edital: com tópicos cadastrados é a cobertura de
+   * TÓPICOS (topicsCompleted/topicsTotal); sem tópicos, a leitura por
+   * status (completed/total). Nunca misturar as duas contagens no texto.
+   */
   percentage: number | null
+  topicsTotal?: number | null
+  topicsCompleted?: number | null
 }
 
 export interface MentorTargetSection {

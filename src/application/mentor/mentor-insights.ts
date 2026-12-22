@@ -6,6 +6,7 @@ import {
   MIN_SIMULADOS_FOR_EVOLUTION,
 } from "@/application/simulados/study-performance"
 import { formatDurationRaw } from "@/application/study-analytics/engine/stats-engine"
+import { pluralize } from "@/lib/plural"
 import type {
   ContextQuality,
   ContextQualityLevel,
@@ -129,7 +130,7 @@ export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
       disciplineName: null,
       period: period("last_7_days", ctx, 7),
       evidence: { minutes: st.last7.minutes, sessions: st.last7.sessions, studiedDays: st.last7.studiedDays },
-      message: `Você estudou ${formatDurationRaw(st.last7.minutes)} nos últimos 7 dias (${st.last7.sessions} sessões em ${st.last7.studiedDays} dias).`,
+      message: `Você estudou ${formatDurationRaw(st.last7.minutes)} nos últimos 7 dias (${pluralize(st.last7.sessions, "sessão", "sessões")} em ${pluralize(st.last7.studiedDays, "dia", "dias")}).`,
     })
     if (st.previous7 && st.previous7.minutes > 0) {
       const delta = st.last7.minutes - st.previous7.minutes
@@ -151,7 +152,7 @@ export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
         disciplineName: null,
         period: period("all_time", ctx),
         evidence: { lastStudyDate: st.lastStudyDate, daysSinceLastStudy: st.daysSinceLastStudy },
-        message: `Seu último estudo registrado foi em ${brDate(st.lastStudyDate)} (há ${st.daysSinceLastStudy} dias).`,
+        message: `Seu último estudo registrado foi em ${brDate(st.lastStudyDate)} (há ${pluralize(st.daysSinceLastStudy, "dia", "dias")}).`,
       })
     }
   }
@@ -176,7 +177,7 @@ export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
       disciplineName: null,
       period: period("all_time", ctx),
       evidence: { first: sim.firstAccuracy, last: sim.lastAccuracy, change: sim.firstToLastPp, simulados: sim.count, trend: sim.trend },
-      message: `Do primeiro ao último simulado: ${pp(sim.firstToLastPp)} (de ${pct(sim.firstAccuracy)} para ${pct(sim.lastAccuracy)}, ${sim.count} simulados).`,
+      message: `Do primeiro ao último simulado: ${pp(sim.firstToLastPp)} (de ${pct(sim.firstAccuracy)} para ${pct(sim.lastAccuracy)}, ${pluralize(sim.count ?? 0, "simulado", "simulados")}).`,
     })
   }
   const attention = sim.status === "OK" ? sim.bottleneck : null
@@ -281,14 +282,24 @@ export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
 
   const ed = ctx.edital
   if (ed.status === "OK" && ed.total !== null && ed.completed !== null) {
+    // O percentual é cobertura de TÓPICOS quando há tópicos cadastrados e
+    // leitura por status sem tópicos (computeEditalCoverage). O texto
+    // separa as duas métricas para nunca exibir "0 de 1 disciplinas (50%)".
+    const topicsTotal = ed.topicsTotal ?? 0
+    const topicsCompleted = ed.topicsCompleted ?? 0
+    const disciplinesText = `Disciplinas do edital concluídas por status: ${ed.completed} de ${ed.total}`
+    const message =
+      topicsTotal > 0
+        ? `Tópicos do edital concluídos: ${topicsCompleted} de ${topicsTotal} (${pct(ed.percentage ?? 0)}). ${disciplinesText}.`
+        : `${disciplinesText} (${pct(ed.percentage ?? 0)}).`
     add({
       type: "EDITAL_PROGRESS",
       priority: "LOW",
       disciplineId: null,
       disciplineName: null,
       period: period("today", ctx),
-      evidence: { total: ed.total, completed: ed.completed, studying: ed.studying, revising: ed.revising, notStarted: ed.notStarted, percentage: ed.percentage },
-      message: `${ed.completed} de ${ed.total} disciplinas do edital marcadas como concluídas (${pct(ed.percentage ?? 0)}).`,
+      evidence: { total: ed.total, completed: ed.completed, studying: ed.studying, revising: ed.revising, notStarted: ed.notStarted, percentage: ed.percentage, topicsTotal, topicsCompleted },
+      message,
     })
   }
 
@@ -330,15 +341,16 @@ export function buildRecommendationCandidates(ctx: ContextForInsights): MentorRe
   }
 
   const rv = ctx.reviews
-  if (rv.status === "OK" && (rv.overdue ?? 0) >= MENTOR_HIGH_OVERDUE_REVIEWS) {
+  const overdue = rv.overdue
+  if (rv.status === "OK" && overdue !== null && overdue >= MENTOR_HIGH_OVERDUE_REVIEWS) {
     add({
       type: "HIGH_OVERDUE_REVIEWS",
       priority: "HIGH",
       disciplineId: null,
       disciplineName: null,
       period: period("today", ctx),
-      evidence: { overdue: rv.overdue, threshold: MENTOR_HIGH_OVERDUE_REVIEWS, activeItems: rv.activeItems },
-      reason: `${rv.overdue} revisões vencidas (limite: ${MENTOR_HIGH_OVERDUE_REVIEWS}).`,
+      evidence: { overdue, threshold: MENTOR_HIGH_OVERDUE_REVIEWS, activeItems: rv.activeItems },
+      reason: `${pluralize(overdue, "revisão vencida", "revisões vencidas")} (limite: ${MENTOR_HIGH_OVERDUE_REVIEWS}).`,
     })
   }
 

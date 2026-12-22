@@ -475,7 +475,10 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
   const disciplinesUnavailable = snapshot?.dataIssues?.disciplines === true
   const progress = snapshot?.stats?.editalProgress ?? 0
   const completed = snapshot?.stats?.completedTopics ?? 0
-  const total = snapshot?.disciplinesStats?.total ?? 0
+  // O percentual é cobertura de TÓPICOS do concurso ativo; o denominador
+  // tem de ser o total de tópicos, não o de disciplinas (antes exibia
+  // "0 / 1 matéria" ao lado de 50%, misturando as duas contagens).
+  const total = completed + (snapshot?.stats?.pendingTopics ?? 0)
   const progressBadge = disciplinesUnavailable ? "—" : `${progress}%`
   const progressBadgeLong = disciplinesUnavailable ? "—" : `${progress}% Concluído`
   const completedLabel = disciplinesUnavailable ? "—" : String(completed)
@@ -500,7 +503,7 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
           <span className="metric-value text-xl sm:text-2xl text-foreground">
             {completedLabel} <span className="text-xs text-muted-foreground font-semibold">/ {totalLabel}</span>
           </span>
-          <span className="text-[10px] text-muted-foreground font-semibold">{pluralWord(total, "matéria", "matérias")}</span>
+          <span className="text-[10px] text-muted-foreground font-semibold">{pluralWord(total, "tópico", "tópicos")}</span>
         </div>
         <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
           <div
@@ -529,7 +532,7 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
         <div className="flex justify-between text-xs font-semibold text-muted-foreground">
           <span>Cobertura do conteúdo</span>
           <span className="text-foreground tabular-nums font-semibold">
-            {completedLabel} / {totalLabel} {pluralWord(total, "matéria", "matérias")}
+            {completedLabel} / {totalLabel} {pluralWord(total, "tópico", "tópicos")}
           </span>
         </div>
         <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">

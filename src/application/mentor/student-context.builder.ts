@@ -333,6 +333,8 @@ export function buildStudentMentorContext(input: MentorContextInput): StudentMen
       revising: cov.revising,
       notStarted: cov.notStarted,
       percentage: round1(cov.percentage),
+      topicsTotal: cov.topicsTotal,
+      topicsCompleted: cov.topicsCompleted,
     }
   }
 

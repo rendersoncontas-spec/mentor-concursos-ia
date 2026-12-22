@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Metric, MetricStrip } from "@/components/ui/metric"
 import { SectionHeader } from "@/components/ui/section-header"
+import { pluralize, pluralWord } from "@/lib/plural"
 import type {
   ContextQualityLevel,
   MentorInsight,
@@ -88,7 +89,7 @@ export function MentorOverview({ context, analysisSlot }: { context: StudentMent
   let reviewsHint = "Nenhuma revisão cadastrada"
   if (reviews.status === "OK") {
     reviewsValue = String(reviews.overdue ?? 0)
-    reviewsHint = `${reviews.dueToday ?? 0} para hoje · ${reviews.upcoming ?? 0} próximas`
+    reviewsHint = `${reviews.dueToday ?? 0} para hoje · ${reviews.upcoming ?? 0} ${pluralWord(reviews.upcoming ?? 0, "próxima", "próximas")}`
   } else if (reviews.status === "UNAVAILABLE") {
     reviewsHint = "Não foi possível ler as revisões"
   }
@@ -109,7 +110,7 @@ export function MentorOverview({ context, analysisSlot }: { context: StudentMent
           <Metric
             label="Horas estudadas (7 dias)"
             value={minutesText(study.last7?.minutes ?? null)}
-            hint={study.last7 ? `${study.last7.sessions} sessões em ${study.last7.studiedDays} dias` : "Sem estudos registrados"}
+            hint={study.last7 ? `${pluralize(study.last7.sessions, "sessão", "sessões")} em ${pluralize(study.last7.studiedDays, "dia", "dias")}` : "Sem estudos registrados"}
           />
           <Metric
             label="Meta semanal"
