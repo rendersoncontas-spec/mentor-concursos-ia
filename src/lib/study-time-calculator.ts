@@ -1,3 +1,4 @@
+import { sessionMinutes } from "@/application/study-analytics/metrics"
 import { getDayInSaoPaulo, todayKeyInSaoPaulo } from "@/lib/sao-paulo"
 
 export interface RawStudySessionLike {
@@ -112,7 +113,7 @@ export function computeStudyTimeFromHistory(
 
   for (const session of history) {
     if (!session || !session.started_at) continue
-    const mins = Number(session.duration_minutes) || 0
+    const mins = sessionMinutes(session.duration_minutes)
     if (mins <= 0) continue
 
     const dateKey = getDayInSaoPaulo(session.started_at)

@@ -7,6 +7,7 @@ import {
 } from "@/domain/mentor/mentor-ai"
 import type { StudentMentorContext } from "@/domain/mentor/student-mentor-context"
 
+import { takeMentorAICall, type MentorAIRateLimitRepository } from "./mentor-ai-rate-limit"
 import { buildAllowedRefs, parseMentorAIText, validateMentorChatAnswer } from "./mentor-ai-response.validator"
 import { resolveRichText, type MentorAnalysisMemoryStore, type MentorLLMLogEvent, type MentorLLMRuntimeConfig } from "./mentor-analysis.service"
 import { buildMentorLLMInput, sanitizeForLLM } from "./mentor-llm-input"
@@ -14,11 +15,13 @@ import { buildMentorLLMInput, sanitizeForLLM } from "./mentor-llm-input"
 /**
  * Item 8 (P1) — chat do Mentor. Reaproveita TODA a infraestrutura da análise
  * (provedor OpenAI-compatível, contexto mínimo com referências, validador,
- * limites por aluno/hora/dia/global do mesmo store). Diferenças: a pergunta
- * e o histórico vêm do cliente — são entrada NÃO confiável, limitada e
- * saneada aqui, e vão ao modelo como DADOS delimitados, nunca como
- * instrução. Nada da conversa é gravado no banco; o histórico vive no
- * cliente e é reenviado (limitado) a cada pergunta.
+ * limites por aluno/hora/dia/global — A3: contador persistente no banco
+ * quando injetado, com o store em memória como fallback). Diferenças: a
+ * pergunta e o histórico vêm do cliente — são entrada NÃO confiável,
+ * limitada e saneada aqui, e vão ao modelo como DADOS delimitados, nunca
+ * como instrução. Nada da conversa é gravado no banco (só a contagem do
+ * teto, sem conteúdo); o histórico vive no cliente e é reenviado (limitado)
+ * a cada pergunta.
  */
 
 export const MENTOR_CHAT_PROMPT_VERSION = "mentor-chat-v1"
@@ -83,6 +86,8 @@ export interface MentorChatDeps {
   provider: MentorLLMProvider | null
   config: MentorLLMRuntimeConfig | null
   store: MentorAnalysisMemoryStore
+  /** A3: contador persistente dos tetos; ausente/indisponível → memória. */
+  rateLimitRepository?: MentorAIRateLimitRepository | null
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   log?: (event: MentorLLMLogEvent) => void
@@ -109,9 +114,6 @@ export async function generateMentorChatAnswer(
   const provider = deps.provider
   const config = deps.config
 
-  // Mesmo teto da análise (hora/dia/global): chat não é um caminho para
-  // gastar além do limite configurado — importante no free tier.
-  const permit = deps.store.takeCall(userId, now(), config)
   const { input: llmInput, refs } = buildMentorLLMInput(context)
   const base = {
     provider: provider.name,
@@ -121,6 +123,14 @@ export async function generateMentorChatAnswer(
     contextMs: null,
     inputChars: JSON.stringify(llmInput).length + input.question.length,
   }
+  // Mesmo teto da análise (hora/dia/global): chat não é um caminho para
+  // gastar além do limite configurado — importante no free tier. A3:
+  // contador persistente quando injetado; memória como fallback.
+  const permit = await takeMentorAICall({
+    input: { userId, nowMs: now(), limits: config },
+    repository: deps.rateLimitRepository,
+    memory: deps.store,
+  })
   if (!permit.ok) {
     log({ ...base, outcome: "local_rate_limited", durationMs: 0, attempts: 0, outputChars: 0, limitScope: permit.scope })
     return { status: "RATE_LIMITED", retryAfterSeconds: permit.retryAfterSeconds, scope: permit.scope }

@@ -21,6 +21,12 @@ const profileAction = fs.readFileSync(
   path.join(process.cwd(), "src", "application", "profile", "profile.action.ts"),
   "utf-8",
 )
+// A3: a validação de UF (e do payload inteiro) mora no sanitizador puro,
+// chamado pela action antes de qualquer efeito colateral.
+const profileValidation = fs.readFileSync(
+  path.join(process.cwd(), "src", "application", "profile", "profile-validation.ts"),
+  "utf-8",
+)
 
 describe("P2 item 14 — Minha Conta", () => {
   it("select de UF vem das 27 UFs, sem a lista fixa antiga", () => {
@@ -62,8 +68,9 @@ describe("P2 item 14 — Minha Conta", () => {
   })
 
   it("servidor valida a UF e confere que o perfil realmente persistiu", () => {
-    assert.match(profileAction, /isBrazilUf\(normalizedUf\)/)
-    assert.match(profileAction, /UF inválida/)
+    assert.match(profileValidation, /isBrazilUf\(normalizedUf\)/)
+    assert.match(profileValidation, /UF inválida/)
+    assert.match(profileAction, /sanitizeProfileUpdate\(input/)
     // UPDATE confere linhas; sem linha do perfil, cria em vez de fingir sucesso.
     assert.match(profileAction, /const \{ data: updatedRows, error \} = await supabase/)
     assert.match(profileAction, /updatedRows\.length === 0/)

@@ -54,8 +54,12 @@ describe("Fase I.8 — WidgetProgressoEdital distingue falha de disciplinas de e
     assert.match(body, /snapshot\?\.dataIssues\?\.disciplines === true/)
   })
   it("badges e barra de progresso usam o fallback seguro só quando indisponível", () => {
-    assert.match(body, /progressBadge = disciplinesUnavailable \? "—"/)
-    assert.match(body, /progressBarPct = disciplinesUnavailable \? 0 : progress/)
+    // A1: sem tópicos cadastrados também não há base — progress é null
+    // e o badge mostra "—" (nunca 0% inventado); a barra só zera quando
+    // indisponível ou sem base, senão é o progresso real.
+    assert.match(body, /const progress = total > 0 \? \(snapshot\?\.stats\?\.editalProgress \?\? null\) : null/)
+    assert.match(body, /progressBadge =\s*disciplinesUnavailable \|\| progress === null \? "—" : formatPercentPtBr\(progress\)/)
+    assert.match(body, /progressBarPct = disciplinesUnavailable \? 0 : \(progress \?\? 0\)/)
   })
 })
 

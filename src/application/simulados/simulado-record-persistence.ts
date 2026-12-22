@@ -16,7 +16,37 @@ type Supabase = SupabaseClient
 
 const UNIQUE_VIOLATION = "23505"
 
-function buildPayload(userId: string, r: NormalizedSimuladoRecord) {
+/**
+ * Coluna inexistente: PGRST204 (PostgREST, coluna fora do schema cache) ou
+ * 42703 (Postgres, undefined_column). É o erro de gravar max_score/
+ * cutoff_score antes de a migração 20261222 ser aplicada.
+ */
+const MISSING_COLUMN_CODES = new Set(["PGRST204", "42703"])
+
+function isMissingColumnError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === "string" && MISSING_COLUMN_CODES.has(code)
+}
+
+/** Aviso honesto (padrão A2): gravou, mas máxima/corte ficaram de fora. */
+const SCORE_COLUMNS_WARNING =
+  "Simulado salvo, mas nota máxima/corte não foram gravados — migração pendente."
+
+function hasScoreColumns(r: NormalizedSimuladoRecord): boolean {
+  return (
+    (r.maxScore !== null && r.maxScore !== undefined) ||
+    (r.cutoffScore !== null && r.cutoffScore !== undefined)
+  )
+}
+
+function buildPayload(
+  userId: string,
+  r: NormalizedSimuladoRecord,
+  // Sem máxima/corte informados, as colunas são omitidas: salvar não
+  // depende da migração. A edição força a inclusão só para LIMPAR valores
+  // antigos (null/null sobre um registro que tinha máxima/corte).
+  includeScoreColumns: boolean = hasScoreColumns(r),
+) {
   // Pontuação líquida (regra CEBRASPE): calculada no servidor como fonte de verdade.
   const netScore =
     r.scoringRule === "CEBRASPE"
@@ -48,6 +78,7 @@ function buildPayload(userId: string, r: NormalizedSimuladoRecord) {
     net_score: netScore,
     net_percentage: netScore !== null ? netAccuracyOf(netScore, r.totalQuestions) : null,
     penalty_score: r.penaltyScore,
+    ...(includeScoreColumns ? { max_score: r.maxScore ?? null, cutoff_score: r.cutoffScore ?? null } : {}),
     style: "Múltipla Escolha",
     status: "FINISHED",
     updated_at: new Date().toISOString(),
@@ -64,7 +95,8 @@ function subjectRows(simuladoId: string, userId: string, r: NormalizedSimuladoRe
     correct_count: s.correctCount,
     wrong_count: s.wrongCount,
     blank_count: s.blankCount,
-    weight: 1.0,
+    // Peso real informado (normalizado: ausente já virou 1 na validação).
+    weight: s.weight ?? 1,
   }))
 }
 
@@ -91,45 +123,116 @@ export async function updateRecord(
   userId: string,
   simuladoId: string,
   r: NormalizedSimuladoRecord,
-): Promise<string | null> {
+): Promise<{ error: string | null; warning?: string }> {
   const { data: oldRows, error: oldErr } = await supabase
     .from("simulado_disciplines")
     .select("id")
     .eq("simulado_id", simuladoId)
     .eq("user_id", userId)
-  if (oldErr) return "Não foi possível atualizar o simulado. Tente novamente."
+  if (oldErr) return { error: "Não foi possível atualizar o simulado. Tente novamente." }
   const oldIds = (oldRows ?? []).map((row) => (row as { id: string }).id)
+
+  // Máxima/corte: com valores informados, as colunas vão no payload. Sem
+  // valores, só vão se o registro antigo TINHA máxima/corte (limpar de
+  // verdade, gravando null) — sem isso, salvar nem depende da migração.
+  // Coluna inexistente nessa leitura = migração pendente e, portanto,
+  // nenhum valor antigo para limpar.
+  let includeScoreColumns = hasScoreColumns(r)
+  if (!includeScoreColumns) {
+    const { data: oldScore, error: oldScoreErr } = await supabase
+      .from("simulados")
+      .select("max_score, cutoff_score")
+      .eq("id", simuladoId)
+      .eq("user_id", userId)
+      .is("mode", null)
+      .maybeSingle()
+    if (oldScoreErr && !isMissingColumnError(oldScoreErr)) {
+      return { error: "Não foi possível atualizar o simulado. Nada foi alterado." }
+    }
+    const old = oldScore as { max_score?: unknown; cutoff_score?: unknown } | null
+    includeScoreColumns =
+      !!old &&
+      ((old.max_score !== null && old.max_score !== undefined) ||
+        (old.cutoff_score !== null && old.cutoff_score !== undefined))
+  }
 
   let newIds: string[] = []
   const rows = subjectRows(simuladoId, userId, r)
   if (rows.length > 0) {
     const { data: inserted, error: insErr } = await supabase.from("simulado_disciplines").insert(rows).select("id")
-    if (insErr) return "Não foi possível salvar as matérias. Nada foi alterado."
     newIds = (inserted ?? []).map((row) => (row as { id: string }).id)
+    // A2 frente 5: insert parcial das matérias novas não segue como se
+    // estivesse tudo gravado — desfaz o que entrou e avisa.
+    if (insErr || newIds.length !== rows.length) {
+      if (newIds.length > 0) {
+        await supabase.from("simulado_disciplines").delete().in("id", newIds).eq("user_id", userId)
+      }
+      return { error: "Não foi possível salvar as matérias. Nada foi alterado." }
+    }
   }
 
-  const { error: updErr } = await supabase
-    .from("simulados")
-    .update(buildPayload(userId, r))
-    .eq("id", simuladoId)
-    .eq("user_id", userId)
-    .is("mode", null)
-  if (updErr) {
+  const updateHeader = (includeScore: boolean) =>
+    supabase
+      .from("simulados")
+      .update(buildPayload(userId, r, includeScore))
+      .eq("id", simuladoId)
+      .eq("user_id", userId)
+      .is("mode", null)
+      .select("id")
+  let { data: updatedHeader, error: updErr } = await updateHeader(includeScoreColumns)
+  let scoreWarning: string | undefined
+  if (updErr && includeScoreColumns && hasScoreColumns(r) && isMissingColumnError(updErr)) {
+    // Migração pendente: repete SEM máxima/corte (as matérias novas já
+    // gravadas continuam valendo; nada duplica) e avisa com honestidade.
+    const retry = await updateHeader(false)
+    updatedHeader = retry.data
+    updErr = retry.error
+    if (!updErr && updatedHeader && updatedHeader.length > 0) scoreWarning = SCORE_COLUMNS_WARNING
+  } else if (updErr && includeScoreColumns && !hasScoreColumns(r) && isMissingColumnError(updErr)) {
+    // Limpeza de valores antigos sem as colunas no banco: não há o que
+    // limpar (a leitura acima só achou valores se as colunas existem),
+    // então repete sem elas, sem aviso.
+    const retry = await updateHeader(false)
+    updatedHeader = retry.data
+    updErr = retry.error
+  }
+  // Zero linhas: o registro sumiu entre a conferência e a gravação.
+  // Sem esta checagem, as matérias antigas eram apagadas e a resposta
+  // era sucesso de uma atualização que não aconteceu.
+  if (updErr || !updatedHeader || updatedHeader.length === 0) {
     if (newIds.length > 0) {
       await supabase.from("simulado_disciplines").delete().in("id", newIds).eq("user_id", userId)
     }
-    return "Não foi possível atualizar o simulado. Nada foi alterado."
+    return {
+      error: updErr
+        ? "Não foi possível atualizar o simulado. Nada foi alterado."
+        : "Simulado não encontrado.",
+    }
   }
 
   if (oldIds.length > 0) {
-    const { error: delErr } = await supabase
+    const { data: deletedOld, error: delErr } = await supabase
       .from("simulado_disciplines")
       .delete()
       .in("id", oldIds)
       .eq("user_id", userId)
-    if (delErr) return "O simulado foi atualizado, mas as matérias antigas não puderam ser removidas. Tente salvar de novo."
+      .select("id")
+    if (delErr || !deletedOld || deletedOld.length !== oldIds.length) {
+      // Sucesso parcial pós-escrita: o simulado JÁ foi atualizado, então
+      // é warning — erro aqui faria o usuário salvar de novo achando que
+      // nada gravou (e duplicar matérias).
+      return {
+        error: null,
+        warning: [
+          scoreWarning,
+          "Simulado atualizado, mas as matérias antigas não puderam ser removidas e podem aparecer duplicadas.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      }
+    }
   }
-  return null
+  return { error: null, ...(scoreWarning !== undefined ? { warning: scoreWarning } : {}) }
 }
 
 export async function saveSimuladoRecord(
@@ -137,7 +240,7 @@ export async function saveSimuladoRecord(
   userId: string,
   input: SimuladoRecordInput,
   todayKey: string,
-): Promise<{ data: { id: string } | null; error: string | null }> {
+): Promise<{ data: { id: string } | null; error: string | null; warning?: string }> {
   const normalized = normalizeSimuladoRecordInput(input, todayKey)
   if (!normalized.ok) return { data: null, error: normalized.error }
   const record = normalized.value
@@ -161,25 +264,48 @@ export async function saveSimuladoRecord(
     if (!isUuid(input.id) || !(await findOwnRecord(supabase, userId, input.id))) {
       return { data: null, error: "Simulado não encontrado." }
     }
-    const err = await updateRecord(supabase, userId, input.id, record)
-    if (err) return { data: null, error: err }
-    return { data: { id: input.id }, error: null }
+    const updated = await updateRecord(supabase, userId, input.id, record)
+    if (updated.error) return { data: null, error: updated.error }
+    return {
+      data: { id: input.id },
+      error: null,
+      ...(updated.warning !== undefined ? { warning: updated.warning } : {}),
+    }
   }
 
   // ── CRIAR (idempotente por requestId) ────────────────────────────────
   const requestId = isUuid(input.requestId) ? input.requestId : null
   if (requestId && (await findOwnRecord(supabase, userId, requestId))) {
     // Reenvio do mesmo formulário: atualiza com os valores mais recentes.
-    const err = await updateRecord(supabase, userId, requestId, record)
-    if (err) return { data: null, error: err }
-    return { data: { id: requestId }, error: null }
+    const updated = await updateRecord(supabase, userId, requestId, record)
+    if (updated.error) return { data: null, error: updated.error }
+    return {
+      data: { id: requestId },
+      error: null,
+      ...(updated.warning !== undefined ? { warning: updated.warning } : {}),
+    }
   }
 
-  const { data: created, error: createErr } = await supabase
-    .from("simulados")
-    .insert({ ...buildPayload(userId, record), ...(requestId ? { id: requestId } : {}), created_at: new Date().toISOString() })
-    .select("id")
-    .single()
+  const insertHeader = (includeScore: boolean) =>
+    supabase
+      .from("simulados")
+      .insert({
+        ...buildPayload(userId, record, includeScore),
+        ...(requestId ? { id: requestId } : {}),
+        created_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single()
+  let { data: created, error: createErr } = await insertHeader(hasScoreColumns(record))
+  let scoreWarning: string | undefined
+  if (createErr && hasScoreColumns(record) && isMissingColumnError(createErr)) {
+    // Migração pendente: a primeira tentativa não gravou nada, então
+    // repetir sem máxima/corte (mesmo requestId) não duplica o registro.
+    const retry = await insertHeader(false)
+    created = retry.data
+    createErr = retry.error
+    if (!createErr && created) scoreWarning = SCORE_COLUMNS_WARNING
+  }
   if (createErr || !created) {
     // Corrida com um reenvio simultâneo do mesmo formulário: o outro venceu.
     if (requestId && (createErr as { code?: string } | null)?.code === UNIQUE_VIOLATION && (await findOwnRecord(supabase, userId, requestId))) {
@@ -191,16 +317,35 @@ export async function saveSimuladoRecord(
 
   const rows = subjectRows(simuladoId, userId, record)
   if (rows.length > 0) {
-    const { error: subjectsErr } = await supabase.from("simulado_disciplines").insert(rows)
-    if (subjectsErr) {
+    const { data: insertedSubjects, error: subjectsErr } = await supabase
+      .from("simulado_disciplines")
+      .insert(rows)
+      .select("id")
+    if (subjectsErr || !insertedSubjects || insertedSubjects.length !== rows.length) {
       // Desfaz o cabeçalho: um registro sem as matérias informadas não é salvo
       // pela metade, e o reenvio (mesmo requestId) cria tudo de novo.
-      await supabase.from("simulados").delete().eq("id", simuladoId).eq("user_id", userId)
-      return { data: null, error: "Erro ao salvar as matérias. O simulado não foi registrado; tente novamente." }
+      const { data: rolledBack } = await supabase
+        .from("simulados")
+        .delete()
+        .eq("id", simuladoId)
+        .eq("user_id", userId)
+        .select("id")
+      const rollbackNote =
+        rolledBack && rolledBack.length > 0
+          ? ""
+          : " Um registro incompleto pode ter ficado na lista; exclua-o antes de tentar de novo."
+      return {
+        data: null,
+        error: `Erro ao salvar as matérias. O simulado não foi registrado; tente novamente.${rollbackNote}`,
+      }
     }
   }
 
-  return { data: { id: simuladoId }, error: null }
+  return {
+    data: { id: simuladoId },
+    error: null,
+    ...(scoreWarning !== undefined ? { warning: scoreWarning } : {}),
+  }
 }
 
 /** Exclui só o próprio registro manual. Nada removido = "não encontrado". */

@@ -14,6 +14,7 @@ import {
   SUPPORT_SESSION_MAX_AGE_SECONDS,
   decideAdminReadAccess,
   decideSupportAccess,
+  endOwnActiveSupportSessions,
   requireAdmin,
   requireModeratorOrAdmin,
   resolveTargetRoleForAuthorization,
@@ -398,12 +399,17 @@ export async function startSupportSessionAction(
       }
     }
 
-    // Encerrar qualquer sessão de suporte anterior deste operador
-    await supabase
-      .from("support_sessions")
-      .update({ status: "ENDED", ended_at: new Date().toISOString() })
-      .eq("moderator_id", operator.id)
-      .eq("status", "ACTIVE")
+    // Encerrar qualquer sessão de suporte anterior deste operador.
+    // A0 item 3: erro aqui aborta a abertura (fail-closed) em vez de
+    // deixar sessões ACTIVE acumuladas do mesmo operador.
+    try {
+      await endOwnActiveSupportSessions(supabase, operator.id)
+    } catch (endPreviousError) {
+      Sentry.captureException(endPreviousError, {
+        extra: { feature: "admin", step: "start_support_end_previous" },
+      })
+      return { ok: false, error: "Não foi possível encerrar a sessão de suporte anterior. Tente novamente." }
+    }
 
     // Criar nova sessão de suporte com expiração de 30 minutos
     const sessionToken = crypto.randomBytes(32).toString("hex")
@@ -424,8 +430,10 @@ export async function startSupportSessionAction(
     }
 
     // Registrar log de auditoria.
-    // A1.2: o modal promete que a sessão será registrada; falha aqui retorna
-    // erro ANTES de entregar o cookie — sem sessão utilizável sem trilha.
+    // A1.2/A0 item 3: auditoria BLOQUEANTE — o modal promete que a sessão
+    // será registrada; falha aqui encerra a sessão recém-criada no banco
+    // (rollback) e retorna erro ANTES de entregar o cookie. Sem trilha,
+    // sem suporte: nenhuma sessão ACTIVE utilizável fica para trás.
     // Retry posterior é seguro (sessões anteriores são encerradas acima).
     const { error: auditError } = await supabase.from("audit_logs").insert({
       actor_user_id: operator.id,
@@ -436,6 +444,19 @@ export async function startSupportSessionAction(
 
     if (auditError) {
       Sentry.captureException(auditError, { extra: { feature: "admin", step: "start_support_audit" } })
+      const { error: rollbackError } = await supabase
+        .from("support_sessions")
+        .update({ status: "ENDED", ended_at: new Date().toISOString() })
+        .eq("session_token", sessionToken)
+        .eq("moderator_id", operator.id)
+        .eq("status", "ACTIVE")
+      if (rollbackError) {
+        // Mesmo se o rollback falhar, o token nunca foi entregue e, com o
+        // token obrigatório (auth-guard), a sessão órfã não é utilizável.
+        Sentry.captureException(rollbackError, {
+          extra: { feature: "admin", step: "start_support_audit_rollback" },
+        })
+      }
       return { ok: false, error: "Não foi possível registrar a sessão de suporte. Tente novamente." }
     }
 
@@ -475,34 +496,34 @@ export async function endSupportSessionAction(): Promise<{ ok: boolean; error: s
     }
 
     const cookieStore = await cookies()
-    const sessionToken = cookieStore.get(SUPPORT_SESSION_COOKIE_NAME)?.value
 
-    if (sessionToken) {
-      const { data: session } = await supabase
-        .from("support_sessions")
-        .select("id, target_user_id")
-        .eq("session_token", sessionToken)
-        // A1.1: só a sessão do próprio operador (defesa em profundidade
-        // além do token imprevisível e da RLS).
-        .eq("moderator_id", operator.id)
-        .maybeSingle()
+    // A0 item 3: encerrar NÃO depende do cookie. Mesmo com cookie ausente,
+    // expirado ou inválido, as sessões ACTIVE do próprio operador são
+    // encerradas no banco. Segurança: endOwnActiveSupportSessions filtra
+    // sempre por moderator_id = operador autenticado (A1.1), então nunca
+    // encerra sessão de outro operador. Erro no banco retorna erro sem
+    // anunciar sucesso (o cookie só é limpo depois do encerramento).
+    let endedSessions: { id: string; targetUserId: string }[]
+    try {
+      endedSessions = await endOwnActiveSupportSessions(supabase, operator.id)
+    } catch (endError) {
+      Sentry.captureException(endError, { extra: { feature: "admin", step: "end_support_session" } })
+      return { ok: false, error: "Não foi possível encerrar a sessão de suporte no banco. Tente novamente." }
+    }
 
-      await supabase
-        .from("support_sessions")
-        .update({ status: "ENDED", ended_at: new Date().toISOString() })
-        .eq("session_token", sessionToken)
-        .eq("moderator_id", operator.id)
-
-      if (session) {
-        // A1.2: encerramento é limpeza idempotente — audit aqui é best-effort
-        // documentado (a sessão já foi encerrada acima; falhar a saída por
-        // causa do log prenderia o operador no modo suporte).
-        await supabase.from("audit_logs").insert({
-          actor_user_id: operator.id,
-          target_user_id: session.target_user_id,
-          action: "SUPPORT_SESSION_ENDED",
-          metadata: { sessionId: session.id },
-        })
+    for (const session of endedSessions) {
+      // A1.2: encerramento é limpeza idempotente — audit aqui é best-effort
+      // documentado (a sessão já foi encerrada acima; falhar a saída por
+      // causa do log prenderia o operador no modo suporte). A auditoria
+      // bloqueante vale para INICIAR e USAR o suporte, não para sair dele.
+      const { error: auditError } = await supabase.from("audit_logs").insert({
+        actor_user_id: operator.id,
+        target_user_id: session.targetUserId,
+        action: "SUPPORT_SESSION_ENDED",
+        metadata: { sessionId: session.id },
+      })
+      if (auditError) {
+        Sentry.captureException(auditError, { extra: { feature: "admin", step: "end_support_audit" } })
       }
     }
 

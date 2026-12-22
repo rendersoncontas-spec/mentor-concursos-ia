@@ -52,6 +52,10 @@ interface Props {
 export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Props) {
   const [openIndex, setOpenIndex] = useState<number | null>(0)
   const [busyQuestion, setBusyQuestion] = useState<string | null>(null)
+  // A4 frente 3: tópicos e gabarito com janela (total visível no
+  // cabeçalho/rodapé), sem renderizar a prova inteira de uma vez.
+  const [visibleTopicCount, setVisibleTopicCount] = useState(10)
+  const [visibleQuestionCount, setVisibleQuestionCount] = useState(10)
 
   const { header, byDiscipline, byTopic, questions, timeStats, insights, trend } = payload
   const scoreMeta = header.score ? SCORE_META[header.score] : null
@@ -67,9 +71,10 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
   const answered = header.totalCorrect + header.totalWrong
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      {/* Hero */}
-      <div className="rounded-xl border bg-card p-6">
+    <div className="space-y-5 max-w-4xl mx-auto">
+      {/* Hero — A4 frente 3: token das demais telas (seção space-y-5,
+          cartão p-4 rounded-lg), sem respiro duplicado no fim. */}
+      <div className="rounded-lg border bg-card p-4">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1">
             <p className="text-[13px] text-foreground font-semibold">Resultado</p>
@@ -93,7 +98,7 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
         </div>
 
         {/* Stats row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
           <StatCard icon={<Check className={`h-4 w-4 ${TONE.positive}`} />} label="Acertos" value={header.totalCorrect} />
           <StatCard icon={<X className={`h-4 w-4 ${TONE.negative}`} />} label="Erros" value={header.totalWrong} />
           <StatCard icon={<Minus className="h-4 w-4 text-muted-foreground" />} label="Brancos" value={header.totalBlank} />
@@ -101,7 +106,7 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
         </div>
 
         {/* Progress + insights + trends */}
-        <div className="mt-5 space-y-4">
+        <div className="mt-4 space-y-4">
           <div className="space-y-1.5">
             <div className="type-label flex justify-between">
               <span>Desempenho</span>
@@ -153,13 +158,13 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
 
       {/* Por disciplina */}
       {byDiscipline.length > 0 && (
-        <section className="rounded-xl border bg-card p-5 space-y-3">
+        <section className="rounded-lg border bg-card p-4 space-y-3">
           <h3 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
             <ListChecks className="h-4 w-4" /> Por disciplina
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className={cn("grid grid-cols-1 gap-2.5", byDiscipline.length > 1 && "sm:grid-cols-2")}>
             {byDiscipline.map((d) => (
-              <div key={d.disciplineId ?? d.disciplineName} className="rounded-xl border p-3 space-y-2">
+              <div key={d.disciplineId ?? d.disciplineName} className="rounded-lg border p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold truncate" title={d.disciplineName}>{d.disciplineName}</span>
                   <Badge variant="outline" className="text-[11px] tabular-nums shrink-0">
@@ -180,12 +185,12 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
 
       {/* Por tópico */}
       {byTopic.length > 0 && (
-        <section className="rounded-xl border bg-card p-5 space-y-3">
+        <section className="rounded-lg border bg-card p-4 space-y-3">
           <h3 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
             <BookOpenCheck className="h-4 w-4" /> Por tópico
           </h3>
           <div className="space-y-1.5">
-            {byTopic.map((t, i) => (
+            {byTopic.slice(0, visibleTopicCount).map((t, i) => (
               <div key={`${t.topicId ?? "null"}-${i}`} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 bg-muted/30">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold truncate" title={t.topicName ?? "Sem tópico"}>{t.topicName ?? "Sem tópico"}</p>
@@ -197,11 +202,27 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
               </div>
             ))}
           </div>
+          {byTopic.length > visibleTopicCount && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground tabular-nums">
+                Mostrando {Math.min(visibleTopicCount, byTopic.length)} de{" "}
+                {pluralize(byTopic.length, "tópico", "tópicos")}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setVisibleTopicCount((count) => count + 10)}
+              >
+                Mostrar mais tópicos
+              </Button>
+            </div>
+          )}
         </section>
       )}
 
       {/* Revisão de questões */}
-      <section className="rounded-xl border bg-card p-5 space-y-3">
+      <section className="rounded-lg border bg-card p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
             <BookOpenCheck className="h-4 w-4" /> Gabarito comentado
@@ -210,12 +231,12 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
         </div>
 
         <div className="space-y-2">
-          {questions.map((q, index) => {
+          {questions.slice(0, visibleQuestionCount).map((q, index) => {
             const open = openIndex === index
             const correct = q.isCorrect === true
             const wrong = q.isCorrect === false
             return (
-              <div key={q.questionId} className="rounded-xl border overflow-hidden">
+              <div key={q.questionId} className="rounded-lg border overflow-hidden">
                 <button
                   type="button"
                   aria-expanded={open}
@@ -323,38 +344,54 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
             )
           })}
         </div>
+        {questions.length > visibleQuestionCount && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              Mostrando {Math.min(visibleQuestionCount, questions.length)} de{" "}
+              {pluralize(questions.length, "questão", "questões")}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setVisibleQuestionCount((count) => count + 10)}
+            >
+              Mostrar mais questões
+            </Button>
+          </div>
+        )}
       </section>
 
       {/* Time stats */}
-      <section className="rounded-xl border bg-card p-5 space-y-2">
+      <section className="rounded-lg border bg-card p-4 space-y-3">
         <h3 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
           <Clock className="h-4 w-4" /> Tempo
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-          <div className="rounded-xl bg-muted/40 p-3">
+          <div className="rounded-lg bg-muted/40 p-3">
             <p className="text-lg font-semibold tabular-nums">{timeStats.totalSeconds > 0 ? formatTimer(timeStats.totalSeconds) : "—"}</p>
             <p className="type-label mt-0.5">Total</p>
           </div>
-          <div className="rounded-xl bg-muted/40 p-3">
+          <div className="rounded-lg bg-muted/40 p-3">
             <p className="text-lg font-semibold tabular-nums">{timeStats.avgPerQuestionSeconds ?? "—"}s</p>
             <p className="type-label mt-0.5">Por questão</p>
           </div>
-          <div className="rounded-xl bg-muted/40 p-3">
+          <div className="rounded-lg bg-muted/40 p-3">
             <p className={`text-lg font-semibold tabular-nums ${TONE.positive}`}>{timeStats.avgPerCorrectSeconds ?? "—"}s</p>
             <p className="type-label mt-0.5">Por acerto</p>
           </div>
-          <div className="rounded-xl bg-muted/40 p-3">
+          <div className="rounded-lg bg-muted/40 p-3">
             <p className={`text-lg font-semibold tabular-nums ${TONE.negative}`}>{timeStats.avgPerWrongSeconds ?? "—"}s</p>
             <p className="type-label mt-0.5">Por erro</p>
           </div>
         </div>
       </section>
 
-      <div className="flex flex-wrap justify-center gap-3 pb-6">
-        <Button onClick={onNewSimulado} className="rounded-xl font-semibold h-10 px-6 bg-primary hover:bg-primary/90">
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button onClick={onNewSimulado} className="rounded-lg font-semibold h-10 px-6 bg-primary hover:bg-primary/90">
           Novo Simulado
         </Button>
-        <Button variant="outline" onClick={onSeeHistory} className="rounded-xl font-semibold h-9 px-4">
+        <Button variant="outline" onClick={onSeeHistory} className="rounded-lg font-semibold h-10 px-4">
           Ver histórico
         </Button>
       </div>
@@ -364,7 +401,7 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
 
 function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
-    <div className="rounded-xl bg-muted/40 p-3 flex items-center gap-3">
+    <div className="rounded-lg bg-muted/40 p-3 flex items-center gap-3">
       <span className="shrink-0">{icon}</span>
       <div>
         <p className="text-lg font-semibold tabular-nums leading-tight">{value}</p>

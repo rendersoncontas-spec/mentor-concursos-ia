@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { pickNextDisciplineColor } from "@/application/disciplines/discipline-color.service"
+import { CatalogQuotaTracker } from "@/application/topic-catalog/catalog-quota.service"
 import { canonicalDisciplineKey } from "@/domain/disciplines/discipline-naming"
+import { validateCatalogName, type CatalogKind } from "@/domain/topic-catalog/catalog-quota"
 import { sameNormalized } from "@/features/edital-importer/lib/normalize"
 
 import type { EditalImportConfirmPayload } from "./types"
@@ -9,6 +11,43 @@ import type { EditalImportConfirmPayload } from "./types"
 const MAX_DISCIPLINES = 200
 const MAX_TOPICS_PER_DISCIPLINE = 500
 const MAX_SUBTOPICS_PER_TOPIC = 300
+
+/**
+ * A3 (item 7): autor do import para cota/autoria do catálogo global.
+ * Sem autor (chamadas legadas/testes) o comportamento é o anterior;
+ * a action de import sempre passa o usuário real.
+ */
+export interface CatalogImportAuthor {
+  userId: string
+  /** Moderador/admin: isento da cota, autoria registrada mesmo assim. */
+  exempt?: boolean
+}
+
+interface CatalogWriteContext {
+  tracker: CatalogQuotaTracker | null
+  authorId: string | null
+}
+
+/**
+ * Antes de inserir linha global NOVA: valida conteúdo e confere a cota
+ * (lança `CatalogQuotaError` se estourar — nada daquela linha é escrito;
+ * o parcial anterior já criado é idempotente no retry). Nome de
+ * disciplina do import usa o teto de 320 do payload (o teto de 120 é
+ * da criação manual), por isso valida como "topic".
+ */
+function beforeCatalogCreate(
+  ctx: CatalogWriteContext | undefined,
+  kind: CatalogKind,
+  name: string,
+): void {
+  const validation = validateCatalogName(kind === "discipline" ? "topic" : kind, name)
+  if (!validation.ok) throw new Error(validation.error)
+  ctx?.tracker?.beforeCreate(kind, validation.name)
+}
+
+function isMissingCreatedByError(error: { message?: string } | null): boolean {
+  return !!error && /created_by|column|schema cache/.test(error.message ?? "")
+}
 
 function dateBRToISO(dateBR: string | undefined): string | null {
   if (!dateBR) return null
@@ -21,6 +60,7 @@ async function resolveDiscipline(
   supabase: SupabaseClient,
   name: string,
   known: { id: string; name: string }[],
+  ctx?: CatalogWriteContext,
 ): Promise<{ id: string; isNew: boolean }> {
   const exact = known.find((d) => sameNormalized(d.name, name))
   if (exact) return { id: exact.id, isNew: false }
@@ -54,32 +94,33 @@ async function resolveDiscipline(
     return { id: found.id, isNew: false }
   }
 
+  // A3: só linha genuinamente nova consome cota (dedupe acima não).
+  beforeCatalogCreate(ctx, "discipline", name)
   const color = await pickNextDisciplineColor(supabase)
-  const base = { name: name.trim(), area: "Geral", ...(color ? { color_hex: color } : {}) }
-  const withKey = await supabase
-    .from("disciplines")
-    .insert({ ...base, name_key: key })
-    .select("id, name")
-    .maybeSingle()
-
-  if (!withKey.error && withKey.data) {
-    known.push(withKey.data)
-    return { id: withKey.data.id, isNew: true }
+  const base: Record<string, unknown> = {
+    name: name.trim(),
+    area: "Geral",
+    ...(color ? { color_hex: color } : {}),
   }
-
-  // Pré-migration (sem name_key) ou corrida: insere sem a chave e resolve.
-  if (withKey.error) {
-    const legacy = await supabase.from("disciplines").insert(base).select("id, name").maybeSingle()
-    if (!legacy.error && legacy.data) {
-      known.push(legacy.data)
-      return { id: legacy.data.id, isNew: true }
+  const author = ctx?.authorId ? { created_by: ctx.authorId } : {}
+  // Variantes: completa → sem created_by → legada sem name_key. Só desce
+  // em erro de coluna ausente (migration pendente).
+  const variants: Record<string, unknown>[] = [
+    { ...base, name_key: key, ...author },
+    { ...base, name_key: key },
+    { ...base, ...author },
+    base,
+  ]
+  for (const [index, payload] of variants.entries()) {
+    const attempt = await supabase.from("disciplines").insert(payload).select("id, name").maybeSingle()
+    if (!attempt.error && attempt.data) {
+      known.push(attempt.data)
+      return { id: attempt.data.id, isNew: true }
     }
-  }
-
-  const inserted = !withKey.error ? withKey.data : null
-  if (inserted) {
-    known.push(inserted)
-    return { id: inserted.id, isNew: true }
+    const missingColumn =
+      attempt.error &&
+      (isMissingCreatedByError(attempt.error) || /name_key|column|schema cache/.test(attempt.error.message ?? ""))
+    if (!missingColumn || index === variants.length - 1) break
   }
 
   const { data: retry } = await supabase
@@ -103,6 +144,7 @@ async function ensureTopic(
   disciplineId: string,
   title: string,
   known: { id: string; disciplineId: string; name: string }[],
+  ctx?: CatalogWriteContext,
 ): Promise<string> {
   const exact = known.find(
     (t) => t.disciplineId === disciplineId && sameNormalized(t.name, title),
@@ -119,11 +161,25 @@ async function ensureTopic(
     return found.id
   }
 
-  const { data: inserted } = await supabase
+  beforeCatalogCreate(ctx, "topic", title)
+  const topicPayload: Record<string, unknown> = {
+    discipline_id: disciplineId,
+    name: title,
+    ...(ctx?.authorId ? { created_by: ctx.authorId } : {}),
+  }
+  let { data: inserted, error: insertError } = await supabase
     .from("topics")
-    .insert({ discipline_id: disciplineId, name: title })
+    .insert(topicPayload)
     .select("id, discipline_id, name")
     .maybeSingle()
+  if (insertError && isMissingCreatedByError(insertError) && ctx?.authorId) {
+    delete topicPayload["created_by"]
+    ;({ data: inserted, error: insertError } = await supabase
+      .from("topics")
+      .insert(topicPayload)
+      .select("id, discipline_id, name")
+      .maybeSingle())
+  }
   if (inserted) {
     known.push({ id: inserted.id, disciplineId, name: inserted.name })
     return inserted.id
@@ -151,6 +207,7 @@ async function ensureSubTopic(
   topicId: string,
   title: string,
   known: { id: string; topicId: string; name: string }[],
+  ctx?: CatalogWriteContext,
 ): Promise<string> {
   const exact = known.find((s) => s.topicId === topicId && sameNormalized(s.name, title))
   if (exact) return exact.id
@@ -165,11 +222,25 @@ async function ensureSubTopic(
     return found.id
   }
 
-  const { data: inserted } = await supabase
+  beforeCatalogCreate(ctx, "subtopic", title)
+  const subtopicPayload: Record<string, unknown> = {
+    topic_id: topicId,
+    name: title,
+    ...(ctx?.authorId ? { created_by: ctx.authorId } : {}),
+  }
+  let { data: inserted, error: insertError } = await supabase
     .from("subtopics")
-    .insert({ topic_id: topicId, name: title })
+    .insert(subtopicPayload)
     .select("id, topic_id, name")
     .maybeSingle()
+  if (insertError && isMissingCreatedByError(insertError) && ctx?.authorId) {
+    delete subtopicPayload["created_by"]
+    ;({ data: inserted, error: insertError } = await supabase
+      .from("subtopics")
+      .insert(subtopicPayload)
+      .select("id, topic_id, name")
+      .maybeSingle())
+  }
   if (inserted) {
     known.push({ id: inserted.id, topicId, name: inserted.name })
     return inserted.id
@@ -207,6 +278,33 @@ export interface ResolvedEditalStructure {
 export async function ensureEditalCatalogRows(
   supabase: SupabaseClient,
   structure: EditalImportConfirmPayload["structure"],
+  author?: CatalogImportAuthor,
+): Promise<{ structure: ResolvedEditalStructure[]; newDisciplines: number }> {
+  // A3: cota/autoria do catálogo global. Contagem indisponível para
+  // usuário comum = recusa antes de escrever qualquer linha (fail-closed);
+  // moderador/admin segue isento com autoria registrada.
+  let ctx: CatalogWriteContext | undefined
+  if (author) {
+    const tracker = await CatalogQuotaTracker.load(supabase, author.userId, author.exempt ?? false)
+    if (!tracker) {
+      throw new Error(
+        "Não foi possível verificar o limite do catálogo agora. Nada foi importado; tente novamente.",
+      )
+    }
+    ctx = { tracker, authorId: author.userId }
+  }
+  try {
+    return await ensureEditalCatalogRowsInner(supabase, structure, ctx)
+  } finally {
+    // Reservas do parcial já criado contam mesmo se a cota barrar no meio.
+    await ctx?.tracker?.flush()
+  }
+}
+
+async function ensureEditalCatalogRowsInner(
+  supabase: SupabaseClient,
+  structure: EditalImportConfirmPayload["structure"],
+  ctx?: CatalogWriteContext,
 ): Promise<{ structure: ResolvedEditalStructure[]; newDisciplines: number }> {
   const disciplines = structure.slice(0, MAX_DISCIPLINES)
   const knownDisciplines: { id: string; name: string }[] = []
@@ -219,7 +317,7 @@ export async function ensureEditalCatalogRows(
   for (const discipline of disciplines) {
     const name = discipline.name.trim()
     if (!name) continue
-    const { id: disciplineId, isNew } = await resolveDiscipline(supabase, name, knownDisciplines)
+    const { id: disciplineId, isNew } = await resolveDiscipline(supabase, name, knownDisciplines, ctx)
     if (isNew) newDisciplines += 1
 
     const topics = discipline.topics.slice(0, MAX_TOPICS_PER_DISCIPLINE)

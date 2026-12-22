@@ -41,6 +41,7 @@ import {
   type PriorityItem,
   type TimeOfDayAnalysis,
   type TopicStat,
+  addDaysToKey,
   buildDayBuckets,
   buildDayBucketsFromKeys,
   buildHeatmap,
@@ -70,12 +71,27 @@ import {
   keysBetween,
   mondayKeyOf,
   todayKey,
+  weekStartKeyOf,
 } from "@/application/study-analytics/engine/stats-engine"
 import { type StatisticsCenterPayload } from "@/application/study-analytics/statistics-center.action"
+import { formatPercentOrDash, percentOf } from "@/application/study-analytics/metrics"
 import { Button } from "@/components/ui/button"
 import { Metric, MetricStrip } from "@/components/ui/metric"
 import { Skeleton } from "@/components/ui/skeleton"
 import { buildStatisticsPdf } from "@/features/statistics/lib/statistics-pdf"
+import {
+  PARTIAL_WINDOW_NOTE,
+  buildExportFileName,
+  buildExportPeriodLabel,
+  buildStatisticsCsv,
+  buildTruncationWarnings,
+  qualifyWindowTotalLabel,
+} from "@/features/statistics/lib/statistics-export"
+import {
+  disciplineTrendLabel,
+  reportDeltaLabel,
+  type ComparisonUnit,
+} from "@/features/statistics/lib/statistics-trend-labels"
 import { pluralize, pluralWord } from "@/lib/plural"
 import { useStatisticsActionsRef } from "@/features/statistics/statistics-actions"
 
@@ -164,7 +180,9 @@ function formatDecimal(value: number): string {
   return value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })
 }
 
-function adherenceClass(adherencePct: number): string {
+function adherenceClass(adherencePct: number | null): string {
+  // Sem base (null/NaN): nem verde, nem vermelho — percentual não existe.
+  if (adherencePct === null || !Number.isFinite(adherencePct)) return "text-muted-foreground"
   if (adherencePct >= 100) return "text-emerald-700 dark:text-emerald-400"
   if (adherencePct >= 50) return "text-amber-700 dark:text-amber-400"
   return "text-rose-700 dark:text-rose-400"
@@ -545,50 +563,89 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
   const hasAnyData = allSessions.length > 0 || filteredSessions.length > 0
 
   // ── Export ────────────────────────────────────────────────────────────────
-  const exportCSV = () => {
-    const lines: string[] = [
-      "data;minutos;sessoes;questoes;acertos;erros;acuracia_pct;foco_pct;paginas;flashcards",
-    ]
-    buckets.forEach((b) => {
-      lines.push(
-        [
-          b.date,
-          Math.round(b.minutes),
-          b.sessions,
-          b.questions,
-          b.correct,
-          b.wrong,
-          b.accuracy === null ? "" : Math.round(b.accuracy),
-          b.focusAvg === null ? "" : Math.round(b.focusAvg),
-          b.pages,
-          b.flashcards,
-        ].join(";"),
-      )
-    })
-    lines.push("")
-    lines.push(
-      "disciplina;minutos;sessoes;questoes;acertos;acuracia_pct;tendencia;classificacao;score_atencao",
+  // Fase A1: período/filtros verdadeiros no cabeçalho e no nome do arquivo,
+  // CSV com escape (statistics-export.ts) e avisos de truncamento/tentativas
+  // viajando junto — número parcial não sai com cara de total.
+  const truncationWarnings = buildTruncationWarnings({
+    sessionsTruncated: payload?.sessionsTruncated,
+    sessionsLimit: payload?.sessionsLimit,
+    attemptsTruncated: payload?.attemptsTruncated,
+    attemptsLimit: payload?.attemptsLimit,
+  })
+  const exportFirstKey = rangeKeys[0] ?? null
+  const exportLastKey = rangeKeys[rangeKeys.length - 1] ?? null
+  const exportPeriodLabel = buildExportPeriodLabel({
+    range,
+    firstKey: exportFirstKey,
+    lastKey: exportLastKey,
+  })
+  const exportFilterParts: string[] = []
+  if (disciplineId !== "all") {
+    const name = disciplineOptions.find((d) => d.id === disciplineId)?.name ?? disciplineId
+    exportFilterParts.push(`Disciplina: ${name}`)
+  }
+  if (studyType !== "all") exportFilterParts.push(`Tipo de estudo: ${typeLabel(studyType)}`)
+  const exportFiltersLabel =
+    exportFilterParts.length > 0 ? exportFilterParts.join(" · ") : null
+  const classificationLabels: Record<string, string> = {
+    DOMINADO: "Dominado",
+    EM_DESENVOLVIMENTO: "Em desenvolvimento",
+    ATENCAO: "Atenção",
+    CRITICO: "Crítico",
+  }
+  const exportNotes = [
+    ...truncationWarnings,
+    ...(attemptsUnavailable
+      ? [
+          "As tentativas de questões não puderam ser lidas agora; os números de questões deste relatório podem estar incompletos. Atualize a página e exporte de novo para conferir.",
+        ]
+      : []),
+  ]
+  const exportGeneratedAtLabel = () => {
+    const clickedAt = new Date()
+    return (
+      `${formatBRDate(todayKey(clickedAt, TIMEZONE))} às ` +
+      `${clickedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TIMEZONE })} ` +
+      `(${TIMEZONE.replace("_", " ")})`
     )
-    disciplineStats.forEach((d) => {
-      lines.push(
-        [
-          d.name,
-          Math.round(d.minutes),
-          d.sessions,
-          d.questions,
-          d.correct,
-          d.accuracy === null ? "" : Math.round(d.accuracy),
-          d.trendDirection,
-          d.classification,
-          d.attentionScore,
-        ].join(";"),
-      )
+  }
+  const disciplineTrendText = (d: (typeof disciplineStats)[number]) =>
+    disciplineTrendLabel({
+      trendDirection: d.trendDirection,
+      deltaPct: d.accuracyTrend,
+      firstHalfMinutes: d.firstHalfMinutes,
+      secondHalfMinutes: d.secondHalfMinutes,
     })
-    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" })
+
+  const exportCSV = () => {
+    const csv = buildStatisticsCsv({
+      periodLabel: exportPeriodLabel,
+      filtersLabel: exportFiltersLabel,
+      generatedAtLabel: exportGeneratedAtLabel(),
+      notes: exportNotes,
+      days: buckets,
+      disciplines: disciplineStats.map((d) => ({
+        name: d.name,
+        minutes: d.minutes,
+        sessions: d.sessions,
+        questions: d.questions,
+        correct: d.correct,
+        accuracy: d.accuracy,
+        trendLabel: disciplineTrendText(d),
+        classificationLabel: classificationLabels[d.classification] ?? d.classification,
+        attentionScore: d.attentionScore,
+      })),
+    })
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = `estatisticas-${todayKey(now, TIMEZONE)}.csv`
+    a.download = buildExportFileName({
+      range,
+      firstKey: exportFirstKey,
+      lastKey: exportLastKey,
+      extension: "csv",
+    })
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -598,44 +655,45 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
   // parecia morto. Agora monta um PDF de verdade (sem dependência nova, ver
   // statistics-pdf.ts) com os MESMOS buckets/disciplineStats da tela e do
   // CSV, e baixa como o CSV. Se a geração falhar, o aluno vê o motivo.
+  // Fase A1: totais de janela (Hoje/Semana/Mês/30/90 dias) somam os buckets
+  // JÁ filtrados — janela que não cabe no período sai marcada como parcial,
+  // e janela fora do período é omitida em vez de virar zero fingido.
   const exportPDF = () => {
     try {
-      const rangeLabel = RANGES.find((r) => r.id === range)?.label ?? "Período selecionado"
-      const firstKey = rangeKeys[0]
-      const lastKey = rangeKeys[rangeKeys.length - 1]
-      const periodLabel =
-        firstKey && lastKey
-          ? `${rangeLabel} (${formatBRDate(firstKey)} a ${formatBRDate(lastKey)})`
-          : rangeLabel
-      const filterParts: string[] = []
-      if (disciplineId !== "all") {
-        const name =
-          disciplineOptions.find((d) => d.id === disciplineId)?.name ?? disciplineId
-        filterParts.push(`Disciplina: ${name}`)
+      const today = todayKey(now, TIMEZONE)
+      const weekStart = weekStartKeyOf(today, weekStartDay) ?? today
+      const windowTotals: { label: string; value: string }[] = []
+      const addWindowTotal = (
+        label: string,
+        startKey: string | null,
+        minutes: number,
+      ) => {
+        if (!startKey) return
+        const qualified = qualifyWindowTotalLabel(
+          label,
+          startKey,
+          today,
+          exportFirstKey,
+          exportLastKey,
+        )
+        if (qualified) {
+          windowTotals.push({ label: qualified, value: formatDurationRaw(minutes) })
+        }
       }
-      if (studyType !== "all") filterParts.push(`Tipo de estudo: ${typeLabel(studyType)}`)
-      const classificationLabels: Record<string, string> = {
-        DOMINADO: "Dominado",
-        EM_DESENVOLVIMENTO: "Em desenvolvimento",
-        ATENCAO: "Atenção",
-        CRITICO: "Crítico",
-      }
-      const clickedAt = new Date()
+      addWindowTotal("Hoje", today, timeCards.todayMinutes)
+      addWindowTotal("Semana", weekStart, timeCards.weekMinutes)
+      addWindowTotal("Mês", `${today.slice(0, 8)}01`, timeCards.monthMinutes)
+      addWindowTotal("Últimos 30 dias", addDaysToKey(today, -29), timeCards.last30Minutes)
+      addWindowTotal("Últimos 90 dias", addDaysToKey(today, -89), timeCards.last90Minutes)
+      const hasPartialWindow = windowTotals.some((t) => t.label.includes("parcial"))
       const bytes = buildStatisticsPdf({
-        periodLabel,
-        filtersLabel: filterParts.length > 0 ? filterParts.join(" · ") : null,
-        generatedAtLabel:
-          `${formatBRDate(todayKey(clickedAt, TIMEZONE))} às ` +
-          `${clickedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TIMEZONE })} ` +
-          `(${TIMEZONE.replace("_", " ")})`,
+        periodLabel: exportPeriodLabel,
+        filtersLabel: exportFiltersLabel,
+        generatedAtLabel: exportGeneratedAtLabel(),
         totals: [
           { label: "Tempo total no período", value: formatDurationRaw(timeCards.totalMinutes) },
           { label: "Dias estudados", value: String(timeCards.studiedDayCount) },
-          { label: "Hoje", value: formatDurationRaw(timeCards.todayMinutes) },
-          { label: "Semana", value: formatDurationRaw(timeCards.weekMinutes) },
-          { label: "Mês", value: formatDurationRaw(timeCards.monthMinutes) },
-          { label: "Últimos 30 dias", value: formatDurationRaw(timeCards.last30Minutes) },
-          { label: "Últimos 90 dias", value: formatDurationRaw(timeCards.last90Minutes) },
+          ...windowTotals,
           { label: "Média por dia estudado", value: formatDurationRaw(timeCards.avgPerStudiedDay) },
           { label: "Média por dia do período", value: formatDurationRaw(timeCards.avgPerPeriodDay) },
           { label: "Sessões", value: String(sessionStats.total) },
@@ -679,17 +737,18 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           pages: b.pages,
           flashcards: b.flashcards,
         })),
-        notes: attemptsUnavailable
-          ? [
-              "As tentativas de questões não puderam ser lidas agora; os números de questões deste relatório podem estar incompletos. Atualize a página e exporte de novo para conferir.",
-            ]
-          : [],
+        notes: [...exportNotes, ...(hasPartialWindow ? [PARTIAL_WINDOW_NOTE] : [])],
       })
       const blob = new Blob([bytes], { type: "application/pdf" })
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = `estatisticas-${todayKey(now, TIMEZONE)}.pdf`
+      a.download = buildExportFileName({
+        range,
+        firstKey: exportFirstKey,
+        lastKey: exportLastKey,
+        extension: "pdf",
+      })
       document.body.appendChild(a)
       a.click()
       a.remove()
@@ -767,7 +826,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         </div>
         <section className="space-y-3 rounded-lg border border-border bg-card p-4">
           <Skeleton className="h-4 w-36 rounded-md" />
-          <Skeleton className="h-56 w-full rounded-lg" />
+          <Skeleton className="h-48 w-full rounded-lg sm:h-60" />
         </section>
       </div>
     )
@@ -898,6 +957,17 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           </Button>
         </div>
       </div>
+
+      {truncationWarnings.length > 0 && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px] leading-snug text-foreground"
+        >
+          {truncationWarnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </div>
+      )}
 
       {!hasAnyData && (
         <div className="rounded-lg border border-dashed border-border p-4 text-center">
@@ -1193,7 +1263,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           ) : questionTrend.length === 0 ? (
             <EmptyState title="Sem questões" message="Sem questões registradas no período." />
           ) : (
-            <div className="h-56">
+            <div className="h-44 sm:h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={questionTrend}
@@ -1382,9 +1452,13 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             : "Sem plano ativo — crie um plano no concurso para acompanhar aqui"
         }
         action={
-          planning.hasPlan && planning.adherencePct !== null ? (
+          planning.hasPlan ? (
             <span className={`text-xs font-semibold ${adherenceClass(planning.adherencePct)}`}>
-              {Math.round(planning.adherencePct)}% da meta semanal
+              {/* A1: sem base (adherencePct null/NaN) é "—", nunca NaN%/0%. */}
+              {formatPercentOrDash(
+                planning.adherencePct === null ? null : Math.round(planning.adherencePct),
+              )}{" "}
+              da meta semanal
             </span>
           ) : null
         }
@@ -1411,9 +1485,9 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
               />
               <Metric
                 label="Aderência"
-                value={
-                  planning.adherencePct === null ? "—" : `${Math.round(planning.adherencePct)}%`
-                }
+                value={formatPercentOrDash(
+                  planning.adherencePct === null ? null : Math.round(planning.adherencePct),
+                )}
                 hint="realizado ÷ meta semanal"
               />
               <Metric
@@ -1426,7 +1500,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                 }
               />
             </MetricStrip>
-            <div className="h-48">
+            <div className="h-40 sm:h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={planning.series}
@@ -1483,7 +1557,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         action={
           <div className="flex items-center gap-2">
             <span className="metric-value text-2xl text-foreground">
-              {Math.round(edital.percentage)}%
+              {edital.total > 0 ? `${Math.round(edital.percentage)}%` : "—"}
             </span>
             <div className="w-28">
               <ProgressBar pct={edital.percentage} />
@@ -1854,7 +1928,7 @@ function EvolutionChart({
       {empty || data.length === 0 ? (
         <EmptyState title="Sem sessões" message="Sem sessões no período selecionado." />
       ) : (
-        <div className="h-60">
+        <div className="h-48 sm:h-60">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 5, right: 10, bottom: 5, left: 0 }}>
               <defs>
@@ -2044,7 +2118,7 @@ type SortKey = "tempo" | "questoes" | "acuracia" | "prioridade" | "erros"
 
 function DisciplinasSection({
   stats,
-  totalMinutes: _totalMinutes,
+  totalMinutes,
   empty,
   simuladoByDiscipline,
   simuladosUnavailable,
@@ -2123,14 +2197,21 @@ function DisciplinasSection({
             {sorted.map((d) => {
               const maxMinutes = Math.max(...sorted.map((x) => x.minutes), 1)
               const pct = (d.minutes / maxMinutes) * 100
+              // A1: participação no tempo pela fonte única — total 0 é sem
+              // base ("— do tempo"), nunca "0% do tempo".
+              const shareLabel = formatPercentOrDash(percentOf(d.minutes, totalMinutes))
               const isOpen = openId === d.disciplineId
               const detailId = `disc-detail-${d.disciplineId}`
-              const lastStudy =
-                d.daysSinceLastStudy === null
-                  ? null
-                  : d.daysSinceLastStudy === 0
-                    ? "hoje"
-                    : `${d.daysSinceLastStudy}d`
+              let lastStudy: string | null = null
+              if (d.daysSinceLastStudy === 0) lastStudy = "hoje"
+              else if (d.daysSinceLastStudy !== null) {
+                lastStudy = `${d.daysSinceLastStudy}d`
+              }
+              let lastStudyDetail = "nunca"
+              if (lastStudy === "hoje") lastStudyDetail = "hoje"
+              else if (lastStudy !== null) {
+                lastStudyDetail = `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`
+              }
               return (
                 <li key={d.disciplineId}>
                   <button
@@ -2146,9 +2227,9 @@ function DisciplinasSection({
                         <span className="block text-xs font-semibold truncate" title={d.name}>{d.name}</span>
                         <span
                           className="block text-[11px] text-muted-foreground truncate"
-                          title={`${d.area ?? "Geral"} · ${pluralize(d.sessions, "sessão", "sessões")} · ${Math.round(d.shareOfTotalMinutes)}% do tempo${lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}` : ""}`}
+                          title={`${d.area ?? "Geral"} · ${pluralize(d.sessions, "sessão", "sessões")} · ${shareLabel} do tempo${lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}` : ""}`}
                         >
-                          {d.area ?? "Geral"} · {pluralize(d.sessions, "sessão", "sessões")} · {Math.round(d.shareOfTotalMinutes)}% do tempo
+                          {d.area ?? "Geral"} · {pluralize(d.sessions, "sessão", "sessões")} · {shareLabel} do tempo
                           {lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}` : ""}
                         </span>
                         {/* Linha compacta mobile: Questões · Acurácia · Erros */}
@@ -2172,7 +2253,7 @@ function DisciplinasSection({
                         {d.wrong}
                       </span>
                       <span className="hidden md:flex md:justify-end">
-                        <TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} />
+                        <TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} />
                       </span>
                       <span className="hidden md:flex md:justify-end">
                         <ClassificationChip classification={d.classification} />
@@ -2180,7 +2261,7 @@ function DisciplinasSection({
                     </span>
                     {/* Linha mobile 2: tendência à direita da 2ª linha */}
                     <span className="mt-0.5 flex items-center justify-between md:hidden">
-                      <TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} />
+                      <TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} />
                       <span
                         aria-hidden="true"
                         className={`text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
@@ -2199,7 +2280,7 @@ function DisciplinasSection({
                           <ProgressBar pct={pct} height="h-1.5" />
                         </div>
                         <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {Math.round(d.shareOfTotalMinutes)}% do tempo total · atenção {formatDecimal(d.attentionScore)}/100
+                          {shareLabel} do tempo total · atenção {formatDecimal(d.attentionScore)}/100
                         </span>
                       </div>
                       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-xs">
@@ -2209,11 +2290,11 @@ function DisciplinasSection({
                         <div><dt className="text-muted-foreground">Acurácia</dt><dd className="font-semibold">{d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`}</dd></div>
                         <div><dt className="text-muted-foreground">Erros</dt><dd className="font-semibold text-rose-700 dark:text-rose-400">{d.wrong}</dd></div>
                         <div><dt className="text-muted-foreground">Foco</dt><dd className="font-semibold">{d.focusAvg === null ? "—" : `${Math.round(d.focusAvg)}%`}</dd></div>
-                        <div><dt className="text-muted-foreground">Tendência</dt><dd className="font-semibold"><TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} /></dd></div>
+                        <div><dt className="text-muted-foreground">Tendência</dt><dd className="font-semibold"><TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} /></dd></div>
                         <div><dt className="text-muted-foreground">Atenção</dt><dd className="font-semibold">{formatDecimal(d.attentionScore)}/100</dd></div>
                         <div><dt className="text-muted-foreground">Páginas</dt><dd className="font-semibold">{d.pages}</dd></div>
                         <div><dt className="text-muted-foreground">Flashcards</dt><dd className="font-semibold">{d.flashcards}</dd></div>
-                        <div><dt className="text-muted-foreground">Último estudo</dt><dd className="font-semibold">{lastStudy === null ? "nunca" : lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}</dd></div>
+                        <div><dt className="text-muted-foreground">Último estudo</dt><dd className="font-semibold">{lastStudyDetail}</dd></div>
                       </dl>
                       <SimuladoDisciplineSummary
                         analysis={simuladoByDiscipline.get(d.disciplineId)}
@@ -2263,17 +2344,26 @@ function SimuladoDisciplineSummary({
 function TendenciaChip({
   trend,
   delta,
+  firstHalfMinutes,
+  secondHalfMinutes,
 }: {
   trend: "UP" | "DOWN" | "STABLE"
   delta: number | null
+  firstHalfMinutes: number
+  secondHalfMinutes: number
 }) {
-  if (trend === "UP")
-    return (
-      <span className="text-emerald-700 dark:text-emerald-400">▲ {delta === null ? "" : `+${Math.round(delta)}%`}</span>
-    )
-  if (trend === "DOWN")
-    return <span className="text-rose-700 dark:text-rose-400">▼ {delta === null ? "" : `${Math.round(delta)}%`}</span>
-  return <span className="text-muted-foreground">■ estável</span>
+  // Fase A1: percentual só com base suficiente; base pequena sai em tempo
+  // absoluto e sem base o texto diz isso (nada de "+2792%").
+  const label = disciplineTrendLabel({
+    trendDirection: trend,
+    deltaPct: delta,
+    firstHalfMinutes,
+    secondHalfMinutes,
+  })
+  let cls = "text-rose-700 dark:text-rose-400"
+  if (delta === null || trend === "STABLE") cls = "text-muted-foreground"
+  else if (trend === "UP") cls = "text-emerald-700 dark:text-emerald-400"
+  return <span className={cls}>{label}</span>
 }
 
 // ─── Mapa de erros ──────────────────────────────────────────────────────────
@@ -2441,6 +2531,16 @@ function RevisionSection({
 
 // ─── Eu × Eu ────────────────────────────────────────────────────────────────
 
+const CMP_UNITS: Record<CmpKey, ComparisonUnit> = {
+  minutes: "minutes",
+  sessions: "sessions",
+  days: "days",
+  questions: "questions",
+  accuracy: "pp",
+  focus: "pp",
+  pages: "pages",
+}
+
 const CMP_COLUMNS: { key: CmpKey; label: string }[] = [
   { key: "minutes", label: "Tempo" },
   { key: "sessions", label: "Sessões" },
@@ -2474,12 +2574,11 @@ function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
               </td>
               {CMP_COLUMNS.map((c) => {
                 const m = r.metrics[c.key]
-                const isPp = c.key === "accuracy" || c.key === "focus"
                 return (
                   <td key={c.key} className="whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums">
                     <p className="font-semibold">{metricCmpValue(m, c.key)}</p>
                     <p>
-                      <DeltaBadge delta={m?.delta ?? null} suffix={isPp ? "pp" : ""} />
+                      <DeltaBadge delta={m?.delta ?? null} previous={m?.previous ?? null} unit={CMP_UNITS[c.key]} />
                     </p>
                   </td>
                 )
@@ -2777,18 +2876,26 @@ function ReportTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {rows.map((r) => {
+            let deltaCls = "text-rose-700 dark:text-rose-400"
+            if (r.deltaLabel === "—" || r.deltaLabel.startsWith("0")) {
+              deltaCls = "text-muted-foreground"
+            } else if (r.positive) {
+              deltaCls = "text-emerald-700 dark:text-emerald-400"
+            }
+            return (
             <tr key={r.id} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
               <td className="py-2.5 px-3 font-semibold">{r.label}</td>
               <td className="py-2.5 px-3 text-right font-semibold">{r.current}</td>
               <td className="py-2.5 px-3 text-right text-muted-foreground">{r.previous}</td>
               <td
-                className={`py-2.5 px-3 text-right font-semibold ${r.positive ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}`}
+                className={`py-2.5 px-3 text-right font-semibold ${deltaCls}`}
               >
-                {r.deltaLabel}
+                {reportDeltaLabel(r.id, r.deltaLabel)}
               </td>
             </tr>
-          ))}
+            )
+          })}
         </tbody>
       </table>
     </div>

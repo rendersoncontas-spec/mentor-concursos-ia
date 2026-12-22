@@ -44,6 +44,8 @@ export interface IdempotentReplaySuccess {
   historyId: string
   session: unknown
   cycleSyncError: null
+  /** Fase A2: falha posterior à escrita confirmada (revalidação) é aviso, nunca erro. */
+  warning: string | null
   idempotentReplay: true
 }
 
@@ -81,7 +83,11 @@ export async function resolveIdempotentReplay(params: {
   const { data: existing, error: lookupError } = await params.lookup()
 
   if (lookupError || !existing) {
-    params.onLookupFailed?.(lookupError)
+    try {
+      params.onLookupFailed?.(lookupError)
+    } catch {
+      // Log/telemetria nunca pode mascarar o resultado real da operação.
+    }
     return {
       success: false,
       error: "Erro ao salvar sessão: conflito de sincronização não pôde ser resolvido.",
@@ -89,13 +95,21 @@ export async function resolveIdempotentReplay(params: {
     }
   }
 
-  params.onReplay?.()
+  // Fase A2: a sessão JÁ estava gravada (replay) — se a revalidação falhar,
+  // isso é aviso de consistência, nunca erro que faça repetir o salvamento.
+  let warning: string | null = null
+  try {
+    params.onReplay?.()
+  } catch {
+    warning = "Estudo já estava salvo, mas algumas telas podem demorar a atualizar."
+  }
 
   return {
     success: true,
     historyId: existing.id,
     session: existing,
     cycleSyncError: null,
+    warning,
     idempotentReplay: true,
   }
 }
@@ -116,6 +130,8 @@ export type SaveOrReplayResult =
       historyId: string
       session: unknown
       cycleSyncError: string | null
+      /** Fase A2: sucesso parcial — escrita confirmada, falha posterior vira aviso. */
+      warning: string | null
       idempotentReplay?: true
     }
   | { success: false; error: string; code?: string | null | undefined }
@@ -165,7 +181,11 @@ export async function saveOrReplayStudyHistory(
       })
     }
 
-    params.onInsertError?.(historyError)
+    try {
+      params.onInsertError?.(historyError)
+    } catch {
+      // Log/telemetria nunca pode mascarar o resultado real da operação.
+    }
     return {
       success: false,
       error: "Erro ao salvar sessão: " + (historyError.message || JSON.stringify(historyError)),
@@ -173,21 +193,43 @@ export async function saveOrReplayStudyHistory(
     }
   }
 
-  if (!historyData) {
+  // Sucesso só com linha afetada conferida: INSERT sem linha retornada
+  // (ou sem id) não é sucesso — é erro honesto, sem inventar historyId.
+  if (!historyData || !historyData.id) {
     return { success: false, error: "Erro ao salvar sessão: nenhum registro retornado." }
   }
 
-  const cycleResult = params.shouldRegisterCycle ? await params.registerCycle() : null
+  // Fase A2: daqui em diante a sessão JÁ foi gravada. Falha do ciclo (seja
+  // resultado success:false, seja exceção) ou da revalidação vira `warning`
+  // com success:true — nunca erro, que faria o usuário repetir e duplicar.
+  const warnings: string[] = []
+  let cycleSyncError: string | null = null
 
-  params.onRevalidate()
+  if (params.shouldRegisterCycle) {
+    try {
+      const cycleResult = await params.registerCycle()
+      if (cycleResult && !cycleResult.success) {
+        cycleSyncError =
+          cycleResult.error || "O estudo foi salvo, mas o ciclo precisa ser reconciliado."
+        warnings.push(`Estudo salvo, mas o ciclo não foi atualizado: ${cycleSyncError}`)
+      }
+    } catch {
+      cycleSyncError = "O estudo foi salvo, mas o ciclo precisa ser reconciliado."
+      warnings.push("Estudo salvo, mas o ciclo não foi atualizado.")
+    }
+  }
+
+  try {
+    params.onRevalidate()
+  } catch {
+    warnings.push("Estudo salvo, mas algumas telas podem demorar a atualizar.")
+  }
 
   return {
     success: true,
     historyId: historyData.id,
     session: historyData,
-    cycleSyncError:
-      cycleResult && !cycleResult.success
-        ? cycleResult.error || "O estudo foi salvo, mas o ciclo precisa ser reconciliado."
-        : null,
+    cycleSyncError,
+    warning: warnings.length > 0 ? warnings.join(" ") : null,
   }
 }

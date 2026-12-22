@@ -127,20 +127,22 @@ describe("A1.2 audit 20-24: sem sucesso falso", () => {
     })
   })
 
-  it("comportamental: falha do audit nunca quebra o chamador", async () => {
+  it("comportamental A0 item 3: falha do audit bloqueia o chamador (sem trilha, sem suporte)", async () => {
     const fake = {
       from: (_t: string) => ({
         insert: () => Promise.reject(new Error("db fora")),
       }),
     } as never
-    await auditSupportAction(fake, {
-      supportSessionId: "s1",
-      moderatorId: "m1",
-      targetUserId: "t1",
-      action: "X",
-      resource: "y",
-      result: "failure",
-    })
+    await assert.rejects(
+      auditSupportAction(fake, {
+        supportSessionId: "s1",
+        moderatorId: "m1",
+        targetUserId: "t1",
+        action: "X",
+        resource: "y",
+        result: "failure",
+      }),
+    )
   })
 
 })

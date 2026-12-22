@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -54,7 +55,13 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [removingId, setRemovingId] = useState<string | null>(null)
+  // A2 frente 5: exclusão pede confirmação (como no Histórico), com o
+  // título do material que será apagado — a lixeira não exclui mais direto.
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<LibraryMaterialItem | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
+  // A4 frente 3: lista com janela — primeiros 20 e "mostrar mais",
+  // com o total filtrado sempre visível no rodapé da lista.
+  const [visibleMaterialCount, setVisibleMaterialCount] = useState(20)
 
   // Form State
   const [titleInput, setTitleInput] = useState("")
@@ -132,6 +139,16 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
       if (editingItem) {
         const res = await updateLibraryMaterialAction(editingItem.id, input)
 
+        if (res.alreadyDeleted) {
+          // Já excluído em outra aba: tira a linha obsoleta e avisa, sem
+          // prender o usuário salvando de novo no modal.
+          const staleId = editingItem.id
+          setMaterials((prev) => prev.filter((m) => m.id !== staleId))
+          toast.info(res.warning || "Esse material já não estava mais na biblioteca.")
+          closeMaterialModal()
+          return
+        }
+
         if (!res.success) {
           // Erro do servidor: modal continua aberto com o que foi digitado.
           toast.error(res.error || "Erro ao salvar alterações do material.")
@@ -175,7 +192,13 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
     }
   }
 
-  const handleRemoveMaterial = async (id: string) => {
+  const handleRemoveMaterial = (item: LibraryMaterialItem) => {
+    setPendingDeleteItem(item)
+  }
+
+  const confirmDeleteMaterial = async () => {
+    if (!pendingDeleteItem || removingId) return
+    const id = pendingDeleteItem.id
     setRemovingId(id)
     try {
       const res = await deleteLibraryMaterialAction(id)
@@ -184,7 +207,12 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
         return
       }
       setMaterials((prev) => prev.filter((m) => m.id !== id))
-      toast.success("Material removido com sucesso.")
+      setPendingDeleteItem(null)
+      if (res.alreadyDeleted) {
+        toast.info(res.warning || "Esse material já não estava mais na biblioteca.")
+      } else {
+        toast.success("Material removido com sucesso.")
+      }
     } catch {
       toast.error("Erro inesperado ao remover material.")
     } finally {
@@ -208,11 +236,22 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
           <div aria-hidden className="hidden border-b border-border bg-muted/40 px-4 py-2 md:block">
             <div className="h-3 w-24 rounded bg-muted animate-skeleton" />
           </div>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-center gap-4 px-4 py-3">
-              <div className="h-3.5 w-1/3 rounded bg-muted animate-skeleton" />
-              <div className="h-3 w-20 rounded bg-muted animate-skeleton" />
-              <div className="ml-auto h-3 w-16 rounded bg-muted animate-skeleton" />
+          {/* Linhas na mesma grade/altura da tabela real (título +
+              disciplina no celular, colunas no desktop). */}
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              aria-hidden
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_110px_100px_128px]"
+            >
+              <div className="space-y-1.5">
+                <div className="h-3.5 w-2/3 rounded bg-muted animate-skeleton" />
+                <div className="h-3 w-1/3 rounded bg-muted animate-skeleton md:hidden" />
+              </div>
+              <div className="hidden h-3 w-20 rounded bg-muted animate-skeleton md:block" />
+              <div className="hidden h-5 w-14 rounded bg-muted animate-skeleton md:block" />
+              <div className="hidden h-3 w-16 rounded bg-muted animate-skeleton md:block" />
+              <div className="ml-auto h-8 w-16 rounded bg-muted animate-skeleton" />
             </div>
           ))}
           <span className="sr-only">Carregando sua biblioteca…</span>
@@ -224,6 +263,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
       return (
         <div className="rounded-lg border border-border bg-card">
           <EmptyState
+            compact
             title="Não foi possível carregar a biblioteca"
             description={loadError}
             action={
@@ -240,6 +280,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
       return (
         <div className="rounded-lg border border-border bg-card">
           <EmptyState
+            compact
             icon={Library}
             title={normalizedSearch ? "Nenhum material encontrado" : "Nenhum material cadastrado"}
             description={
@@ -271,7 +312,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
           <span className="text-right">Ações</span>
         </div>
         <ul className="divide-y divide-border">
-          {filteredMaterials.map((item) => (
+          {filteredMaterials.slice(0, visibleMaterialCount).map((item) => (
             <li
               key={item.id}
               className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_110px_100px_128px] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-muted/30 transition-colors"
@@ -347,7 +388,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleRemoveMaterial(item.id)}
+                  onClick={() => handleRemoveMaterial(item)}
                   disabled={removingId === item.id}
                   className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
                   title="Remover"
@@ -363,6 +404,23 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             </li>
           ))}
         </ul>
+        {filteredMaterials.length > visibleMaterialCount && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              Mostrando {Math.min(visibleMaterialCount, filteredMaterials.length)} de{" "}
+              {filteredMaterials.length}{" "}
+              {filteredMaterials.length === 1 ? "material" : "materiais"}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setVisibleMaterialCount((count) => count + 20)}
+            >
+              Mostrar mais materiais
+            </Button>
+          </div>
+        )}
       </div>
     )
   }
@@ -370,7 +428,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
   const submitLabel = editingItem ? "Salvar alterações" : "Salvar material"
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Header Actions */}
       {/* Barra de ferramentas: busca + ações (o título está no cabeçalho fixo da página) */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -378,7 +436,10 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
           <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value)
+              setVisibleMaterialCount(20)
+            }}
             placeholder="Pesquisar por título ou disciplina"
             aria-label="Pesquisar materiais"
             className="pl-9"
@@ -396,8 +457,21 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
         </div>
       </div>
 
-      {/* Resumo da biblioteca: uma única superfície com divisórias (não 3 cards repetidos) */}
-      <div className="grid grid-cols-3 border-y border-border divide-x divide-border">
+      {/* Resumo da biblioteca: faixa única com divisórias. A4 frente 3:
+          4 métricas reais ocupam a largura (antes 3 números curtos
+          espalhados deixavam metade de cada célula vazia) e, carregando,
+          a faixa vira skeleton em vez de mostrar zeros. */}
+      {isLoading ? (
+        <div aria-hidden className="grid grid-cols-2 border-y border-border sm:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-1.5 px-4 py-3">
+              <div className="h-3 w-20 max-w-full rounded bg-muted animate-skeleton" />
+              <div className="h-5 w-10 rounded bg-muted animate-skeleton" />
+            </div>
+          ))}
+        </div>
+      ) : (
+      <div className="grid grid-cols-2 border-y border-border sm:grid-cols-4 [&>*]:border-border max-sm:[&>*:nth-child(even)]:border-l max-sm:[&>*:nth-child(n+3)]:border-t sm:divide-x sm:divide-border">
         <div className="px-4 py-3 space-y-0.5">
           <span className="text-xs text-muted-foreground block">
             Materiais
@@ -422,7 +496,17 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             {materials.filter((m) => m.type === "Link" || m.type === "Vídeo").length}
           </span>
         </div>
+
+        <div className="px-4 py-3 space-y-0.5">
+          <span className="text-xs text-muted-foreground block">
+            Disciplinas
+          </span>
+          <span className="text-lg font-semibold text-foreground tabular-nums block">
+            {new Set(materials.map((m) => m.disciplineName.trim()).filter(Boolean)).size}
+          </span>
+        </div>
       </div>
+      )}
 
       {/* Materials Cards Grid */}
       {renderContent()}
@@ -442,7 +526,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
             </DialogTitle>
           </DialogHeader>
 
-          <form onSubmit={handleSubmitMaterial} className="space-y-4 pt-2">
+          <form onSubmit={handleSubmitMaterial} className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground" htmlFor="biblioteca-titulo">
                 Título do Material *
@@ -513,6 +597,42 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={pendingDeleteItem !== null}
+        onOpenChange={(open) => {
+          if (!open && !removingId) setPendingDeleteItem(null)
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Excluir material?</DialogTitle>
+            <DialogDescription>
+              {pendingDeleteItem ? (
+                <>
+                  <strong className="text-foreground">{pendingDeleteItem.title}</strong> será apagado da
+                  sua biblioteca. Não pode ser desfeito.
+                </>
+              ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={Boolean(removingId)} onClick={() => setPendingDeleteItem(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="destructive" disabled={Boolean(removingId)} onClick={() => void confirmDeleteMaterial()}>
+              {removingId ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
+                  Excluindo...
+                </>
+              ) : (
+                "Excluir material"
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

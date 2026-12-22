@@ -17,6 +17,7 @@ import { hideCatalogAliases, loadCatalogAliasIds } from "@/application/disciplin
 import { loadDisciplineIdentity } from "@/application/disciplines/discipline-identity.loader"
 import { EMPTY_DISCIPLINE_IDENTITY, type DisciplineIdentitySnapshot } from "@/domain/disciplines/discipline-identity"
 import { todayKeyInSaoPaulo } from "@/lib/sao-paulo"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 import type { SimuladoRecord, SimuladoRecordInput } from "@/domain/simulados/types"
 import { createClient } from "@/infrastructure/supabase/server"
 
@@ -39,6 +40,7 @@ async function requireUser(supabase: Supabase, auditContext?: Parameters<typeof 
 export async function saveSimuladoRecordAction(input: SimuladoRecordInput): Promise<{
   data: { id: string } | null
   error: string | null
+  warning?: string
 }> {
   try {
     const supabase = await createClient()
@@ -46,32 +48,46 @@ export async function saveSimuladoRecordAction(input: SimuladoRecordInput): Prom
     if (!userId) return { data: null, error: "Usuário não autenticado." }
     const result = await saveSimuladoRecord(supabase, userId, input, todayKeyInSaoPaulo())
     if (!result.error) {
-      // P1 item 6 — erros do simulado viram revisão em 24h (best-effort,
-      // sem duplicar; só na criação, nunca ao editar registro antigo).
-      if (!input.id) {
-        const nowIso = new Date().toISOString()
-        await ensureAutoReviews(
-          supabase,
-          userId,
-          (input.subjects ?? [])
-            .filter((s) => s.disciplineId && Number(s.wrongCount) > 0)
-            .map((s) => ({
-              disciplineId: String(s.disciplineId),
-              wrongCount: Number(s.wrongCount),
-              studied: false,
-              nowIso,
-            })),
-        )
-        revalidatePath("/dashboard/reviews")
+      // A2 frente 5: tudo abaixo é pós-escrita. Se falhar, o simulado já
+      // está gravado — vira warning, nunca erro que faça salvar de novo
+      // (duplicaria o registro/revisões).
+      try {
+        // P1 item 6 — erros do simulado viram revisão em 24h (best-effort,
+        // sem duplicar; só na criação, nunca ao editar registro antigo).
+        if (!input.id) {
+          const nowIso = new Date().toISOString()
+          await ensureAutoReviews(
+            supabase,
+            userId,
+            (input.subjects ?? [])
+              .filter((s) => s.disciplineId && Number(s.wrongCount) > 0)
+              .map((s) => ({
+                disciplineId: String(s.disciplineId),
+                wrongCount: Number(s.wrongCount),
+                studied: false,
+                nowIso,
+              })),
+          )
+          revalidatePath("/dashboard/reviews")
+        }
+        revalidatePath("/simulados")
+        // G2.13: as Estatísticas mostram simulados por matéria — sem cache velho.
+        await invalidateStatisticsCenterCache(userId)
+        revalidatePath("/estatisticas")
+      } catch (postErr) {
+        logServerError("saveSimuladoRecordAction.postWrite", postErr)
+        return {
+          ...result,
+          warning:
+            result.warning ??
+            "Simulado salvo, mas as telas/revisões podem demorar a atualizar.",
+        }
       }
-      revalidatePath("/simulados")
-      // G2.13: as Estatísticas mostram simulados por matéria — sem cache velho.
-      await invalidateStatisticsCenterCache(userId)
-      revalidatePath("/estatisticas")
     }
     return result
   } catch (e) {
-    return { data: null, error: (e as { message?: string })?.message ?? "Erro ao salvar simulado." }
+    logServerError("saveSimuladoRecordAction", e)
+    return { data: null, error: safeErrorMessage(e, "Erro ao salvar simulado.") }
   }
 }
 
@@ -105,7 +121,8 @@ export async function getSimuladoRecordsAction(filters?: SimuladoRecordsFilters 
 
     return { data: records, error: null, identity }
   } catch (e) {
-    return { data: null, error: (e as { message?: string })?.message ?? "Erro ao carregar simulados." }
+    logServerError("getSimuladoRecordsAction", e)
+    return { data: null, error: safeErrorMessage(e, "Erro ao carregar simulados.") }
   }
 }
 
@@ -135,7 +152,8 @@ export async function getSimuladoRecordAction(
     if (subjects.error) return { data: null, error: subjects.error }
     return { data: toRecord(row as SimuladoRow, subjects.data.get(simuladoId) ?? []), error: null }
   } catch (e) {
-    return { data: null, error: (e as { message?: string })?.message ?? "Erro ao carregar simulado." }
+    logServerError("getSimuladoRecordAction", e)
+    return { data: null, error: safeErrorMessage(e, "Erro ao carregar simulado.") }
   }
 }
 
@@ -144,20 +162,38 @@ export async function getSimuladoRecordAction(
  */
 export async function deleteSimuladoRecordAction(
   simuladoId: string
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; warning?: string; alreadyDeleted?: boolean }> {
   try {
     const supabase = await createClient()
     const userId = await requireUser(supabase, { action: "DELETE_SIMULADO_RECORD", resource: simuladoId })
     if (!userId) return { error: "Usuário não autenticado." }
     const result = await deleteSimuladoRecord(supabase, userId, simuladoId)
+    // A2 frente 5: já excluído (zero linhas na persistência) é aviso
+    // honesto, não erro que faça repetir a exclusão.
+    if (result.error === "Simulado não encontrado.") {
+      return {
+        error: null,
+        alreadyDeleted: true,
+        warning: "Esse simulado já não estava mais aqui.",
+      }
+    }
     if (!result.error) {
-      revalidatePath("/simulados")
-      await invalidateStatisticsCenterCache(userId)
-      revalidatePath("/estatisticas")
+      try {
+        revalidatePath("/simulados")
+        await invalidateStatisticsCenterCache(userId)
+        revalidatePath("/estatisticas")
+      } catch (postErr) {
+        logServerError("deleteSimuladoRecordAction.postWrite", postErr)
+        return {
+          error: null,
+          warning: "Simulado excluído, mas as telas podem demorar a atualizar.",
+        }
+      }
     }
     return result
   } catch (e) {
-    return { error: (e as { message?: string })?.message ?? "Erro ao excluir simulado." }
+    logServerError("deleteSimuladoRecordAction", e)
+    return { error: safeErrorMessage(e, "Erro ao excluir simulado.") }
   }
 }
 
@@ -183,9 +219,13 @@ export async function getSimuladoFormDisciplinesAction(): Promise<{
         .limit(300),
       loadCatalogAliasIds(supabase),
     ])
-    if (error) return { data: null, error: error.message }
+    if (error) {
+      logServerError("getSimuladoFormDisciplinesAction", error)
+      return { data: null, error: safeErrorMessage(error, "Erro ao carregar matérias.") }
+    }
     return { data: hideCatalogAliases(data ?? [], aliasIds), error: null }
   } catch (e) {
-    return { data: null, error: (e as { message?: string })?.message ?? "Erro ao carregar matérias." }
+    logServerError("getSimuladoFormDisciplinesAction", e)
+    return { data: null, error: safeErrorMessage(e, "Erro ao carregar matérias.") }
   }
 }

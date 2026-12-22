@@ -100,8 +100,17 @@ describe("Dashboard — histórico com metadata reduzido", () => {
 
   it("dashboard.service só lê do metadata as chaves de DASHBOARD_METADATA_KEYS; o Analytics Engine não lê metadata", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "src/application/dashboard/dashboard.service.ts"), "utf-8")
-    const used = new Set([...src.matchAll(/meta\["([a-z_]+)"\]/g)].map((m) => m[1]))
-    assert.deepEqual([...used].sort(), [...DASHBOARD_METADATA_KEYS].sort())
+    // A1 (fonte única): o Dashboard não lê mais chave nenhuma direto do
+    // metadata — passa o objeto para combineQuestionTotals (metrics.ts),
+    // e é metrics.ts que só lê questions_answered/questions_correct.
+    // A garantia é a mesma (só as chaves de DASHBOARD_METADATA_KEYS são
+    // consumidas), agora travada onde a leitura realmente acontece.
+    const usedDirectly = new Set([...src.matchAll(/meta\["([a-z_]+)"\]/g)].map((m) => m[1]))
+    assert.deepEqual([...usedDirectly], [], "dashboard.service não lê metadata direto; a conta é de metrics.ts")
+    assert.ok(src.includes("combineQuestionTotals("))
+    const metrics = fs.readFileSync(path.join(process.cwd(), "src/application/study-analytics/metrics.ts"), "utf-8")
+    const usedInMetrics = new Set([...metrics.matchAll(/metadata\?\.\["([a-z_]+)"\]/g)].map((m) => m[1]))
+    assert.deepEqual([...usedInMetrics].sort(), [...DASHBOARD_METADATA_KEYS].sort())
     assert.ok(src.includes("getStudyHistoryForAnalytics(supabase, userId, 0, { metadataKeys: DASHBOARD_METADATA_KEYS })"))
     for (const f of ["context", "aggregations", "heatmap", "rankings", "evolution", "goals"]) {
       const engine = fs.readFileSync(path.join(process.cwd(), `src/application/study-analytics/${f}.ts`), "utf-8")

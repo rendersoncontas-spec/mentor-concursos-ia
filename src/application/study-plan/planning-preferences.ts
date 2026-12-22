@@ -71,7 +71,14 @@ export function parseWorkScale(raw: unknown): ScheduleMode | null {
 }
 
 export function parseFirstShiftDay(raw: unknown): number | null {
-  const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN
+  let n: number
+  if (typeof raw === "number") {
+    n = raw
+  } else if (typeof raw === "string" && raw.trim() !== "") {
+    n = Number(raw)
+  } else {
+    n = NaN
+  }
   if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > 31) return null
   return n as number
 }

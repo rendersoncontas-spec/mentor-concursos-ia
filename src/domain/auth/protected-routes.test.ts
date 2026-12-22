@@ -77,3 +77,55 @@ test("PROTECTED_ROUTE_PREFIXES: nao tem prefixos duplicados", () => {
   const unique = new Set(PROTECTED_ROUTE_PREFIXES)
   assert.equal(unique.size, PROTECTED_ROUTE_PREFIXES.length)
 })
+
+test("isProtectedPath: A4 - prefixos fantasma sem pagina nem redirect legado sairam", () => {
+  // /estudos, /comunidade e /notas nao tem page.tsx em
+  // src/app/(protected)/ nem entrada em src/config/legacy-routes.ts.
+  for (const path of ["/estudos", "/comunidade", "/notas"]) {
+    assert.equal(isProtectedPath(path), false, `prefixo fantasma voltou: ${path}`)
+    assert.equal((PROTECTED_ROUTE_PREFIXES as readonly string[]).includes(path), false, path)
+  }
+})
+
+test("isProtectedPath: A4 - redirects legados da P3 continuam atras de login", () => {
+  // /revisoes e /historico sao redirects de src/config/legacy-routes.ts
+  // (P3) para /dashboard/reviews e /dashboard/history; o prefixo fica
+  // para o caminho antigo nao abrir sem sessao se o redirect sair.
+  assert.equal(isProtectedPath("/revisoes"), true)
+  assert.equal(isProtectedPath("/historico"), true)
+})
+
+test("PROTECTED_ROUTE_PREFIXES: A4 - todo prefixo e rota real ou redirect legado", () => {
+  // Segmentos de topo reais de src/app/(protected)/ (conferidos contra
+  // os page.tsx do projeto) + os dois redirects legados mantidos acima.
+  const realTopSegments = new Set([
+    "/admin",
+    "/assinatura",
+    "/biblioteca",
+    "/ciclos",
+    "/concursos",
+    "/conquistas",
+    "/dashboard",
+    "/disciplines",
+    "/doacao",
+    "/edital",
+    "/estatisticas",
+    "/mentor",
+    "/onboarding",
+    "/pedidos-editais",
+    "/planejamento",
+    "/planos",
+    "/profile",
+    "/ranking",
+    "/simulados",
+    "/study-plan",
+  ])
+  const legacyRedirectSources = new Set(["/revisoes", "/historico"])
+  for (const prefix of PROTECTED_ROUTE_PREFIXES) {
+    assert.equal(
+      realTopSegments.has(prefix) || legacyRedirectSources.has(prefix),
+      true,
+      `prefixo sem pagina real nem redirect legado: ${prefix}`,
+    )
+  }
+})

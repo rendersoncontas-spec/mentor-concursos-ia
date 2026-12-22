@@ -132,6 +132,11 @@ export interface SupportAuditContext {
  * (insert/update/delete/upsert) alcançáveis em modo suporte devem passar um
  * `auditContext`.
  *
+ * A0 item 3: a auditoria é BLOQUEANTE — se o registro em `audit_logs`
+ * falhar, `auditSupportAction` lança e esta função não devolve o id do
+ * alvo, então a mutação chamadora não executa. Sem trilha, sem uso do
+ * modo suporte.
+ *
  * Importante: a auditoria roda FORA de `getEffectiveSessionUser` (que é
  * memorizada por requisição via `cache()`) propositalmente — se o insert de
  * auditoria estivesse dentro da função memorizada, a segunda chamada na
@@ -369,15 +374,23 @@ export function canOperatorAccessTarget(
 /**
  * Busca e valida uma sessão ativa de suporte vinculada ao moderador.
  * Invalida automaticamente sessões com expires_at ultrapassado.
+ *
+ * A0 item 3: o token do cookie é OBRIGATÓRIO. Sem token (cookie ausente,
+ * vazio ou só espaços) não há modo suporte — nunca vale a sessão ACTIVE
+ * mais recente do operador. Token inválido, de outro operador, de sessão
+ * encerrada/revogada (status != ACTIVE) ou expirada também retorna null.
+ * É este caminho único que alimenta o usuário efetivo, o banner e as
+ * actions (via getEffectiveSessionUser/getEffectiveUserId).
  */
 export async function getActiveSupportSession(
   supabase: SupabaseClient,
   moderatorId: string,
-  sessionToken?: string,
+  sessionToken?: string | null,
 ): Promise<ActiveSupportSession | null> {
   if (!moderatorId) return null
+  if (!sessionToken || sessionToken.trim() === "") return null
 
-  let query = supabase
+  const { data: sessionRow, error } = await supabase
     .from("support_sessions")
     .select(`
       id,
@@ -390,27 +403,34 @@ export async function getActiveSupportSession(
     `)
     .eq("moderator_id", moderatorId)
     .eq("status", "ACTIVE")
-
-  if (sessionToken) {
-    query = query.eq("session_token", sessionToken)
-  }
-
-  const { data: sessionRow, error } = await query
+    .eq("session_token", sessionToken)
     .order("started_at", { ascending: false })
     .limit(1)
     .maybeSingle()
 
   if (error || !sessionRow) return null
 
+  // Defesa em profundidade: a linha precisa ser exatamente a do token
+  // apresentado, do próprio operador e ainda ACTIVE.
+  if (
+    sessionRow.moderator_id !== moderatorId ||
+    sessionRow.session_token !== sessionToken ||
+    sessionRow.status !== "ACTIVE"
+  ) {
+    return null
+  }
+
   const now = new Date()
   const expiresAt = new Date(sessionRow.expires_at)
 
-  // Se a sessão expirou, marca como EXPIRED no banco
-  if (now > expiresAt) {
+  // Se a sessão expirou (ou a data é inválida), marca como EXPIRED no banco
+  if (!(expiresAt.getTime() > now.getTime())) {
     await supabase
       .from("support_sessions")
       .update({ status: "EXPIRED", ended_at: now.toISOString() })
       .eq("id", sessionRow.id)
+      .eq("moderator_id", moderatorId)
+      .eq("session_token", sessionToken)
 
     return null
   }
@@ -439,4 +459,57 @@ export async function getActiveSupportSession(
     expiresAt: sessionRow.expires_at,
     status: sessionRow.status as "ACTIVE",
   }
+}
+
+export interface EndedSupportSession {
+  id: string
+  targetUserId: string
+}
+
+/**
+ * A0 item 3: encerra no banco TODAS as sessões ACTIVE do próprio
+ * operador, sem depender do cookie (ausente, expirado ou inválido).
+ *
+ * Segurança: o filtro é sempre `moderator_id = operador autenticado` +
+ * `status = ACTIVE` — nunca encerra sessão de outro operador, mesmo que
+ * um cookie adulterado aponte para ela. Lança em erro do banco para o
+ * chamador não anunciar sucesso sem o encerramento ter acontecido.
+ * Retorna as sessões efetivamente encerradas (para a trilha de auditoria).
+ */
+export async function endOwnActiveSupportSessions(
+  supabase: SupabaseClient,
+  moderatorId: string,
+): Promise<EndedSupportSession[]> {
+  if (!moderatorId) {
+    throw new Error("Operador não identificado para encerrar o suporte.")
+  }
+
+  const { data, error } = await supabase
+    .from("support_sessions")
+    .update({ status: "ENDED", ended_at: new Date().toISOString() })
+    .eq("moderator_id", moderatorId)
+    .eq("status", "ACTIVE")
+    .select("id, target_user_id")
+
+  if (error) {
+    throw new Error("Não foi possível encerrar a sessão de suporte no banco.")
+  }
+
+  // Verificação pós-encerramento: um UPDATE barrado pela RLS afeta 0
+  // linhas sem erro — se ainda restar ACTIVE do operador, é falha, não
+  // sucesso.
+  const { data: remaining, error: remainingError } = await supabase
+    .from("support_sessions")
+    .select("id")
+    .eq("moderator_id", moderatorId)
+    .eq("status", "ACTIVE")
+
+  if (remainingError || (remaining ?? []).length > 0) {
+    throw new Error("Não foi possível encerrar a sessão de suporte no banco.")
+  }
+
+  return (data ?? []).map((row) => ({
+    id: row.id as string,
+    targetUserId: row.target_user_id as string,
+  }))
 }

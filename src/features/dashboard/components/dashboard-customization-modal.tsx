@@ -4,13 +4,22 @@ import { useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { type WidgetConfigItem } from "@/domain/dashboard/dashboard.types"
+import {
+  diffWidgetLayoutChanges,
+  resizeWidgetLayout,
+  setWidgetVisibility,
+  type WidgetLayoutChange,
+} from "@/domain/dashboard/dashboard-widget-layout"
 import { WIDGET_REGISTRY } from "./dashboard-widget-catalog"
 
 interface DashboardCustomizationModalProps {
   isOpen: boolean
   onClose: () => void
   layout: WidgetConfigItem[]
-  onSave: (newLayout: WidgetConfigItem[]) => void
+  // Só o que o usuário alterou neste modal (diff contra a base de abertura),
+  // nunca o layout inteiro: salvar o retrato completo regravava vizinhos
+  // que já divergiam na tela/servidor (M voltava para P sem pedir).
+  onSave: (changes: WidgetLayoutChange[]) => void
   onRestoreDefault: () => void
 }
 
@@ -22,6 +31,10 @@ export function DashboardCustomizationModal({
   onRestoreDefault,
 }: DashboardCustomizationModalProps) {
   const [editedLayout, setEditedLayout] = useState<WidgetConfigItem[]>(layout)
+  // Base de abertura do modal: o diff contra ela é o que o usuário alterou.
+  // Vizinho que já divergia da tela ao abrir não entra no diff e, portanto,
+  // não é regravado ao salvar um redimensionamento.
+  const [baselineLayout, setBaselineLayout] = useState<WidgetConfigItem[]>(layout)
 
   const [prevOpen, setPrevOpen] = useState(isOpen)
   const [prevLayout, setPrevLayout] = useState(layout)
@@ -30,23 +43,20 @@ export function DashboardCustomizationModal({
     setPrevLayout(layout)
     if (isOpen) {
       setEditedLayout(layout)
+      setBaselineLayout(layout)
     }
   }
 
   const handleToggleVisibility = (widgetId: string, visible: boolean) => {
-    setEditedLayout((prev) =>
-      prev.map((item) => (item.widget_id === widgetId ? { ...item, visible } : item))
-    )
+    setEditedLayout((prev) => setWidgetVisibility(prev, widgetId, visible))
   }
 
   const handleColSpanChange = (widgetId: string, colSpan: 1 | 2 | 3) => {
-    setEditedLayout((prev) =>
-      prev.map((item) => (item.widget_id === widgetId ? { ...item, col_span: colSpan } : item))
-    )
+    setEditedLayout((prev) => resizeWidgetLayout(prev, widgetId, colSpan))
   }
 
   const handleSave = () => {
-    onSave(editedLayout)
+    onSave(diffWidgetLayoutChanges(baselineLayout, editedLayout))
     onClose()
   }
 

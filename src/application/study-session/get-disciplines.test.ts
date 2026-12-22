@@ -10,6 +10,20 @@ async function getAction() {
   return mod.fetchActivePlanDisciplines
 }
 
+/**
+ * A3: erro de banco continua LANÇANDO (não vira "sem plano"/plano vazio),
+ * mas só com a mensagem genérica ao cliente — a mensagem crua do banco
+ * não pode aparecer. Antes a trava esperava a mensagem interna crua.
+ */
+function genericErrorValidator(genericMessage: string, rawDbMessage: string) {
+  return (error: unknown): boolean => {
+    assert.ok(error instanceof Error)
+    assert.equal(error.message, genericMessage)
+    assert.equal(error.message.includes(rawDbMessage), false)
+    return true
+  }
+}
+
 type MockDatabaseState = {
   study_plans: Array<{
     id: string
@@ -602,7 +616,7 @@ test("getActivePlanDisciplines: erro ao consultar study_plans LANÇA (não vira 
   const fetchActivePlanDisciplines = await getAction()
   await assert.rejects(
     () => fetchActivePlanDisciplines(mockSupabase, "user-1"),
-    /timeout ao buscar plano ativo/,
+    genericErrorValidator("Erro ao buscar disciplinas do plano.", "timeout ao buscar plano ativo"),
   )
 })
 
@@ -632,6 +646,6 @@ test("getActivePlanDisciplines: erro ao consultar study_plan_items LANÇA (não 
   const fetchActivePlanDisciplines = await getAction()
   await assert.rejects(
     () => fetchActivePlanDisciplines(mockSupabase, "user-1"),
-    /falha ao ler itens do plano/,
+    genericErrorValidator("Erro ao buscar disciplinas do plano.", "falha ao ler itens do plano"),
   )
 })

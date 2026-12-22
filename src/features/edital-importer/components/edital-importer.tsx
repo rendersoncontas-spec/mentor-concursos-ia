@@ -292,7 +292,7 @@ export function EditalImporter({ targetId }: { targetId: string }) {
                 type="button"
                 onClick={() => void handleConfirm()}
                 disabled={busy === "importing" || editable.length === 0}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 max-md:min-h-10"
               >
                 {busy === "importing" ? (
                   <>
@@ -381,7 +381,7 @@ function Preview({
         {editable.map((d, i) => (
           <div key={i} className="overflow-hidden rounded-xl border">
             <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2">
-              <button type="button" onClick={() => onToggle(i)} className="text-muted-foreground hover:text-foreground" aria-label={expanded[i] ? `Recolher ${d.name || "disciplina"}` : `Expandir ${d.name || "disciplina"}`}>
+              <button type="button" onClick={() => onToggle(i)} className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground max-md:h-10 max-md:w-10" aria-label={expanded[i] ? `Recolher ${d.name || "disciplina"}` : `Expandir ${d.name || "disciplina"}`}>
                 {expanded[i] ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               </button>
               {editing?.disc === i && editing.topic === null ? (
@@ -399,12 +399,12 @@ function Preview({
                       onEdit(i, null)
                     }
                   }}
-                  className="flex-1 rounded-lg border bg-background px-2 py-1 text-sm font-semibold text-foreground"
+                  className="flex-1 rounded-lg border bg-background px-2 py-1 text-base sm:text-sm font-semibold text-foreground max-md:min-h-10"
                 />
               ) : (
                 <button
                   type="button"
-                  className="flex-1 truncate text-left text-sm font-semibold text-foreground"
+                  className="flex flex-1 items-center truncate text-left text-sm font-semibold text-foreground max-md:min-h-10"
                   title={d.name || "Sem nome"}
                   onClick={() => onToggle(i)}
                 >
@@ -453,7 +453,7 @@ function Preview({
                               onEdit(i, null)
                             }
                           }}
-                          className="flex-1 rounded-lg border bg-background px-2 py-0.5 text-sm text-foreground"
+                          className="flex-1 rounded-lg border bg-background px-2 py-0.5 text-base sm:text-sm text-foreground max-md:min-h-10"
                         />
                       ) : (
                         <p className="flex-1 text-sm text-foreground">
@@ -530,7 +530,7 @@ function AddTopicInput({ onAdd }: { onAdd: (title: string) => void }) {
           }
         }}
         placeholder="Adicionar tópico manualmente…"
-        className="flex-1 rounded-lg border bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground"
+        className="flex-1 rounded-lg border bg-background px-2.5 py-1.5 text-base sm:text-xs text-foreground placeholder:text-muted-foreground max-md:min-h-10"
       />
       <button
         type="button"

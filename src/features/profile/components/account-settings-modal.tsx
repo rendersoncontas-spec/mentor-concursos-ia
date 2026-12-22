@@ -690,7 +690,7 @@ export function AccountSettingsModal({
                         <select id="conta-genero"
                           value={genero}
                           onChange={(e) => setGenero(e.target.value)}
-                          className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                          className="w-full h-9 rounded-md border border-input bg-background px-3 text-base sm:text-xs max-md:min-h-10"
                         >
                           <option value="Não Informado">Não Informado</option>
                           <option value="Masculino">Masculino</option>
@@ -716,7 +716,7 @@ export function AccountSettingsModal({
                         <select id="conta-uf"
                           value={uf}
                           onChange={(e) => setUf(e.target.value)}
-                          className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                          className="w-full h-9 rounded-md border border-input bg-background px-3 text-base sm:text-xs max-md:min-h-10"
                         >
                           <option value="">—</option>
                           {/* P2 item 14: as 27 UFs em ordem alfabética (antes
@@ -805,7 +805,7 @@ export function AccountSettingsModal({
                                 const v = Math.max(5, Math.min(regularThreshold - 1, Number(e.target.value) || 0))
                                 setRuimThreshold(v)
                               }}
-                              className="w-full h-8 px-2.5 rounded-lg border text-xs tabular-nums font-semibold bg-background text-foreground"
+                              className="w-full h-8 px-2.5 rounded-lg border text-base sm:text-xs tabular-nums font-semibold bg-background text-foreground max-md:min-h-10"
                             />
                             <span className="text-xs font-semibold text-muted-foreground">%</span>
                           </div>
@@ -825,7 +825,7 @@ export function AccountSettingsModal({
                                 const v = Math.max(ruimThreshold + 1, Math.min(99, Number(e.target.value) || 0))
                                 setRegularThreshold(v)
                               }}
-                              className="w-full h-8 px-2.5 rounded-lg border text-xs tabular-nums font-semibold bg-background text-foreground"
+                              className="w-full h-8 px-2.5 rounded-lg border text-base sm:text-xs tabular-nums font-semibold bg-background text-foreground max-md:min-h-10"
                             />
                             <span className="text-xs font-semibold text-muted-foreground">%</span>
                           </div>
@@ -848,7 +848,7 @@ export function AccountSettingsModal({
                         <select id="conta-primeiro-dia-da-semana"
                           value={primeiroDia}
                           onChange={(e) => setPrimeiroDia(e.target.value)}
-                          className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                          className="w-full h-9 rounded-md border border-input bg-background px-3 text-base sm:text-xs max-md:min-h-10"
                         >
                           <option value="Domingo">Domingo</option>
                           <option value="Segunda-feira">Segunda-feira</option>
@@ -863,7 +863,7 @@ export function AccountSettingsModal({
                           <select id="conta-som-do-timer"
                             value={somTimer}
                             onChange={(e) => setSomTimer(normalizeTimerSoundOption(e.target.value))}
-                            className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                            className="w-full h-9 rounded-md border border-input bg-background px-3 text-base sm:text-xs max-md:min-h-10"
                           >
                             <option value="Melodia 1">Melodia 1</option>
                             <option value="Silencioso">Silencioso</option>
@@ -883,7 +883,7 @@ export function AccountSettingsModal({
                       <select id="conta-fuso-horario"
                         value={fusoHorario}
                         onChange={(e) => setFusoHorario(e.target.value)}
-                        className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                        className="w-full h-9 rounded-md border border-input bg-background px-3 text-base sm:text-xs max-md:min-h-10"
                       >
                         <option value="(UTC-03:00) Brasília">(UTC-03:00) Brasília</option>
                         <option value="(UTC-04:00) Manaus">(UTC-04:00) Manaus</option>

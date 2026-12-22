@@ -6,8 +6,9 @@ import { getEffectiveUserId } from "@/application/admin/auth-guard"
 import { getStudyHistoryForAnalytics, AnalyticsEngine } from "./study-analytics.service"
 import { isMaintenanceMode } from "@/lib/maintenance"
 import type { StudyHistory } from "@/domain/study-history/study-history.types"
-import { getDayInSaoPaulo, daysAgoKeyInSaoPaulo, startOfDayInSaoPauloMs, endOfDayInSaoPauloMs } from "@/lib/sao-paulo"
-import { getSaoPauloWeekRange, resolveWeekStartDay } from "@/lib/study-time-calculator"
+import { resolveWeekStartDay } from "@/lib/study-time-calculator"
+import { isFutureSession, rankingPeriodRange } from "@/application/ranking/ranking-period"
+import { clampCount, combineQuestionTotals, percentOf, sessionMinutes } from "./metrics"
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
 
@@ -32,9 +33,26 @@ type RankingRowLike = Record<string, unknown>
 
 const bgColors = ['bg-blue-600', 'bg-emerald-600', 'bg-purple-600', 'bg-amber-600', 'bg-rose-600', 'bg-indigo-600']
 
+// Cast seguro de campo numérico do ranking (A0 item 4): valores vindos
+// de metadata JSON (questions_answered/pages_read) ou da RPC podem estar
+// gravados como "abc", null, objeto, NaN ou negativo. Número finito >= 0
+// e string numérica simples passam; qualquer outra coisa vira 0
+// (ignorado), sem propagar NaN para ordenação/exibição de todos.
+// A1 (fechamento): o valor que passa pelo cast é clampado pela fonte
+// única (metrics.ts: contagem inteira >= 0, fracionário arredonda) —
+// antes o ranking somava frações que as outras telas arredondavam.
+// Todos os usos neste arquivo são contagens/minutos/posições (>= 0).
 function toNumber(value: unknown): number {
-  const parsed = typeof value === 'number' ? value : Number(value)
-  return Number.isFinite(parsed) ? parsed : 0
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? clampCount(value) : 0
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) return 0
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) && parsed > 0 ? clampCount(parsed) : 0
+  }
+  return 0
 }
 
 function firstString(...values: unknown[]): string {
@@ -45,6 +63,7 @@ function firstString(...values: unknown[]): string {
 }
 
 function formatHours(mins: number): string {
+  if (!Number.isFinite(mins) || mins <= 0) return '0min'
   const h = Math.floor(mins / 60)
   const m = Math.round(mins % 60)
   if (h === 0) return `${m}min`
@@ -137,8 +156,16 @@ export async function getUserStatisticsAction(periodDays: number = 365) {
       return { data: null, error: "Não foi possível carregar suas tentativas de questões. Tente novamente." }
     }
     const attempts = attemptsResult.data
-    const totalCorrect = attempts.filter((a) => a.correct).length
-    const totalWrong = attempts.length - totalCorrect
+    // A1 (fechamento): acertos/erros pela soma única (metrics.ts) —
+    // attempts + metadata das sessões, acertos limitados às respondidas
+    // em cada sessão. Antes só attempts contavam aqui, e o total divergia
+    // de Estatísticas/Dashboard para quem registra questão manual.
+    const questionTotals = combineQuestionTotals(
+      attempts,
+      history.map((session) => session.metadata),
+    )
+    const totalCorrect = questionTotals.correct
+    const totalWrong = questionTotals.wrong
     
     return {
       data: {
@@ -318,70 +345,14 @@ export async function getGlobalRankingAction(period: RankingPeriod = 'this_week'
 
 // Fallback: query direta (caso a RPC não esteja disponível no banco).
 async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPeriod, currentUserId?: string, weekOffset: number = 0, now: Date = new Date()) {
-  // Fase 5 da auditoria de estabilização (timezone — ranking): os limites de
-  // período abaixo eram calculados com accessors de Date no fuso LOCAL DO
-  // RUNTIME (UTC em produção: getDay, getDate, getFullYear, getMonth,
-  // setHours(0,0,0,0)), não no fuso de negócio (America/Sao_Paulo). Entre
-  // 21h e 23h59 em São Paulo (00h-02h59 UTC do dia seguinte), uma sessão de
-  // estudo podia ser contada no período errado do ranking público (ex.:
-  // "semana passada" quando na verdade ainda era "esta semana" para o
-  // aluno). Corrigido para usar os helpers de fuso de São Paulo já usados
-  // no resto do projeto. O parâmetro `now` é opcional e permite testar de
-  // forma determinística.
-  const todayKey = getDayInSaoPaulo(now)
-  // S1.2: início da semana pela preferência canônica do usuário
-  // (preferences.firstDayOfWeek > profiles.week_start_day > segunda), mesmo
-  // resolver do statistics-center/planejamento. Preserva segunda em falha de
-  // leitura (comportamento anterior). NOTA: o caminho primário via RPC
-  // get_global_ranking usa date_trunc('week') (segunda fixa, decisão de
-  // produto p/ placar global); mudar a função SQL seria DDL — fora de escopo.
-  // S1.2: início da semana pela preferência canônica do usuário, mesmo
-  // resolver do statistics-center/planejamento. Só muda quando há configuração
-  // explícita (preferences ou coluna); sem ela, preserva segunda (padrão
-  // histórico do ranking + RPC date_trunc('week')). Falha de leitura também
-  // preserva segunda. NOTA: o caminho primário via RPC get_global_ranking usa
-  // date_trunc('week') (segunda fixa, decisão de produto p/ placar global);
-  // mudar a função SQL seria DDL — fora de escopo.
-  let weekStartDay = 1
-  // Sem usuário identificado não há preferência a ler: mantém segunda.
-  if (currentUserId) {
-    try {
-      const { data: weekProfile } = await supabase
-        .from("profiles")
-        .select("week_start_day, preferences")
-        .eq("id", currentUserId)
-        .maybeSingle()
-      const prefsFirst = (weekProfile?.preferences as Record<string, unknown> | null)?.["firstDayOfWeek"]
-      const col = (weekProfile as { week_start_day?: number } | null)?.week_start_day
-      if (prefsFirst === "Domingo" || prefsFirst === "Segunda-feira" || typeof col === "number") {
-        weekStartDay = resolveWeekStartDay(prefsFirst, col)
-      }
-    } catch {
-      weekStartDay = 1
-    }
-  }
-  const weekRange = getSaoPauloWeekRange(todayKey, weekStartDay) // semana do usuário
-  const thisMondayKey = weekRange.mondayKey
-  const lastMondayKey = daysAgoKeyInSaoPaulo(7, thisMondayKey)
-  const lastSundayKey = daysAgoKeyInSaoPaulo(1, thisMondayKey)
-  const offsetMondayKey = daysAgoKeyInSaoPaulo(-weekOffset * 7, thisMondayKey)
-  const offsetSundayKey = daysAgoKeyInSaoPaulo(-6, offsetMondayKey)
-
-  let startDate: string | null = null
-  let endDate: string | null = null
-
-  if (period === 'today') {
-    startDate = new Date(startOfDayInSaoPauloMs(todayKey)).toISOString()
-  } else if (period === 'this_week') {
-    startDate = new Date(startOfDayInSaoPauloMs(offsetMondayKey)).toISOString()
-    if (weekOffset < 0) endDate = new Date(endOfDayInSaoPauloMs(offsetSundayKey)).toISOString()
-  } else if (period === 'last_week') {
-    startDate = new Date(startOfDayInSaoPauloMs(lastMondayKey)).toISOString()
-    endDate = new Date(endOfDayInSaoPauloMs(lastSundayKey)).toISOString()
-  } else if (period === 'this_month') {
-    const monthStartKey = `${todayKey.slice(0, 7)}-01`
-    startDate = new Date(startOfDayInSaoPauloMs(monthStartKey)).toISOString()
-  }
+  // A1 frente ranking: janela única em rankingPeriodRange — semana FIXA
+  // segunda–domingo em America/Sao_Paulo (placar global igual para todos;
+  // antes este fallback usava a preferência pessoal de primeiro dia da
+  // semana e divergia da RPC date_trunc('week')) e fim nunca depois de
+  // `now`, então sessão futura não pontua em nenhum período (antes
+  // hoje/semana/mês/geral não tinham limite superior). O parâmetro `now`
+  // é opcional e permite testar de forma determinística.
+  const { startIso: startDate, endIso: endDate } = rankingPeriodRange(period, weekOffset, now)
 
   // Fase F.1: paginado (antes 1 requisição cortada em 1.000 linhas → no
   // período "geral" o total do próprio usuário saía subcontado).
@@ -395,14 +366,13 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
   const historyResult = await fetchAllRowsPaged<{
     user_id: string
     duration_minutes: number | null
-    active_minutes: number | null
     started_at: string
     metadata: Record<string, unknown> | null
   }>(
     (withCount) => {
       let query = supabase
         .from('study_history')
-        .select('user_id, duration_minutes, active_minutes, started_at, metadata', countOption(withCount))
+        .select('user_id, duration_minutes, started_at, metadata', countOption(withCount))
       if (startDate) query = query.gte('started_at', startDate)
       if (endDate) query = query.lte('started_at', endDate)
       return query
@@ -427,10 +397,17 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
   const periodTotals = new Map<string, { totalMinutes: number; questionsCount: number; pagesCount: number }>()
   historyData?.forEach((h) => {
     const entry = periodTotals.get(h.user_id) || { totalMinutes: 0, questionsCount: 0, pagesCount: 0 }
-    entry.totalMinutes += h.active_minutes ?? h.duration_minutes ?? 0
+    // Cast seguro (A0 item 4): antes, questions_answered="abc" (ou objeto)
+    // virava NaN via Number(...) e quebrava a ordenação/exibição do
+    // ranking inteiro; agora o campo inválido é ignorado (0) e o
+    // restante do usuário e dos demais fica intacto.
+    // A1 (fechamento): tempo é só duration_minutes (metrics.ts) —
+    // active_minutes NÃO substitui a duração; era a divergência do
+    // fallback contra Estatísticas/Dashboard e contra a RPC.
+    entry.totalMinutes += sessionMinutes(toNumber(h.duration_minutes))
     const meta = h.metadata || {}
-    if (meta['pages_read']) entry.pagesCount += Number(meta['pages_read'])
-    if (meta['questions_answered']) entry.questionsCount += Number(meta['questions_answered'])
+    entry.pagesCount += toNumber(meta['pages_read'])
+    entry.questionsCount += toNumber(meta['questions_answered'])
     periodTotals.set(h.user_id, entry)
   })
 
@@ -462,9 +439,9 @@ async function getRankingViaDirectQuery(supabase: Supabase, period: RankingPerio
 
     statsRows?.forEach((row) => {
       totalsByUser.set(row.user_id, {
-        totalMinutes: row.total_minutes || 0,
-        questionsCount: row.questions_count || 0,
-        pagesCount: row.pages_count || 0,
+        totalMinutes: toNumber(row.total_minutes),
+        questionsCount: toNumber(row.questions_count),
+        pagesCount: toNumber(row.pages_count),
       })
       if (row.user_id) {
         publicInfoMap.set(row.user_id, {
@@ -605,7 +582,7 @@ export interface RankingPersonalContext {
   }
 }
 
-export async function getRankingPersonalContextAction(): Promise<{
+export async function getRankingPersonalContextAction(now: Date = new Date()): Promise<{
   data: RankingPersonalContext | null
   error: string | null
 }> {
@@ -627,13 +604,21 @@ export async function getRankingPersonalContextAction(): Promise<{
         .select("weekly_study_hours, week_start_day, preferences")
         .eq("id", effectiveUserId)
         .maybeSingle(),
-      getStudyHistoryForAnalytics(supabase, effectiveUserId, 365),
+      // A1: todo o histórico (0), igual ao Dashboard — com 365 dias o
+      // recorde de sequência do ranking podia ficar menor que o das
+      // outras telas para o mesmo aluno.
+      getStudyHistoryForAnalytics(supabase, effectiveUserId, 0),
       supabase.rpc("get_ranking_top1_counts", { p_user_id: effectiveUserId }),
     ])
 
     const profile = profileResult?.data
+    // A1: sessão futura não conta na sequência nem na meta semanal do
+    // ranking. A definição de dia estudado/sequência continua sendo a
+    // compartilhada das outras telas (aggregations/computeStudyTimeFromHistory,
+    // dia em SP) — aqui só sai o que ainda não aconteceu.
+    const pastHistory = history.filter((session) => !isFutureSession(session.started_at, now))
     const ctx = AnalyticsEngine.createContext(
-      history as unknown as StudyHistory[],
+      pastHistory as unknown as StudyHistory[],
       365,
       "America/Sao_Paulo",
       // Fase H: mesma regra de início de semana do resto do app (preferência
@@ -648,11 +633,12 @@ export async function getRankingPersonalContextAction(): Promise<{
     // Fase H: sem meta definida, não inventar uma ("|| 10" mostrava 10h como
     // se fosse a meta do aluno).
     const goalHours = profile?.weekly_study_hours
-    const targetMinutes = goalHours && goalHours > 0 ? goalHours * 60 : null
+    const targetMinutes =
+      goalHours && Number.isFinite(goalHours) && goalHours > 0 ? goalHours * 60 : null
     const achievedMinutes = base.weeklyMinutes
     const remainingMinutes = targetMinutes !== null ? Math.max(0, targetMinutes - achievedMinutes) : null
-    const percentage =
-      targetMinutes !== null ? Math.min(100, Math.round((achievedMinutes / targetMinutes) * 100)) : null
+    // A1: percentual inteiro com clamp da fonte única (sem base = null).
+    const percentage = targetMinutes !== null ? percentOf(achievedMinutes, targetMinutes) : null
 
     return {
       data: {
@@ -734,7 +720,7 @@ export async function getRecentStudyHistoryAction(
     for (const r of historyResult.data) {
       const startedAt = r.started_at
       if (startedAt === null || startedAt === undefined) continue
-      const minutes = Number(r.duration_minutes) || 0
+      const minutes = sessionMinutes(r.duration_minutes)
       if (minutes <= 0) continue
       const disciplineId = typeof r.discipline_id === "string" ? r.discipline_id : ""
       if (!disciplineId) continue

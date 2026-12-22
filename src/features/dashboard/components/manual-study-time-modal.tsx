@@ -99,6 +99,7 @@ export function ManualStudyTimeModal({
       toast.error(res.error)
     } else {
       toast.success("Tempo de estudo atualizado.")
+      if (res.warning) toast.warning(res.warning)
       onOpenChange(false)
       onSaved()
     }
@@ -112,6 +113,7 @@ export function ManualStudyTimeModal({
       toast.error(res.error)
     } else {
       toast.success("Registro removido.")
+      if (res.warning) toast.warning(res.warning)
       setShowDeleteConfirm(false)
       onOpenChange(false)
       onSaved()

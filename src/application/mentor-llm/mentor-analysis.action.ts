@@ -6,6 +6,7 @@ import type { MentorAnalysisResult } from "@/domain/mentor/mentor-ai"
 import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
 
+import { createSupabaseMentorAIRateLimitRepository } from "./mentor-ai-rate-limit"
 import { generateMentorAnalysis, type MentorLLMLogEvent } from "./mentor-analysis.service"
 import { getMentorAIAccess, getMentorAnalysisStore, getMentorLLMRuntime } from "./mentor-llm.runtime"
 
@@ -22,7 +23,9 @@ function logMentorLLM(event: MentorLLMLogEvent) {
  * Nenhum parâmetro do cliente: o aluno é o da sessão no servidor; o contexto
  * é o mesmo da tela (getStudentMentorContextAction). Piloto (G2.17): só
  * alunos da allowlist MENTOR_AI_PILOT_USER_IDS; os demais recebem DISABLED
- * (a tela nem mostra o bloco). Modo suporte bloqueado. Nada é gravado no banco.
+ * (a tela nem mostra o bloco). Modo suporte bloqueado. Nada da análise é
+ * gravado no banco — só a contagem dos tetos (A3, contador persistente via
+ * RPC com o JWT da sessão; sem a migração aplicada, fallback em memória).
  */
 export async function requestMentorAnalysisAction(): Promise<MentorAnalysisResult> {
   if (isMaintenanceMode()) return { status: "UNAVAILABLE", reason: "Sistema temporariamente indisponível." }
@@ -49,6 +52,7 @@ export async function requestMentorAnalysisAction(): Promise<MentorAnalysisResul
       provider: runtime.provider,
       config: runtime.config,
       store: getMentorAnalysisStore(),
+      rateLimitRepository: createSupabaseMentorAIRateLimitRepository(supabase),
       log: logMentorLLM,
       contextMs,
     })

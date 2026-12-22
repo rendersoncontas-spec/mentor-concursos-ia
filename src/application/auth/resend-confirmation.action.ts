@@ -1,35 +1,49 @@
 "use server"
 
-import { createClient } from "@/infrastructure/supabase/server"
+import { forgotPasswordSchema } from "@/domain/auth/auth.schemas"
 import { type AuthResponse } from "@/domain/auth/auth.types"
-import { z } from "zod"
+import { describeProviderErrorForLog } from "@/domain/auth/login-errors"
+import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
-
-const resendSchema = z.object({
-  email: z.string().email("E-mail inválido."),
-})
 
 export async function resendConfirmationAction(email: string): Promise<AuthResponse> {
   if (isMaintenanceMode()) return { success: false, error: "Sistema temporariamente indisponível." }
+
+  // Mesmo schema/normalização do cadastro e da recuperação (trim + caixa
+  // baixa). Formato inválido não revela nada sobre a conta existir.
+  let validatedEmail: string
   try {
-    const validated = resendSchema.parse({ email })
+    validatedEmail = forgotPasswordSchema.parse({ email }).email
+  } catch {
+    return { success: false, error: "E-mail inválido. Confira o endereço digitado." }
+  }
+
+  try {
     const supabase = await createClient()
 
     const { error } = await supabase.auth.resend({
       type: "signup",
-      email: validated.email,
+      email: validatedEmail,
     })
 
     if (error) {
-      console.error("Resend erro:", error)
-      // Evitar expor se o e-mail existe ou não. Vamos retornar uma mensagem genérica caso dê erro.
-      // Se for rate limit, o Supabase já retorna erro (ex: 429).
-      return { success: false, error: "Não foi possível reenviar o e-mail. Tente novamente mais tarde." }
+      // A3 anti-enumeração: esta action também é chamada da tela de sucesso
+      // do cadastro, onde distinguir "reenviado" de "erro" revelaria se o
+      // e-mail tem conta pendente de confirmação. A resposta é sempre a
+      // mesma (como na recuperação de senha); o erro real fica só no log,
+      // sem a mensagem crua nem o e-mail.
+      console.warn(
+        "Reenvio de confirmação: provedor retornou erro:",
+        describeProviderErrorForLog(error),
+      )
     }
 
     return { success: true }
   } catch (err: unknown) {
-    console.error("Resend catch:", err)
-    return { success: false, error: "Erro interno no servidor." }
+    console.warn(
+      "Reenvio de confirmação: provedor inacessível:",
+      describeProviderErrorForLog(err),
+    )
+    return { success: true }
   }
 }

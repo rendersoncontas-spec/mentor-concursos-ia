@@ -19,10 +19,14 @@
 //     aluno — esta regra só decide a entrada e a antecipação por erro novo.
 //
 // Unidade do item: se o nome do tópico casa EXATAMENTE (sem acento/caixa) com
-// um único tópico/subtópico do edital daquela disciplina, o item é desse
-// conteúdo. Sem casamento único — o caso comum do simulado manual, que só
-// conhece a matéria — o item é da DISCIPLINA (source_type DISCIPLINE, um por
-// disciplina e usuário). Nunca se inventa um tópico.
+// um único tópico do customEdital do concurso ativo (A2: tópico criado/
+// importado pelo aluno, ex.: sessão pelo plano) ou com um único
+// tópico/subtópico do catálogo global daquela disciplina, o item é desse
+// conteúdo. Sem casamento único — tópico livre digitado, simulado manual que
+// só conhece a matéria — o item é da DISCIPLINA (source_type DISCIPLINE, um
+// por disciplina e usuário): nunca some em silêncio e nunca se inventa um
+// tópico. Se o item do tópico do aluno não puder ser gravado (ex.: migration
+// do CUSTOM_TOPIC ainda não aplicada), cai para o item da disciplina.
 //
 // Garantias:
 //   • sem duplicar: a unicidade (user_id, source_type, source_id) de
@@ -91,22 +95,21 @@ function skipped(reason: string): AutoReviewOutcome {
  * concurso ativo — ou sem conseguir ler o escopo — vale o escopo do usuário
  * (a sessão/simulado já é dele; travar a geração por falha de leitura do
  * escopo recriaria a fila vazia da auditoria).
+ *
+ * A2: disciplina presente no customEdital do concurso ativo TAMBÉM está no
+ * escopo (é o edital do aluno naquele concurso — data-scope.ts). Sem isso,
+ * sessão pelo plano numa disciplina do customEdital cuja linha em
+ * user_disciplines é legada (target_id nulo) ou de outro concurso era
+ * descartada em silêncio, mesmo sendo exatamente o conteúdo do plano.
  */
 async function disciplineInScope(
   supabase: Supabase,
   userId: string,
   disciplineId: string,
+  active: repo.ActiveCustomEdital | null,
 ): Promise<boolean> {
-  const { data: target, error: targetError } = await supabase
-    .from("user_targets")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .limit(1)
-    .maybeSingle()
-  if (targetError || !target) return true
-  const activeTargetId = String((target as Record<string, unknown>)["id"] ?? "")
-  if (!activeTargetId) return true
+  if (!active) return true
+  if (Object.prototype.hasOwnProperty.call(active.customEdital, disciplineId)) return true
 
   const { data: rows, error } = await supabase
     .from("user_disciplines")
@@ -120,7 +123,7 @@ async function disciplineInScope(
       row["target_id"] === null || row["target_id"] === undefined
         ? null
         : String(row["target_id"]),
-      activeTargetId,
+      active.targetId,
     ),
   )
 }
@@ -132,14 +135,17 @@ interface ResolvedSource {
 }
 
 /**
- * Tópico/subtópico do edital com nome exatamente igual (normalizado) e
- * único na disciplina; qualquer ambiguidade ou ausência cai para a própria
+ * Conteúdo com nome exatamente igual (normalizado) e único na disciplina:
+ * primeiro o tópico do aluno no customEdital do concurso ativo (A2 — é dele
+ * que a sessão pelo plano fala), depois tópico/subtópico do catálogo global;
+ * qualquer ambiguidade ou ausência (tópico livre) cai para a própria
  * disciplina. A disciplina precisa existir no catálogo visível ao usuário.
  */
 async function resolveSource(
   supabase: Supabase,
   disciplineId: string,
   topicName: string | null | undefined,
+  active: repo.ActiveCustomEdital | null,
 ): Promise<ResolvedSource | null> {
   const { data: discipline } = await supabase
     .from("disciplines")
@@ -155,6 +161,17 @@ async function resolveSource(
   }
   const wanted = topicName ? normalizeReviewName(topicName.split("›").pop() ?? topicName) : ""
   if (!wanted) return fallback
+
+  // A2: tópico do aluno (customEdital do concurso ativo) tem prioridade —
+  // sessão pelo plano nomeia esse tópico, que pode nem existir no catálogo
+  // global. Casamento ambíguo no customEdital não inventa: segue para o
+  // catálogo global e, sem casamento único lá, para a disciplina.
+  const customMatches = (active?.customEdital[disciplineId] ?? []).filter(
+    (topic) => normalizeReviewName(topic.title) === wanted,
+  )
+  if (customMatches.length === 1 && customMatches[0]) {
+    return { sourceType: "CUSTOM_TOPIC", sourceId: customMatches[0].id, disciplineId }
+  }
 
   const { data: topics, error } = await supabase
     .from("topics")
@@ -206,7 +223,23 @@ export async function ensureAutoReview(
   userId: string,
   input: AutoReviewInput,
 ): Promise<AutoReviewOutcome> {
-  return ensureAutoReviewOnce(supabase, userId, input, false)
+  const outcome = await ensureAutoReviewOnce(supabase, userId, input, false)
+  // A2: geração que não aconteceu nunca some em silêncio — quem chama ignora
+  // o retorno (best-effort), então o motivo vai para o log do servidor.
+  // Exceções são os casos esperados: sem estudo/erro e item que o aluno
+  // suspendeu/arquivou de propósito.
+  if (
+    outcome.status === "skipped" &&
+    outcome.reason &&
+    !outcome.reason.startsWith("sem estudo") &&
+    !outcome.reason.startsWith("item suspenso")
+  ) {
+    console.warn("[Revisões] Geração automática não criou item:", outcome.reason, {
+      disciplineId: input.disciplineId,
+      topicName: input.topicName ?? null,
+    })
+  }
+  return outcome
 }
 
 async function ensureAutoReviewOnce(
@@ -223,14 +256,24 @@ async function ensureAutoReviewOnce(
     }
     if (Number.isNaN(new Date(input.nowIso).getTime())) return skipped("instante inválido")
 
-    if (!(await disciplineInScope(supabase, userId, disciplineId))) {
+    const active = await repo.loadActiveCustomEdital(supabase, userId)
+    if (!(await disciplineInScope(supabase, userId, disciplineId, active))) {
       return skipped("disciplina fora do concurso ativo")
     }
 
-    const source = await resolveSource(supabase, disciplineId, input.topicName)
-    if (!source || !source.sourceId) return skipped("disciplina não encontrada no catálogo")
+    const resolved = await resolveSource(supabase, disciplineId, input.topicName, active)
+    if (!resolved || !resolved.sourceId) return skipped("disciplina não encontrada no catálogo")
 
     const dueAt = autoReviewDueAt(input.nowIso)
+    // A2: se o item do tópico do aluno não puder ser gravado (migration do
+    // CUSTOM_TOPIC pendente, source_id ainda uuid), a segunda tentativa é o
+    // item da disciplina — a revisão existe, só menos específica. Nunca
+    // some em silêncio por causa do tipo novo.
+    const attempts: ResolvedSource[] =
+      resolved.sourceType === "CUSTOM_TOPIC"
+        ? [resolved, { sourceType: "DISCIPLINE", sourceId: disciplineId, disciplineId }]
+        : [resolved]
+    for (const source of attempts) {
     const existing = await repo.findItemBySource(supabase, userId, source.sourceType, source.sourceId)
     if (existing) {
       if (existing.suspendedAt || existing.archivedAt) {
@@ -280,6 +323,13 @@ async function ensureAutoReviewOnce(
     }
     if (inserted.error || !inserted.item) {
       const reason = inserted.error ?? "erro ao criar item de revisão"
+      if (source !== attempts[attempts.length - 1]) {
+        console.warn(
+          "[Revisões] Item do tópico do aluno não gravou; usando item da disciplina:",
+          reason,
+        )
+        continue
+      }
       console.error("[Revisões] Geração automática falhou:", reason)
       return { ...skipped(reason), sourceType: source.sourceType, sourceId: source.sourceId }
     }
@@ -290,6 +340,8 @@ async function ensureAutoReviewOnce(
       dueAt,
       reason: null,
     }
+    }
+    return skipped("erro ao criar item de revisão")
   } catch (err) {
     const reason = err instanceof Error ? err.message : "erro inesperado"
     console.error("[Revisões] Geração automática falhou:", err)

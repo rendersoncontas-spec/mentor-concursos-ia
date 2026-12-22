@@ -400,7 +400,13 @@ export async function importHistoryChunkAction(
   records: CompactRecord[],
   subjectMap: SubjectImportMap,
   importId: string,
-): Promise<{ success: boolean; result?: ImportChunkResult; error?: string }> {
+): Promise<{
+  success: boolean
+  result?: ImportChunkResult
+  error?: string
+  /** Fase A2: sucesso parcial — sessões gravadas, falha posterior como aviso. */
+  warning?: string | null
+}> {
   if (isMaintenanceMode()) return { success: false, error: "Sistema temporariamente indisponível." }
   try {
     const supabase = await createClient()
@@ -551,7 +557,17 @@ export async function importHistoryChunkAction(
                 concurrentDuplicates++
                 continue
               }
-              return { success: false, error: `Erro ao gravar histórico: ${singleError.message}` }
+              // Fase A2: se linhas anteriores deste lote JÁ foram gravadas,
+              // falhar a ação inteira faria repetir a importação; o erro
+              // entra nos detalhes e o lote segue como sucesso parcial.
+              // Sem nenhuma linha gravada, continua erro real (retry seguro).
+              if (insertedHistoryIds.length === 0) {
+                return { success: false, error: `Erro ao gravar histórico: ${singleError.message}` }
+              }
+              errorDetails.push(
+                `Parte do lote não foi importada: ${singleError.message}. As sessões já gravadas foram mantidas; importe de novo só para tentar as restantes (as já gravadas são reconhecidas como duplicadas).`,
+              )
+              break
             }
             if (singleInserted) insertedHistoryIds.push(singleInserted.id)
           }
@@ -560,32 +576,55 @@ export async function importHistoryChunkAction(
         }
       } else {
         insertedHistoryIds = (inserted || []).map((r) => r.id)
+        // Sucesso só com linhas afetadas conferidas (Fase A2): se o banco
+        // gravou menos linhas do que o lote tentado sem devolver erro, isso
+        // aparece nos detalhes em vez de fingir importação completa.
+        if (insertedHistoryIds.length !== rows.length) {
+          errorDetails.push(
+            `O banco confirmou ${insertedHistoryIds.length} de ${rows.length} sessões deste lote.`,
+          )
+        }
       }
     }
+
+    // Fase A2: as sessões deste lote JÁ foram gravadas (ou eram todas
+    // duplicadas) — falha posterior (ciclo, vínculo de disciplinas,
+    // revalidação, cache) é aviso, nunca erro que faça reimportar o arquivo.
+    const warnings: string[] = []
 
     // Um rebuild ao fim de cada chunk considera inclusive imports menores que um minuto.
     // A duração canônica vem de metadata.imported_seconds, não de duration_minutes.
     if (insertedHistoryIds.length > 0) {
-      const cycleResult = await registerStudiesToCycleBatch()
-      if (!cycleResult.success) {
-        errorDetails.push(
-          `Ciclo não atualizado neste lote: ${cycleResult.errors.join("; ") || "erro desconhecido"}`,
-        )
+      try {
+        const cycleResult = await registerStudiesToCycleBatch()
+        if (!cycleResult.success) {
+          errorDetails.push(
+            `Ciclo não atualizado neste lote: ${cycleResult.errors.join("; ") || "erro desconhecido"}`,
+          )
+        }
+      } catch {
+        errorDetails.push("Ciclo não atualizado neste lote.")
       }
     }
 
     if (usedDisciplineIds.size > 0) {
-      const { error: linkError } = await supabase.from("user_disciplines").upsert(
-        [...usedDisciplineIds].map((disciplineId) => ({
-          user_id: user.id,
-          target_id: null,
-          discipline_id: disciplineId,
-          status: "NOT_STARTED",
-        })),
-        { onConflict: "user_id,target_id,discipline_id", ignoreDuplicates: true },
-      )
-      if (linkError) {
-        return { success: false, error: `Erro ao vincular disciplinas: ${linkError.message}` }
+      try {
+        const { error: linkError } = await supabase.from("user_disciplines").upsert(
+          [...usedDisciplineIds].map((disciplineId) => ({
+            user_id: user.id,
+            target_id: null,
+            discipline_id: disciplineId,
+            status: "NOT_STARTED",
+          })),
+          { onConflict: "user_id,target_id,discipline_id", ignoreDuplicates: true },
+        )
+        if (linkError) {
+          warnings.push(
+            `Sessões importadas, mas as disciplinas não foram vinculadas: ${linkError.message}`,
+          )
+        }
+      } catch {
+        warnings.push("Sessões importadas, mas as disciplinas não foram vinculadas.")
       }
     }
 
@@ -596,13 +635,18 @@ export async function importHistoryChunkAction(
     // antiga /dashboard/analytics saiu da lista na Fase G.1). Ou seja, importar um arquivo do Aprovado
     // podia deixar Estatísticas desatualizada, mas apagar a importação
     // corrigia — o caminho mais comum (importar) era o menos revalidado.
-    for (const path of IMPORT_REVALIDATE_PATHS) revalidatePath(path)
-    // Estatísticas também tem um cache de servidor de 5 min próprio (ver
-    // statistics-center.action.ts) que revalidatePath não invalida.
-    await invalidateStatisticsCenterCache(user.id)
+    try {
+      for (const path of IMPORT_REVALIDATE_PATHS) revalidatePath(path)
+      // Estatísticas também tem um cache de servidor de 5 min próprio (ver
+      // statistics-center.action.ts) que revalidatePath não invalida.
+      await invalidateStatisticsCenterCache(user.id)
+    } catch {
+      warnings.push("Sessões importadas, mas algumas telas podem demorar a atualizar.")
+    }
 
     return {
       success: true,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
       result: {
         imported: insertedHistoryIds.length,
         duplicates: duplicates + concurrentDuplicates,
@@ -706,7 +750,7 @@ const IMPORT_REVALIDATE_PATHS = [
  */
 export async function deleteImportBatchAction(
   importId: string,
-): Promise<{ success: boolean; deleted?: number; error?: string }> {
+): Promise<{ success: boolean; deleted?: number; error?: string; warning?: string | null }> {
   try {
     const supabase = await createClient()
     const {
@@ -748,12 +792,29 @@ export async function deleteImportBatchAction(
       }
     }
 
-    const { error: batchError } = await supabase
+    // Fase A2: as sessões do lote já foram apagadas acima. Se o registro do
+    // lote não sair (erro ou nenhuma linha afetada), isso é sucesso parcial
+    // com aviso quando havia sessões; sem sessões, nada foi excluído e o
+    // erro continua honesto.
+    const warnings: string[] = []
+    const { data: deletedBatch, error: batchError } = await supabase
       .from("study_imports")
       .delete()
       .eq("id", importId)
       .eq("user_id", user.id)
-    if (batchError) return { success: false, error: batchError.message }
+      .select("id")
+    if (batchError || !Array.isArray(deletedBatch) || deletedBatch.length === 0) {
+      if ((count ?? 0) === 0) {
+        return {
+          success: false,
+          deleted: 0,
+          error: batchError?.message ?? "Importação não encontrada ou exclusão bloqueada pelo banco.",
+        }
+      }
+      warnings.push(
+        "Sessões da importação excluídas, mas o registro da importação não foi removido.",
+      )
+    }
 
     // BUG CRÍTICO CORRIGIDO: excluir um lote de importação apaga linhas reais de
     // study_history e, sem isto, o progresso/extra do ciclo continuava contando
@@ -761,21 +822,29 @@ export async function deleteImportBatchAction(
     // manualmente. Reconciliar aqui torna a exclusão de importações automaticamente
     // consistente, do mesmo jeito que a exclusão manual no Histórico.
     if ((count ?? 0) > 0) {
-      const cycleResult = await registerStudiesToCycleBatch()
-      if (!cycleResult.success) {
-        for (const path of IMPORT_REVALIDATE_PATHS) revalidatePath(path)
-        await invalidateStatisticsCenterCache(user.id)
-        return {
-          success: false,
-          deleted: count ?? 0,
-          error: `Importação excluída, mas o ciclo não foi atualizado: ${cycleResult.errors.join("; ") || "erro desconhecido"}`,
+      try {
+        const cycleResult = await registerStudiesToCycleBatch()
+        if (!cycleResult.success) {
+          warnings.push(
+            `Importação excluída, mas o ciclo não foi atualizado: ${cycleResult.errors.join("; ") || "erro desconhecido"}`,
+          )
         }
+      } catch {
+        warnings.push("Importação excluída, mas o ciclo não foi atualizado.")
       }
     }
 
-    for (const path of IMPORT_REVALIDATE_PATHS) revalidatePath(path)
-    await invalidateStatisticsCenterCache(user.id)
-    return { success: true, deleted: count ?? 0 }
+    try {
+      for (const path of IMPORT_REVALIDATE_PATHS) revalidatePath(path)
+      await invalidateStatisticsCenterCache(user.id)
+    } catch {
+      warnings.push("Importação excluída, mas algumas telas podem demorar a atualizar.")
+    }
+    return {
+      success: true,
+      deleted: count ?? 0,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
+    }
   } catch (err) {
     return { success: false, error: (err as { message?: string }).message ?? "Erro desconhecido." }
   }
@@ -789,6 +858,7 @@ export async function deleteAllImportedAction(): Promise<{
   success: boolean
   deleted?: number
   error?: string
+  warning?: string | null
 }> {
   try {
     const supabase = await createClient()
@@ -802,6 +872,11 @@ export async function deleteAllImportedAction(): Promise<{
       .select("*", { count: "exact", head: true })
       .eq("user_id", user.id)
       .not("import_batch_id", "is", null)
+
+    const { count: existingBatches } = await supabase
+      .from("study_imports")
+      .select("*", { count: "exact", head: true })
+      .eq("user_id", user.id)
 
     const { count, error: deleteError } = await supabase
       .from("study_history")
@@ -818,31 +893,59 @@ export async function deleteAllImportedAction(): Promise<{
       }
     }
 
-    const { error: batchError } = await supabase
+    // Fase A2: as sessões importadas já foram apagadas acima. Falha ao
+    // remover os registros dos lotes (erro ou menos linhas do que o
+    // contado antes) é sucesso parcial com aviso quando havia sessões;
+    // sem sessões e sem lotes removidos, nada foi excluído: erro honesto.
+    const warnings: string[] = []
+    const { data: deletedBatches, error: batchError } = await supabase
       .from("study_imports")
       .delete()
       .eq("user_id", user.id)
-    if (batchError) return { success: false, error: batchError.message }
+      .select("id")
+    const deletedBatchCount = Array.isArray(deletedBatches) ? deletedBatches.length : 0
+    if (batchError || deletedBatchCount < (existingBatches ?? 0)) {
+      if ((count ?? 0) === 0 && deletedBatchCount === 0 && (existingBatches ?? 0) > 0) {
+        return {
+          success: false,
+          deleted: 0,
+          error: batchError?.message ?? "A exclusão das importações foi bloqueada pelo banco.",
+        }
+      }
+      if ((existingBatches ?? 0) > 0) {
+        warnings.push(
+          "Dados importados excluídos, mas nem todos os registros de importação foram removidos.",
+        )
+      }
+    }
 
     // Mesmo raciocínio de deleteImportBatchAction: apagar todas as sessões
     // importadas exige reconciliar o ciclo automaticamente, sem depender de
     // "Recalcular".
     if ((count ?? 0) > 0) {
-      const cycleResult = await registerStudiesToCycleBatch()
-      if (!cycleResult.success) {
-        for (const path of IMPORT_REVALIDATE_PATHS) revalidatePath(path)
-        await invalidateStatisticsCenterCache(user.id)
-        return {
-          success: false,
-          deleted: count ?? 0,
-          error: `Dados importados excluídos, mas o ciclo não foi atualizado: ${cycleResult.errors.join("; ") || "erro desconhecido"}`,
+      try {
+        const cycleResult = await registerStudiesToCycleBatch()
+        if (!cycleResult.success) {
+          warnings.push(
+            `Dados importados excluídos, mas o ciclo não foi atualizado: ${cycleResult.errors.join("; ") || "erro desconhecido"}`,
+          )
         }
+      } catch {
+        warnings.push("Dados importados excluídos, mas o ciclo não foi atualizado.")
       }
     }
 
-    for (const path of IMPORT_REVALIDATE_PATHS) revalidatePath(path)
-    await invalidateStatisticsCenterCache(user.id)
-    return { success: true, deleted: count ?? 0 }
+    try {
+      for (const path of IMPORT_REVALIDATE_PATHS) revalidatePath(path)
+      await invalidateStatisticsCenterCache(user.id)
+    } catch {
+      warnings.push("Dados importados excluídos, mas algumas telas podem demorar a atualizar.")
+    }
+    return {
+      success: true,
+      deleted: count ?? 0,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
+    }
   } catch (err) {
     return { success: false, error: (err as { message?: string }).message ?? "Erro desconhecido." }
   }

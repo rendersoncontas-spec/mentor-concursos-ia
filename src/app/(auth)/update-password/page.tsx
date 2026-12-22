@@ -3,7 +3,8 @@ import type { Metadata } from "next"
 import { UpdatePasswordForm } from "@/features/auth/components/update-password-form"
 
 export const metadata: Metadata = {
-  title: "Redefinir Senha — NomeIA",
+  // A4: o template do layout raiz monta "Redefinir Senha | NomeIA".
+  title: "Redefinir Senha",
   description: "Defina uma nova senha para sua conta no NomeIA.",
 }
 

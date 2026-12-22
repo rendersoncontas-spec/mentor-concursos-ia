@@ -1,11 +1,14 @@
 // =============================================================================
 // STATS ENGINE — Motor puro e determinístico de estatísticas de estudo.
 // Regras:
-//   - Zero imports. Syntaxe TypeScript "erasable" (sem enums, sem parameter
-//     properties) para rodar também fora do Next (Node com type-stripping).
+//   - Syntaxe TypeScript "erasable" (sem enums, sem parameter properties).
+//   - A1: clamp/tempo/acurácia vêm da fonte única `../metrics.ts` — o motor
+//     não tem fórmula própria de percentual nem de duração.
 //   - Todos os cálculos dependem do par (now, timezone) passado explicitamente.
 //   - Fórmulas documentadas em cada bloco (seção "FÓRMULA").
 // =============================================================================
+
+import { accuracyPercentage, clampCount, percentOf, sessionMinutes } from "../metrics"
 
 export const DEFAULT_TIMEZONE = "America/Sao_Paulo"
 
@@ -567,9 +570,7 @@ export function daysInMonth(monthKey: string): number {
 // ---------------------------------------------------------------------------
 
 function safeInt(v: unknown): number {
-  const n = typeof v === "number" ? v : Number(v)
-  if (!Number.isFinite(n)) return 0
-  return Math.max(0, Math.round(n))
+  return clampCount(v)
 }
 
 function safeStr(v: unknown): string | null {
@@ -584,7 +585,9 @@ export function sanitizeSession(
 ): SessionRecord | null {
   const startedAt = safeStr(raw["started_at"])
   if (!startedAt || isNaN(new Date(startedAt).getTime())) return null
-  const duration = safeInt(raw["duration_minutes"] ?? raw["active_minutes"] ?? 0)
+  // A1: tempo = duration_minutes (definição única). active_minutes é
+  // detalhe da sessão e não substitui a duração quando ela falta.
+  const duration = sessionMinutes(raw["duration_minutes"])
   const questionsAnswered = safeInt(raw["questions_answered"])
   const questionsCorrect = Math.min(safeInt(raw["questions_correct"]), questionsAnswered)
 
@@ -783,10 +786,10 @@ export function addSessionToTotals(
   t.sessions += 1
   if (s.completed) t.completedSessions += 1
   if (s.interrupted) t.interruptedSessions += 1
-  t.pages += s.pagesRead
-  t.questions += s.questionsAnswered
-  t.correct += s.questionsCorrect
-  t.wrong += s.questionsAnswered - s.questionsCorrect
+  t.pages += clampCount(s.pagesRead)
+  t.questions += clampCount(s.questionsAnswered)
+  t.correct += Math.min(clampCount(s.questionsAnswered), clampCount(s.questionsCorrect))
+  t.wrong += Math.max(0, clampCount(s.questionsAnswered) - clampCount(s.questionsCorrect))
   t.flashcards += s.flashcardsReviewed
   if (dateKey) t.studiedDays.add(dateKey)
   const f = focusPercentOf(s)
@@ -797,7 +800,7 @@ export function addSessionToTotals(
 }
 
 export function finalizeAggregatedTotals(t: AggregatedTotals): AggregatedTotals {
-  t.accuracy = t.questions > 0 ? (t.correct / t.questions) * 100 : null
+  t.accuracy = accuracyPercentage(t.correct, t.questions)
   t.focusAvg = t.focusCount > 0 ? t.focusSum / t.focusCount : null
   return t
 }
@@ -810,7 +813,7 @@ export function addAttemptToTotals(t: AggregatedTotals, a: QuestionAttemptRecord
 }
 
 export function rebuildAccuracy(t: AggregatedTotals): void {
-  t.accuracy = t.questions > 0 ? (t.correct / t.questions) * 100 : null
+  t.accuracy = accuracyPercentage(t.correct, t.questions)
 }
 
 /**
@@ -872,11 +875,11 @@ export function buildDayBucketsFromKeys(
     b.sessions += 1
     if (s.completed) b.completedSessions += 1
     if (s.interrupted) b.interruptedSessions += 1
-    b.pages += s.pagesRead
-    b.questions += s.questionsAnswered
-    b.correct += s.questionsCorrect
-    b.wrong += s.questionsAnswered - s.questionsCorrect
-    b.flashcards += s.flashcardsReviewed
+    b.pages += clampCount(s.pagesRead)
+    b.questions += clampCount(s.questionsAnswered)
+    b.correct += Math.min(clampCount(s.questionsAnswered), clampCount(s.questionsCorrect))
+    b.wrong += Math.max(0, clampCount(s.questionsAnswered) - clampCount(s.questionsCorrect))
+    b.flashcards += clampCount(s.flashcardsReviewed)
     const f = focusPercentOf(s)
     if (f !== null) {
       b.focusSum += f
@@ -898,7 +901,7 @@ export function buildDayBucketsFromKeys(
   keys.forEach((k) => {
     const b = byDate.get(k)
     if (b) {
-      b.accuracy = b.questions > 0 ? (b.correct / b.questions) * 100 : null
+      b.accuracy = accuracyPercentage(b.correct, b.questions)
       b.focusAvg = b.focusCount > 0 ? b.focusSum / b.focusCount : null
     }
   })
@@ -1064,7 +1067,7 @@ export function computeQuestionStatistics(
     total,
     correct,
     wrong: total - correct,
-    accuracy: total > 0 ? (correct / total) * 100 : null,
+    accuracy: accuracyPercentage(correct, total),
     fromSessions,
     fromAttempts,
   }
@@ -1436,7 +1439,7 @@ export function computeDisciplineStats(
     const totalQuestions = questions + allAttempts.length
     const totalCorrect = correct + allAttempts.filter((a) => a.correct).length
 
-    const accuracy = totalQuestions > 0 ? (totalCorrect / totalQuestions) * 100 : null
+    const accuracy = accuracyPercentage(totalCorrect, totalQuestions)
     const status = statusByDiscipline.get(key) ?? null
     const overdue = overdueByDiscipline.get(key) ?? 0
     const att = computeAttentionScore({
@@ -1515,7 +1518,7 @@ export function computeTopicStats(
     const daysSince = lastStudiedDate
       ? daysBetweenKeys(lastStudiedDate, todayKey(now, timezone))
       : null
-    const accuracy = questions > 0 ? (correct / questions) * 100 : null
+    const accuracy = accuracyPercentage(correct, questions)
 
     result.push({
       topicName: topicName ?? "Sem tópico",
@@ -1621,9 +1624,9 @@ export function computeHoursOfDay(
       b.minutes += s.durationMinutes
       b.activeMinutes += activeMinutesOf(s)
       b.sessions += 1
-      b.questions += s.questionsAnswered
-      b.correct += s.questionsCorrect
-      b.wrong += s.questionsAnswered - s.questionsCorrect
+      b.questions += clampCount(s.questionsAnswered)
+      b.correct += Math.min(clampCount(s.questionsAnswered), clampCount(s.questionsCorrect))
+      b.wrong += Math.max(0, clampCount(s.questionsAnswered) - clampCount(s.questionsCorrect))
     }
   })
 
@@ -1642,7 +1645,7 @@ export function computeHoursOfDay(
   let bestIndex = -1
   let bestScore = -1
   buckets.forEach((b, i) => {
-    b.accuracy = b.questions > 0 ? (b.correct / b.questions) * 100 : null
+    b.accuracy = accuracyPercentage(b.correct, b.questions)
     if (b.questions >= 5) {
       const score = b.accuracy !== null ? b.accuracy : 0
       if (score > bestScore) {
@@ -1782,7 +1785,7 @@ export function computeTimeOfDayAnalysis(
   })
 
   buckets.forEach((b, i) => {
-    b.accuracy = b.questions > 0 ? (b.correct / b.questions) * 100 : null
+    b.accuracy = accuracyPercentage(b.correct, b.questions)
     const daySet = dayKeysByPeriod[i]
     b.studiedDays = daySet ? daySet.size : 0
     b.avgSessionMinutes = b.sessions > 0 ? b.totalMinutes / b.sessions : 0
@@ -2272,9 +2275,11 @@ export function computeEditalCoverage(
   // P0-1: quando o concurso ATIVO tem tópicos, o percentual do edital é a
   // cobertura real de tópicos (mesma regra de Edital/Disciplinas/Dashboard).
   // Sem tópicos cadastrados, mantém a leitura histórica por status.
+  // A1: percentual inteiro da fonte única; sem base (total e tópicos 0)
+  // fica 0 no número e a tela mostra "—" pela base (nunca 0%).
   const percentage = hasTopicCoverage
-    ? (topicsTotal > 0 ? (topicsCompleted / topicsTotal) * 100 : 0)
-    : (total > 0 ? (completed / total) * 100 : 0)
+    ? (percentOf(topicsCompleted, topicsTotal) ?? 0)
+    : (percentOf(completed, total) ?? 0)
 
   return {
     total,

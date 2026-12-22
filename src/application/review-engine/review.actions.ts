@@ -19,6 +19,7 @@ import type {
 } from "@/domain/reviews/models"
 import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 
 import {
   addEditalContentToReview,
@@ -46,8 +47,10 @@ async function requireUser(
   return effectiveUserId ? { id: effectiveUserId } : null
 }
 
+/** A3: catch nunca devolve mensagem crua do banco/provedor ao cliente. */
 function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : "Erro inesperado."
+  logServerError("review-engine/review.actions", err)
+  return safeErrorMessage(err, "Erro inesperado ao processar suas revisões.")
 }
 
 // ─── Leitura ─────────────────────────────────────────────────────────────────

@@ -316,7 +316,7 @@ export function CreateCycleModal({
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
         {/* CABEÇALHO DO MODAL */}
-        <div className="p-5 border-b bg-muted/20">
+        <div className="p-4 sm:p-6 border-b bg-muted/20">
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold text-foreground flex items-center gap-2">
               <Layers className="h-5 w-5 text-primary" />
@@ -347,7 +347,7 @@ export function CreateCycleModal({
         </div>
 
         {/* CORPO DO MODAL */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
           {/* ETAPA 1: IDENTIFICAÇÃO */}
           {step === "identification" && (
             <div className="space-y-4 max-w-md mx-auto py-2">
@@ -622,7 +622,7 @@ export function CreateCycleModal({
         </div>
 
         {/* RODAPÉ E NAVEGAÇÃO DE PASSOS */}
-        <div className="p-4 border-t bg-muted/20 flex items-center justify-between">
+        <div className="px-4 py-4 sm:px-6 border-t bg-muted/20 flex items-center justify-between">
           <div>
             {step !== "identification" ? (
               <Button

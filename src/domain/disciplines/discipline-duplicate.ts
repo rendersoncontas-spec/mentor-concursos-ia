@@ -22,19 +22,41 @@
  * - sem concurso ativo, a lista é o conjunto do usuário: todas contam.
  *
  * Na edição/rename, a própria disciplina é excluída da comparação e o
- * escopo são os concursos aos quais ela está vinculada (vínculo sem
- * concurso = conjunto do usuário, como na lista sem concurso ativo).
+ * escopo é o concurso do vínculo renomeado (A2: rename é escopado ao
+ * `target_id`; sem escopo informado, vale a regra antiga dos concursos
+ * aos quais ela está vinculada).
+ *
+ * A2 — alias e canônica não coexistem duplicadas no mesmo concurso: além
+ * do nome efetivo, contam o nome global, os nomes conhecidos da mesma
+ * identidade (alias/canônica, `aliasNames`) e a própria identidade
+ * (`canonical_discipline_id`): criar a canônica quando o alias já está
+ * no concurso (ou o contrário) é duplicada, mesmo com nomes diferentes.
  */
 
 import { canonicalDisciplineKey } from "./discipline-naming"
 
 export interface ExistingUserDiscipline {
+  /** Id do vínculo (`user_disciplines.id`), quando conhecido. */
+  linkId?: string
   disciplineId: string
   targetId: string | null
   /** Nome global do catálogo (`disciplines.name`). */
   globalName: string | null
   /** Nome pessoal (`user_disciplines.custom_name`), quando houver. */
   customName?: string | null
+  /** `disciplines.canonical_discipline_id`: preenchido = esta linha é alias. */
+  canonicalDisciplineId?: string | null
+  /** Nomes globais conhecidos da mesma identidade (canônica + aliases). */
+  aliasNames?: readonly string[]
+}
+
+/** Raiz da identidade: alias aponta para a canônica; o resto é si mesmo. */
+export function disciplineRootId(row: {
+  disciplineId: string
+  canonicalDisciplineId?: string | null
+}): string {
+  const canonical = (row.canonicalDisciplineId ?? "").trim()
+  return canonical !== "" && canonical !== row.disciplineId ? canonical : row.disciplineId
 }
 
 /** Nome que o aluno vê: preferência pessoal vence o catálogo. */
@@ -47,11 +69,28 @@ export function effectiveDisciplineName(row: ExistingUserDiscipline): string {
 function isDuplicateOf(
   row: ExistingUserDiscipline,
   nameKey: string,
-  disciplineId: string | null | undefined,
+  candidate: { disciplineId?: string | null; canonicalDisciplineId?: string | null } | null,
 ): boolean {
-  if (disciplineId && row.disciplineId === disciplineId) return true
-  const effective = effectiveDisciplineName(row)
-  return effective !== "" && canonicalDisciplineKey(effective) === nameKey
+  if (candidate?.disciplineId) {
+    // Mesma linha OU mesma identidade (alias × canônica) = duplicada.
+    if (row.disciplineId === candidate.disciplineId) return true
+    if (
+      disciplineRootId(row) ===
+      disciplineRootId({
+        disciplineId: candidate.disciplineId,
+        ...(candidate.canonicalDisciplineId !== undefined
+          ? { canonicalDisciplineId: candidate.canonicalDisciplineId }
+          : {}),
+      })
+    ) {
+      return true
+    }
+  }
+  // Nome efetivo, nome global e nomes conhecidos da identidade: nenhum
+  // deles pode repetir no mesmo concurso (caixa/acentos/espaços/hífens
+  // ignorados pela chave canônica da P2).
+  const names = [effectiveDisciplineName(row), row.globalName ?? "", ...(row.aliasNames ?? [])]
+  return names.some((name) => name.trim() !== "" && canonicalDisciplineKey(name) === nameKey)
 }
 
 /**
@@ -62,6 +101,8 @@ function isDuplicateOf(
 export function findDuplicateForCreate(input: {
   name: string
   disciplineId?: string | null
+  /** Canônica da linha resolvida, quando ela é alias conhecido. */
+  canonicalDisciplineId?: string | null
   activeTargetId: string | null
   existing: ExistingUserDiscipline[]
 }): ExistingUserDiscipline | null {
@@ -69,23 +110,38 @@ export function findDuplicateForCreate(input: {
   if (nameKey === "") return null
   for (const row of input.existing) {
     if (input.activeTargetId && row.targetId !== input.activeTargetId) continue
-    if (isDuplicateOf(row, nameKey, input.disciplineId)) return row
+    if (
+      isDuplicateOf(row, nameKey, {
+        ...(input.disciplineId !== undefined ? { disciplineId: input.disciplineId } : {}),
+        ...(input.canonicalDisciplineId !== undefined
+          ? { canonicalDisciplineId: input.canonicalDisciplineId }
+          : {}),
+      })
+    ) {
+      return row
+    }
   }
   return null
 }
 
 /**
  * Edição/rename: o novo nome não pode colidir com OUTRA disciplina do
- * usuário nos concursos em que esta está vinculada. Renomear para o mesmo
- * nome (só mudando caixa/acentos) é permitido — é a própria disciplina.
+ * usuário no concurso do vínculo renomeado (`targetId`, A2 — inclusive
+ * `null` = vínculo legado sem concurso). Sem `targetId` informado, vale
+ * a regra antiga (concursos em que esta está vinculada). Renomear para o
+ * mesmo nome (só mudando caixa/acentos) é permitido — é a própria.
+ * Colisão com nome global/alias conhecido de outra identidade também
+ * bloqueia: alias e canônica não coexistem duplicadas no mesmo concurso.
  */
 export function findDuplicateForRename(input: {
   newName: string
   disciplineId: string
+  targetId?: string | null
   existing: ExistingUserDiscipline[]
 }): ExistingUserDiscipline | null {
   const nameKey = canonicalDisciplineKey(input.newName)
   if (nameKey === "") return null
+  const scoped = input.targetId !== undefined
   const ownTargetIds = new Set<string | null>()
   for (const row of input.existing) {
     if (row.disciplineId === input.disciplineId) ownTargetIds.add(row.targetId)
@@ -94,7 +150,11 @@ export function findDuplicateForRename(input: {
   const wholeUserScope = ownTargetIds.size === 0 || ownTargetIds.has(null)
   for (const row of input.existing) {
     if (row.disciplineId === input.disciplineId) continue
-    if (!wholeUserScope && !ownTargetIds.has(row.targetId)) continue
+    if (scoped) {
+      if (row.targetId !== input.targetId) continue
+    } else if (!wholeUserScope && !ownTargetIds.has(row.targetId)) {
+      continue
+    }
     if (isDuplicateOf(row, nameKey, null)) return row
   }
   return null

@@ -69,9 +69,17 @@ describe("G1.4 — guardas de idempotência intactas (verificadas no banco real)
     assert.match(idem, /23505/)
   })
 
-  it("8. activate continua 2-step no app — corrida agora falha honesta (23505), não duplica", () => {
+  it("8. activate archive-first no app (A0) — corrida falha honesta (23505), não duplica", () => {
     const action = src("src/application/study-plan/list-plans.action.ts")
-    assert.match(action, /\.update\(\{ active: false, status: "ARCHIVED" \}\)/)
-    assert.match(action, /\.update\(\{\s*active: true, status: "ACTIVE" \}\)/)
+    // A0: arquiva o anterior ANTES de ativar o novo (ordem compatível com
+    // uq_study_plans_single_active); alvo conferido antes de arquivar e
+    // anterior restaurado se a ativação falhar.
+    const helper = action.slice(action.indexOf("async function activatePlanArchiveFirst"))
+    const archiveAt = helper.indexOf('.update({ active: false, status: "ARCHIVED"')
+    const activateAt = helper.indexOf("active: true,")
+    assert.ok(archiveAt !== -1 && activateAt !== -1, "ambas as escritas existem")
+    assert.ok(archiveAt < activateAt, "archive-before-activate no app, como na RPC")
+    assert.match(helper, /if \(!target\) return \{ success: false, error: "Plano não encontrado\." \}/)
+    assert.match(helper, /\.in\("id", previousActiveIds\)/)
   })
 })

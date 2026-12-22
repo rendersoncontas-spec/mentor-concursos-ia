@@ -124,7 +124,7 @@ export function DisciplinePopover({
           aria-labelledby={ariaLabelledBy}
           title={value || placeholder}
           className={cn(
-            "flex items-center justify-between gap-2 h-9 px-3 rounded-lg border text-sm font-bold transition-colors",
+            "flex items-center justify-between gap-2 h-9 px-3 rounded-lg border text-sm font-bold transition-colors max-md:min-h-10",
             "bg-background hover:bg-accent/50",
             value ? "border-primary/30 text-foreground" : "border-border text-muted-foreground",
             className,

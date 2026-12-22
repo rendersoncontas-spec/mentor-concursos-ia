@@ -13,6 +13,8 @@ import type { StudyHistoryInsert } from "@/domain/study-history/study-history.ty
 import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
 import { buildIsoFromSaoPauloDateTime, getDayInSaoPaulo } from "@/lib/sao-paulo"
+import { ensureAutoReview } from "@/application/review-engine/auto-review"
+import { sessionQuestionTotals } from "@/application/study-analytics/data-scope"
 import { registerStudyToCycle } from "@/application/study-cycle/cycle-study-registration.service"
 // HISTORY_PATHS mora num arquivo separado, sem "use server": um arquivo
 // "use server" só pode exportar funções async, e exportar esse array
@@ -120,7 +122,8 @@ export async function getHistorySessionForEditAction(
 }
 
 export async function startStudySessionAction(data: Omit<StudyHistoryInsert, "user_id">) {
-  if (isMaintenanceMode()) return { data: null, error: "Sistema temporariamente indisponível." }
+  if (isMaintenanceMode())
+    return { data: null, error: "Sistema temporariamente indisponível.", warning: null }
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase, { action: "START_STUDY_SESSION" })
@@ -131,26 +134,53 @@ export async function startStudySessionAction(data: Omit<StudyHistoryInsert, "us
 
     const session = await createStudySession(supabase, effectiveUserId, data as StudyHistoryInsert)
 
+    // Fase A2: a sessão JÁ foi criada — falha posterior (ciclo, revalidação,
+    // cache) é `warning`, nunca `error` (antes voltava como erro com a
+    // sessão criada e repetir criava outra).
+    const warnings: string[] = []
+
     // Consistência: qualquer INSERT real em study_history passa pelo mecanismo central,
     // mesmo aqui (sessão recém-iniciada, ainda sem duração). Como a duração é 0/nula
     // neste ponto, o rebuild é um no-op para o progresso do ciclo, mas nenhuma mutação
     // fica fora do fluxo único de sincronização.
-    const cycleResult = await registerStudyToCycle()
+    try {
+      const cycleResult = await registerStudyToCycle()
+      if (!cycleResult.success) {
+        warnings.push(
+          `Sessão iniciada, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+        )
+      }
+    } catch (cycleError) {
+      Sentry.captureException(cycleError instanceof Error ? cycleError : new Error(String(cycleError)), {
+        extra: { feature: "study-session", step: "start_cycle_sync" },
+      })
+      warnings.push("Sessão iniciada, mas o ciclo não foi atualizado.")
+    }
 
-    for (const path of HISTORY_PATHS) revalidatePath(path)
-    // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
-    // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
-    // desatualizados por até 5 minutos após qualquer mutação de study_history.
-    await invalidateStatisticsCenterCache(effectiveUserId)
+    try {
+      for (const path of HISTORY_PATHS) revalidatePath(path)
+      // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
+      // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
+      // desatualizados por até 5 minutos após qualquer mutação de study_history.
+      await invalidateStatisticsCenterCache(effectiveUserId)
+    } catch (revalidateError) {
+      Sentry.captureException(
+        revalidateError instanceof Error ? revalidateError : new Error(String(revalidateError)),
+        { extra: { feature: "study-session", step: "start_revalidate" } },
+      )
+      warnings.push("Sessão iniciada, mas algumas telas podem demorar a atualizar.")
+    }
+
     return {
       data: session,
-      error: cycleResult.success ? null : `Sessão iniciada, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+      error: null,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
     }
   } catch (error) {
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       extra: { feature: "study-session" },
     })
-    return { data: null, error: (error as { message?: string }).message ?? null }
+    return { data: null, error: (error as { message?: string }).message ?? null, warning: null }
   }
 }
 
@@ -165,7 +195,8 @@ export async function finishStudySessionAction(
     interrupted?: boolean
   },
 ) {
-  if (isMaintenanceMode()) return { data: null, error: "Sistema temporariamente indisponível." }
+  if (isMaintenanceMode())
+    return { data: null, error: "Sistema temporariamente indisponível.", warning: null }
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase, { action: "FINISH_STUDY_SESSION", resource: sessionId })
@@ -175,26 +206,92 @@ export async function finishStudySessionAction(
     }
 
     const session = await finishStudySession(supabase, effectiveUserId, sessionId, feedback)
-    await reconcileWeeklyPlan(supabase, effectiveUserId).catch(() => null)
+
+    // A2 (frente Revisões) — revisão automática também neste caminho
+    // (finalizar sessão iniciada, ex.: pelo plano/ciclo): mesma regra da P1
+    // (24h, sem duplicar, tópico do aluno ou disciplina). Sessão de revisão
+    // não gera outra. Best-effort: ensureAutoReview nunca lança nem muda o
+    // contrato de erro/warning desta action.
+    const warnings: string[] = []
+    const finishedRow = session as Record<string, unknown> | null
+    if (finishedRow?.["discipline_id"] && finishedRow["study_source"] !== "REVIEW") {
+      const meta = (finishedRow["metadata"] as Record<string, unknown> | null) ?? {}
+      try {
+        await ensureAutoReview(supabase, effectiveUserId, {
+          disciplineId: String(finishedRow["discipline_id"]),
+          topicName: typeof meta["topic_name"] === "string" ? meta["topic_name"] : null,
+          wrongCount: sessionQuestionTotals(meta).wrong,
+          studied: true,
+          nowIso:
+            typeof finishedRow["finished_at"] === "string"
+              ? finishedRow["finished_at"]
+              : new Date().toISOString(),
+        })
+        revalidatePath("/dashboard/reviews")
+      } catch (autoReviewError) {
+        // Fase A2 (frente sessões): sessão já finalizada — falha da revisão
+        // automática é aviso, nunca erro. A chamada em si não muda.
+        Sentry.captureException(
+          autoReviewError instanceof Error ? autoReviewError : new Error(String(autoReviewError)),
+          { extra: { feature: "study-session", step: "finish_auto_review" } },
+        )
+        warnings.push("Estudo salvo, mas a revisão automática não foi agendada.")
+      }
+    }
+
+    // Fase A2: a sessão JÁ foi finalizada — falha posterior (planejamento
+    // semanal, ciclo, revalidação, cache) é `warning`, nunca `error`.
+
+    try {
+      await reconcileWeeklyPlan(supabase, effectiveUserId)
+    } catch (reconcileError) {
+      Sentry.captureException(
+        reconcileError instanceof Error ? reconcileError : new Error(String(reconcileError)),
+        { extra: { feature: "study-session", step: "finish_reconcile_weekly_plan" } },
+      )
+      warnings.push("Estudo salvo, mas o planejamento semanal não foi atualizado.")
+    }
 
     // Qualquer mutação real de study_history deve sincronizar o ciclo ativo
     // através do mecanismo central único — ver registerStudyToCycle.
-    const cycleResult = await registerStudyToCycle()
+    try {
+      const cycleResult = await registerStudyToCycle()
+      if (!cycleResult.success) {
+        warnings.push(
+          `Estudo salvo, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+        )
+      }
+    } catch (cycleError) {
+      Sentry.captureException(cycleError instanceof Error ? cycleError : new Error(String(cycleError)), {
+        extra: { feature: "study-session", step: "finish_cycle_sync" },
+      })
+      warnings.push("Estudo salvo, mas o ciclo não foi atualizado.")
+    }
 
-    for (const path of HISTORY_PATHS) revalidatePath(path)
-    // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
-    // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
-    // desatualizados por até 5 minutos após qualquer mutação de study_history.
-    await invalidateStatisticsCenterCache(effectiveUserId)
+    try {
+      for (const path of HISTORY_PATHS) revalidatePath(path)
+      // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
+      // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
+      // desatualizados por até 5 minutos após qualquer mutação de study_history.
+      await invalidateStatisticsCenterCache(effectiveUserId)
+    } catch (revalidateError) {
+      Sentry.captureException(
+        revalidateError instanceof Error ? revalidateError : new Error(String(revalidateError)),
+        { extra: { feature: "study-session", step: "finish_revalidate" } },
+      )
+      warnings.push("Estudo salvo, mas algumas telas podem demorar a atualizar.")
+    }
+
     return {
       data: session,
-      error: cycleResult.success ? null : `Estudo salvo, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+      error: null,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
     }
   } catch (error) {
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       extra: { feature: "study-session" },
     })
-    return { data: null, error: (error as { message?: string }).message ?? null }
+    return { data: null, error: (error as { message?: string }).message ?? null, warning: null }
   }
 }
 
@@ -202,7 +299,8 @@ export async function updateStudySessionAction(
   sessionId: string,
   data: Partial<StudyHistoryInsert>,
 ) {
-  if (isMaintenanceMode()) return { data: null, error: "Sistema temporariamente indisponível." }
+  if (isMaintenanceMode())
+    return { data: null, error: "Sistema temporariamente indisponível.", warning: null }
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase, { action: "UPDATE_STUDY_SESSION", resource: sessionId })
@@ -213,25 +311,52 @@ export async function updateStudySessionAction(
 
     const session = await updateStudySession(supabase, effectiveUserId, sessionId, data)
 
+    // Fase A2: a edição JÁ foi gravada — falha posterior (ciclo, revalidação,
+    // cache) é `warning`, nunca `error` (antes a tela mantinha o modal aberto
+    // como se nada tivesse sido salvo).
+    const warnings: string[] = []
+
     // A edição pode ter mudado duration_minutes e/ou discipline_id — o ciclo
     // precisa ser recalculado do zero a partir do study_history atualizado
     // (nunca por soma/subtração incremental no frontend ou aqui).
-    const cycleResult = await registerStudyToCycle()
+    try {
+      const cycleResult = await registerStudyToCycle()
+      if (!cycleResult.success) {
+        warnings.push(
+          `Estudo atualizado, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+        )
+      }
+    } catch (cycleError) {
+      Sentry.captureException(cycleError instanceof Error ? cycleError : new Error(String(cycleError)), {
+        extra: { feature: "study-session", step: "update_cycle_sync" },
+      })
+      warnings.push("Estudo atualizado, mas o ciclo não foi atualizado.")
+    }
 
-    for (const path of HISTORY_PATHS) revalidatePath(path)
-    // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
-    // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
-    // desatualizados por até 5 minutos após qualquer mutação de study_history.
-    await invalidateStatisticsCenterCache(effectiveUserId)
+    try {
+      for (const path of HISTORY_PATHS) revalidatePath(path)
+      // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
+      // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
+      // desatualizados por até 5 minutos após qualquer mutação de study_history.
+      await invalidateStatisticsCenterCache(effectiveUserId)
+    } catch (revalidateError) {
+      Sentry.captureException(
+        revalidateError instanceof Error ? revalidateError : new Error(String(revalidateError)),
+        { extra: { feature: "study-session", step: "update_revalidate" } },
+      )
+      warnings.push("Estudo atualizado, mas algumas telas podem demorar a atualizar.")
+    }
+
     return {
       data: session,
-      error: cycleResult.success ? null : `Estudo atualizado, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+      error: null,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
     }
   } catch (error) {
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       extra: { feature: "study-session" },
     })
-    return { data: null, error: (error as { message?: string }).message ?? null }
+    return { data: null, error: (error as { message?: string }).message ?? null, warning: null }
   }
 }
 
@@ -329,7 +454,8 @@ export async function deleteStudySessionAction(
 }
 
 export async function cancelStudySessionAction(sessionId: string) {
-  if (isMaintenanceMode()) return { error: "Sistema temporariamente indisponível." }
+  if (isMaintenanceMode())
+    return { error: "Sistema temporariamente indisponível.", deleted: false, warning: null }
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase, { action: "CANCEL_STUDY_SESSION", resource: sessionId })
@@ -339,31 +465,67 @@ export async function cancelStudySessionAction(sessionId: string) {
     }
 
     // Apenas apaga a sessão iniciada (útil caso o usuário inicie por acidente)
-    const { error } = await supabase
+    const { data: deletedRows, error } = await supabase
       .from("study_history")
       .delete()
       .eq("id", sessionId)
       .eq("user_id", effectiveUserId)
+      .select("id")
 
     if (error) throw error
+    // Fase A2: DELETE sem linha afetada (inexistente ou de outro usuário)
+    // nunca é sucesso falso — antes voltava error:null sem apagar nada.
+    if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+      throw new Error("Sessão não encontrada ou você não tem permissão para cancelá-la.")
+    }
+
+    // A sessão JÁ foi cancelada: falha posterior é `warning`, nunca `error`.
+    const warnings: string[] = []
 
     // Mesmo uma sessão cancelada é uma mutação real de study_history: se ela
     // já tinha algum tempo contabilizado, o ciclo precisa refletir a remoção.
-    const cycleResult = await registerStudyToCycle()
+    try {
+      const cycleResult = await registerStudyToCycle()
+      if (!cycleResult.success) {
+        warnings.push(
+          `Sessão cancelada, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+        )
+      }
+    } catch (cycleError) {
+      Sentry.captureException(cycleError instanceof Error ? cycleError : new Error(String(cycleError)), {
+        extra: { feature: "study-session", step: "cancel_cycle_sync" },
+      })
+      warnings.push("Sessão cancelada, mas o ciclo não foi atualizado.")
+    }
 
-    for (const path of HISTORY_PATHS) revalidatePath(path)
-    // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
-    // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
-    // desatualizados por até 5 minutos após qualquer mutação de study_history.
-    await invalidateStatisticsCenterCache(effectiveUserId)
+    try {
+      for (const path of HISTORY_PATHS) revalidatePath(path)
+      // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
+      // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
+      // desatualizados por até 5 minutos após qualquer mutação de study_history.
+      await invalidateStatisticsCenterCache(effectiveUserId)
+    } catch (revalidateError) {
+      Sentry.captureException(
+        revalidateError instanceof Error ? revalidateError : new Error(String(revalidateError)),
+        { extra: { feature: "study-session", step: "cancel_revalidate" } },
+      )
+      warnings.push("Sessão cancelada, mas algumas telas podem demorar a atualizar.")
+    }
+
     return {
-      error: cycleResult.success ? null : `Sessão cancelada, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+      error: null,
+      deleted: true,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
     }
   } catch (error) {
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       extra: { feature: "study-session" },
     })
-    return { error: (error as { message?: string }).message }
+    return {
+      error: (error as { message?: string }).message ?? "Erro ao cancelar sessão.",
+      deleted: false,
+      warning: null,
+    }
   }
 }
 
@@ -447,14 +609,15 @@ export async function saveManualStudyTimeAction(
   durationMinutes: number,
   disciplineId: string,
 ) {
-  if (isMaintenanceMode()) return { data: null, error: "Sistema temporariamente indisponível." }
+  if (isMaintenanceMode())
+    return { data: null, error: "Sistema temporariamente indisponível.", warning: null }
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase, { action: "SAVE_MANUAL_STUDY_TIME", resource: dateStr })
-    if (!effectiveUserId) return { data: null, error: "Usuário não autenticado" }
+    if (!effectiveUserId) return { data: null, error: "Usuário não autenticado", warning: null }
 
     if (durationMinutes <= 0) {
-      return { data: null, error: "Duração deve ser maior que zero." }
+      return { data: null, error: "Duração deve ser maior que zero.", warning: null }
     }
 
     const startedAt = buildIsoFromSaoPauloDateTime(dateStr, "12:00")
@@ -489,32 +652,94 @@ export async function saveManualStudyTimeAction(
       .single()
 
     if (error) throw new Error("Erro ao registrar estudo: " + error.message)
+    // Sucesso só com linha afetada conferida (Fase A2).
+    if (!created) throw new Error("Erro ao registrar estudo: nenhum registro retornado.")
 
-    await reconcileWeeklyPlan(supabase, effectiveUserId).catch(() => null)
+    // Fase A2: o lançamento JÁ foi gravado — falha posterior (planejamento
+    // semanal, ciclo, revalidação, cache) é `warning`, nunca `error`
+    // (repetir criaria outro lançamento manual no mesmo dia).
+    const warnings: string[] = []
+
+    // A2 (frente Revisões, item 1) — lançamento manual pelo calendário gera
+    // revisão em 24h pela mesma regra da P1 (item da disciplina, sem
+    // duplicar: lançamentos repetidos no mesmo dia não criam outro item).
+    // Best-effort: ensureAutoReview nunca lança nem muda o contrato daqui.
+    try {
+      await ensureAutoReview(supabase, effectiveUserId, {
+        disciplineId,
+        wrongCount: 0,
+        studied: true,
+        nowIso: startedAt,
+      })
+      revalidatePath("/dashboard/reviews")
+    } catch (autoReviewError) {
+      // Fase A2 (frente sessões): lançamento já gravado — falha da revisão
+      // automática é aviso, nunca erro. A chamada em si não muda.
+      Sentry.captureException(
+        autoReviewError instanceof Error ? autoReviewError : new Error(String(autoReviewError)),
+        { extra: { feature: "calendar-manual-entry", step: "auto_review" } },
+      )
+      warnings.push("Estudo salvo, mas a revisão automática não foi agendada.")
+    }
+
+    await reconcileWeeklyPlan(supabase, effectiveUserId).catch((reconcileError: unknown) => {
+      Sentry.captureException(
+        reconcileError instanceof Error ? reconcileError : new Error(String(reconcileError)),
+        { extra: { feature: "calendar-manual-entry", step: "reconcile_weekly_plan" } },
+      )
+      warnings.push("Estudo salvo, mas o planejamento semanal não foi atualizado.")
+      return null
+    })
 
     // Registrar no ciclo se a disciplina estiver no ciclo ativo
-    const cycleResult = await registerStudyToCycle()
+    try {
+      const cycleResult = await registerStudyToCycle()
+      if (!cycleResult.success) {
+        warnings.push(
+          `Estudo salvo, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+        )
+      }
+    } catch (cycleError) {
+      Sentry.captureException(cycleError instanceof Error ? cycleError : new Error(String(cycleError)), {
+        extra: { feature: "calendar-manual-entry", step: "cycle_sync" },
+      })
+      warnings.push("Estudo salvo, mas o ciclo não foi atualizado.")
+    }
 
-    for (const path of HISTORY_PATHS) revalidatePath(path)
-    // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
-    // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
-    // desatualizados por até 5 minutos após qualquer mutação de study_history.
-    await invalidateStatisticsCenterCache(effectiveUserId)
-    return { data: created, error: cycleResult.success ? null : `Estudo salvo, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}` }
+    try {
+      for (const path of HISTORY_PATHS) revalidatePath(path)
+      // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
+      // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
+      // desatualizados por até 5 minutos após qualquer mutação de study_history.
+      await invalidateStatisticsCenterCache(effectiveUserId)
+    } catch (revalidateError) {
+      Sentry.captureException(
+        revalidateError instanceof Error ? revalidateError : new Error(String(revalidateError)),
+        { extra: { feature: "calendar-manual-entry", step: "revalidate" } },
+      )
+      warnings.push("Estudo salvo, mas algumas telas podem demorar a atualizar.")
+    }
+
+    return {
+      data: created,
+      error: null,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
+    }
   } catch (error) {
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       extra: { feature: "calendar-manual-entry" },
     })
-    return { data: null, error: (error as { message?: string }).message ?? null }
+    return { data: null, error: (error as { message?: string }).message ?? null, warning: null }
   }
 }
 
 export async function deleteManualStudyTimeAction(dateStr: string, sessionId?: string) {
-  if (isMaintenanceMode()) return { error: "Sistema temporariamente indisponível." }
+  if (isMaintenanceMode())
+    return { error: "Sistema temporariamente indisponível.", deleted: 0, warning: null }
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase, { action: "DELETE_MANUAL_STUDY_TIME", resource: sessionId ?? dateStr })
-    if (!effectiveUserId) return { error: "Usuário não autenticado" }
+    if (!effectiveUserId) return { error: "Usuário não autenticado", deleted: 0, warning: null }
 
     const startOfDay = buildIsoFromSaoPauloDateTime(dateStr, "00:00")
     const endOfDay = buildIsoFromSaoPauloDateTime(dateStr, "23:59")
@@ -538,28 +763,64 @@ export async function deleteManualStudyTimeAction(dateStr: string, sessionId?: s
       ? query.eq("id", sessionId)
       : query.gte("started_at", startOfDay).lte("started_at", endOfDay)
 
-    const { error } = await query
+    const { data: deletedRows, error } = await query.select("id")
 
     if (error) throw new Error("Erro ao remover registro: " + error.message)
+    // Fase A2: DELETE sem linha afetada nunca é sucesso falso — antes
+    // voltava error:null mesmo sem remover nada (registro já excluído,
+    // de outro usuário ou bloqueado por RLS).
+    if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+      throw new Error("Registro manual não encontrado ou você não tem permissão para removê-lo.")
+    }
+
+    // O registro JÁ foi removido: falha posterior é `warning`, nunca `error`.
+    const warnings: string[] = []
 
     // A remoção também precisa refletir no ciclo: sem isto, o ciclo ficava
     // com progresso de um estudo que não existe mais em study_history até
     // que outro evento qualquer disparasse um rebuild.
-    const cycleResult = await registerStudyToCycle()
+    try {
+      const cycleResult = await registerStudyToCycle()
+      if (!cycleResult.success) {
+        warnings.push(
+          `Registro removido, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+        )
+      }
+    } catch (cycleError) {
+      Sentry.captureException(cycleError instanceof Error ? cycleError : new Error(String(cycleError)), {
+        extra: { feature: "calendar-manual-delete", step: "cycle_sync" },
+      })
+      warnings.push("Registro removido, mas o ciclo não foi atualizado.")
+    }
 
-    for (const path of HISTORY_PATHS) revalidatePath(path)
-    // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
-    // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
-    // desatualizados por até 5 minutos após qualquer mutação de study_history.
-    await invalidateStatisticsCenterCache(effectiveUserId)
+    try {
+      for (const path of HISTORY_PATHS) revalidatePath(path)
+      // Estatísticas tem cache próprio de 5 min (ver statistics-center.action.ts) que
+      // revalidatePath NÃO invalida — sem esta linha, /estatisticas ficava com dados
+      // desatualizados por até 5 minutos após qualquer mutação de study_history.
+      await invalidateStatisticsCenterCache(effectiveUserId)
+    } catch (revalidateError) {
+      Sentry.captureException(
+        revalidateError instanceof Error ? revalidateError : new Error(String(revalidateError)),
+        { extra: { feature: "calendar-manual-delete", step: "revalidate" } },
+      )
+      warnings.push("Registro removido, mas algumas telas podem demorar a atualizar.")
+    }
+
     return {
-      error: cycleResult.success ? null : `Registro removido, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+      error: null,
+      deleted: deletedRows.length,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
     }
   } catch (error) {
     Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
       extra: { feature: "calendar-manual-delete" },
     })
-    return { error: (error as { message?: string }).message }
+    return {
+      error: (error as { message?: string }).message ?? "Erro ao remover registro.",
+      deleted: 0,
+      warning: null,
+    }
   }
 }
 

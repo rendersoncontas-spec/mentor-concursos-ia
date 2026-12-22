@@ -247,7 +247,7 @@ export function DisciplineDetailView({
                   <td className="px-2 py-2 text-center">
                     <button
                       type="button"
-                      className="text-muted-foreground/60 hover:text-foreground"
+                      className="inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground max-md:h-10 max-md:w-10"
                     >
                       <MessageSquare className="h-4 w-4" />
                     </button>
@@ -330,7 +330,7 @@ export function DisciplineDetailView({
                             <button
                               type="button"
                               onClick={() => toast.info("Adicionar link de caderno")}
-                              className="text-primary font-semibold hover:underline"
+                              className="inline-flex items-center text-primary font-semibold hover:underline max-md:min-h-10 max-md:px-2"
                             >
                               Adicionar
                             </button>
@@ -418,7 +418,7 @@ export function DisciplineDetailView({
                           <button
                             type="button"
                             onClick={() => toast.info("Adicionar link de caderno")}
-                            className="text-primary font-semibold hover:underline"
+                            className="inline-flex items-center text-primary font-semibold hover:underline max-md:min-h-10 max-md:px-2"
                           >
                             Adicionar
                           </button>

@@ -241,7 +241,7 @@ export function PedirEditalView() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="w-full h-9 bg-transparent border-b border-primary text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer py-1"
+          className="w-full h-9 bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer py-1 max-md:min-h-10"
         >
           <option value="Todos">Todos</option>
           <option value="Pendente">Pendente</option>
@@ -273,7 +273,7 @@ export function PedirEditalView() {
                   placeholder="Ex: Polícia Federal 2026"
                   value={editalName}
                   onChange={(e) => setEditalName(e.target.value)}
-                  className="w-full bg-transparent border-b border-primary text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50"
+                  className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50 max-md:min-h-10"
                   required
                   autoFocus
                 />
@@ -290,7 +290,7 @@ export function PedirEditalView() {
                     placeholder="Ex: Delegado"
                     value={cargo}
                     onChange={(e) => setCargo(e.target.value)}
-                    className="w-full bg-transparent border-b border-primary text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50"
+                    className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50 max-md:min-h-10"
                   />
                 </div>
 
@@ -303,7 +303,7 @@ export function PedirEditalView() {
                     placeholder="https://..."
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
-                    className="w-full bg-transparent border-b border-primary text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50"
+                    className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50 max-md:min-h-10"
                   />
                 </div>
               </div>
@@ -318,7 +318,7 @@ export function PedirEditalView() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value.substring(0, 100))}
                   maxLength={100}
-                  className="w-full bg-transparent border-b border-primary text-xs font-semibold text-foreground py-1.5 focus:outline-none resize-none h-16 placeholder:text-muted-foreground/50"
+                  className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none resize-none h-16 placeholder:text-muted-foreground/50 max-md:min-h-10"
                 />
                 <div className="text-right text-[11px] text-muted-foreground tabular-nums">
                   {description.length}/100

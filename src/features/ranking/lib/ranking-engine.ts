@@ -52,6 +52,34 @@ export interface RankingResult {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
+   CAST SEGURO DE VALORES NUMÉRICOS (A0 item 4 — ranking robusto)
+────────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Converte um valor bruto (ex.: vindo de `metadata` JSON, onde
+ * `questions_answered`/`pages_read` podem estar gravados como "abc",
+ * null, objeto, NaN ou negativo) em número utilizável no ranking.
+ *
+ * Regras: número finito ≥ 0 passa intacto; string numérica simples
+ * ("12", "12.5") é aceita pelo valor; QUALQUER outra coisa — "abc",
+ * null, undefined, boolean, objeto, array, NaN, ±Infinity e negativos —
+ * vira 0 (ignorado). Assim um único registro inválido nunca propaga
+ * NaN para ordenação, distância ou exibição do ranking de todos.
+ */
+export function safeRankingNumber(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value > 0 ? value : 0
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) return 0
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  }
+  return 0
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
    FORMATAÇÃO CENTRALIZADA DE DURAÇÃO
 ────────────────────────────────────────────────────────────────────────────── */
 
@@ -99,18 +127,20 @@ export function formatDuration(seconds: number): string {
  * Formata uma duração em segundos para exibição curta de metric (QUESTOES/PAGINAS).
  */
 export function formatMetricValue(value: number, metric: RankingMetric): string {
-  if (metric === "TEMPO") return formatDuration(minutesToSeconds(value))
-  if (metric === "QUESTOES") return `${value} ${value === 1 ? "questão" : "questões"}`
-  return `${value} ${value === 1 ? "página" : "páginas"}`
+  const safe = safeRankingNumber(value)
+  if (metric === "TEMPO") return formatDuration(minutesToSeconds(safe))
+  if (metric === "QUESTOES") return `${safe} ${safe === 1 ? "questão" : "questões"}`
+  return `${safe} ${safe === 1 ? "página" : "páginas"}`
 }
 
 /**
  * Formata valor acumulado para exibição no card (ex: "11h05min acumulados").
  */
 export function formatAccumulated(minutes: number, metric: RankingMetric): string {
-  if (metric === "TEMPO") return formatDuration(minutesToSeconds(minutes))
-  if (metric === "QUESTOES") return `${minutes} ${minutes === 1 ? "questão" : "questões"}`
-  return `${minutes} ${minutes === 1 ? "página" : "páginas"}`
+  const safe = safeRankingNumber(minutes)
+  if (metric === "TEMPO") return formatDuration(minutesToSeconds(safe))
+  if (metric === "QUESTOES") return `${safe} ${safe === 1 ? "questão" : "questões"}`
+  return `${safe} ${safe === 1 ? "página" : "páginas"}`
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -136,10 +166,12 @@ export function calculateDistanceAhead(
   valueBehind: number,
   metric: RankingMetric,
 ): number {
+  const ahead = safeRankingNumber(valueAhead)
+  const behind = safeRankingNumber(valueBehind)
   if (metric === "TEMPO") {
-    return Math.max(0, minutesToSeconds(valueAhead - valueBehind))
+    return Math.max(0, minutesToSeconds(ahead - behind))
   }
-  return Math.max(0, valueAhead - valueBehind)
+  return Math.max(0, ahead - behind)
 }
 
 /**
@@ -149,24 +181,41 @@ export function calculateDistanceAhead(
  * Para QUESTOES/PAGINAS: espera valor na unidade nativa → "50 questões", etc.
  */
 export function formatDistance(distance: number, metric: RankingMetric): string {
+  const safe = safeRankingNumber(distance)
   if (metric === "TEMPO") {
-    return formatDuration(distance)
+    return formatDuration(safe)
   }
   if (metric === "QUESTOES") {
-    return `${distance} ${distance === 1 ? "questão" : "questões"}`
+    return `${safe} ${safe === 1 ? "questão" : "questões"}`
   }
-  return `${distance} ${distance === 1 ? "página" : "páginas"}`
+  return `${safe} ${safe === 1 ? "página" : "páginas"}`
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
    MOTOR DE RANKING
 ────────────────────────────────────────────────────────────────────────────── */
 
-/** Valor numérico da métrica para um usuário. */
+/** Valor numérico da métrica para um usuário (sempre seguro: inválido = 0). */
 function metricValue(user: RankingUserInput, metric: RankingMetric): number {
-  if (metric === "TEMPO") return user.totalMinutes
-  if (metric === "QUESTOES") return user.questions
-  return user.pages
+  if (metric === "TEMPO") return safeRankingNumber(user.totalMinutes)
+  if (metric === "QUESTOES") return safeRankingNumber(user.questions)
+  return safeRankingNumber(user.pages)
+}
+
+/**
+ * Normaliza as entradas antes de ordenar/exibir: os três campos numéricos
+ * passam pelo cast seguro, então nenhum NaN/negativo/objeto vindo de
+ * metadata contamina comparadores, empates, distâncias ou a exibição.
+ * Os demais campos e os valores válidos ficam intactos.
+ */
+function normalizeRankingUsers(users: RankingUserInput[]): RankingUserInput[] {
+  return users.map((user) => ({
+    ...user,
+    name: typeof user.name === "string" ? user.name : "",
+    totalMinutes: safeRankingNumber(user.totalMinutes),
+    questions: safeRankingNumber(user.questions),
+    pages: safeRankingNumber(user.pages),
+  }))
 }
 
 /**
@@ -183,7 +232,7 @@ export function getStudyRanking(
   users: RankingUserInput[],
   metric: RankingMetric,
 ): RankingResult {
-  const withActivity = users.filter(
+  const withActivity = normalizeRankingUsers(users).filter(
     (u) => u.hasActivity !== false && metricValue(u, metric) > 0,
   )
 
@@ -291,9 +340,11 @@ export function getPositionMessage(
   aheadName: string | null,
   _metric: RankingMetric,
 ): string {
-  if (rank <= 0) return "Estude para entrar no ranking."
+  const safeRank = safeRankingNumber(rank)
+  const safeDistance = safeRankingNumber(distanceSeconds)
+  if (safeRank <= 0) return "Estude para entrar no ranking."
 
-  if (rank === 1) {
+  if (safeRank === 1) {
     return "Você está na liderança!"
   }
 
@@ -303,11 +354,11 @@ export function getPositionMessage(
       : "Você está empatado nesta posição."
   }
 
-  if (distanceSeconds <= 0) {
+  if (safeDistance <= 0) {
     return "Você está empatado com o líder."
   }
 
-  const formatted = formatDuration(distanceSeconds)
+  const formatted = formatDuration(safeDistance)
   return `Faltam ${formatted} para alcançar a liderança.`
 }
 
@@ -320,11 +371,13 @@ export function getProximoAdversarioMessage(
   isTied: boolean,
   _metric: RankingMetric,
 ): string {
-  if (rank <= 1) return ""
+  const safeRank = safeRankingNumber(rank)
+  const safeDistance = safeRankingNumber(distanceSeconds)
+  if (safeRank <= 1) return ""
   if (isTied) return "Empatado com o usuário à frente."
-  if (distanceSeconds <= 0) return "Empatado com o usuário à frente."
+  if (safeDistance <= 0) return "Empatado com o usuário à frente."
 
-  const formatted = formatDuration(distanceSeconds)
+  const formatted = formatDuration(safeDistance)
   return `Faltam ${formatted} para ultrapassar.`
 }
 
@@ -335,10 +388,11 @@ export function getLeaderDefenseMessage(
   secondPlaceDistanceSeconds: number,
   _metric: RankingMetric,
 ): string {
-  if (secondPlaceDistanceSeconds <= 0) {
+  const safeDistance = safeRankingNumber(secondPlaceDistanceSeconds)
+  if (safeDistance <= 0) {
     return "Você está no topo! Mantenha o ritmo."
   }
-  const formatted = formatDuration(secondPlaceDistanceSeconds)
+  const formatted = formatDuration(safeDistance)
   return `Você está ${formatted} à frente do 2º colocado.`
 }
 

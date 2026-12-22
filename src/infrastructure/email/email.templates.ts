@@ -1,4 +1,25 @@
+import { replaceControlChars } from "./email-address"
 import type { ImportCompletedStats, StudyReminderDetails, WeeklySummaryStats } from "./email.types"
+
+/**
+ * A3 — todo dado vindo do usuário (nome, e-mail, disciplina, plataforma)
+ * é escapado antes de entrar no HTML do e-mail: nome de perfil com
+ * marcação não vira HTML/link dentro da caixa de entrada. O corpo em
+ * texto puro continua com o valor original.
+ */
+export function escapeEmailHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
+/** Assunto é cabeçalho: sem CRLF/controle e com teto de tamanho. */
+function safeSubjectText(value: string): string {
+  return replaceControlChars(value, true).slice(0, 120)
+}
 
 interface BaseTemplateOptions {
   title: string
@@ -31,7 +52,7 @@ export function getBaseEmailLayout({
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <title>${escapeEmailHtml(title)}</title>
   <style>
     body {
       margin: 0;
@@ -153,7 +174,7 @@ export function getBaseEmailLayout({
 <body>
   <!-- Preheader oculto para preview no cliente de email -->
   <div style="display: none; font-size: 1px; color: #f8fafc; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
-    ${preheader}
+    ${escapeEmailHtml(preheader)}
   </div>
 
   <center class="wrapper">
@@ -175,7 +196,7 @@ export function getBaseEmailLayout({
                 ctaText && ctaUrl
                   ? `
               <div class="btn-container">
-                <a href="${ctaUrl}" class="btn" target="_blank" rel="noopener noreferrer">${ctaText}</a>
+                <a href="${escapeEmailHtml(ctaUrl)}" class="btn" target="_blank" rel="noopener noreferrer">${escapeEmailHtml(ctaText)}</a>
               </div>
               `
                   : ""
@@ -185,7 +206,7 @@ export function getBaseEmailLayout({
                 securityNotice
                   ? `
               <div class="security-badge">
-                🔒 <strong>Aviso de Segurança:</strong> ${securityNotice}
+                🔒 <strong>Aviso de Segurança:</strong> ${escapeEmailHtml(securityNotice)}
               </div>
               `
                   : ""
@@ -199,9 +220,9 @@ export function getBaseEmailLayout({
               Você recebeu este e-mail porque possui uma conta ativa no <strong>NomeIA</strong>.
             </p>
             <p style="margin: 0 0 12px 0;">
-              <a href="${appUrl}/profile">Preferências de Notificação</a> &nbsp;•&nbsp; 
-              <a href="${appUrl}/dashboard">Acessar Painel</a> &nbsp;•&nbsp; 
-              <a href="${appUrl}">NomeIA</a>
+              <a href="${escapeEmailHtml(appUrl)}/profile">Preferências de Notificação</a> &nbsp;•&nbsp; 
+              <a href="${escapeEmailHtml(appUrl)}/dashboard">Acessar Painel</a> &nbsp;•&nbsp; 
+              <a href="${escapeEmailHtml(appUrl)}">NomeIA</a>
             </p>
             <p style="margin: 0; color: #94a3b8; font-size: 11px;">
               © ${currentYear} NomeIA. Todos os direitos reservados.
@@ -232,7 +253,7 @@ export function getTestEmailTemplate({
 
   const contentHtml = `
     <h2 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 800; color: #0f172a;">
-      Olá, ${name}!
+      Olá, ${escapeEmailHtml(name)}!
     </h2>
     <p style="margin: 0 0 16px 0;">
       Este é um e-mail de teste para confirmar que a integração do <strong>Resend</strong> com o <strong>NomeIA</strong> está funcionando com sucesso.
@@ -244,7 +265,7 @@ export function getTestEmailTemplate({
       <table style="width: 100%; font-size: 13px; color: #334155;">
         <tr>
           <td style="padding: 4px 0; font-weight: 600;">Destinatário:</td>
-          <td style="padding: 4px 0; text-align: right; font-family: monospace;">${email}</td>
+          <td style="padding: 4px 0; text-align: right; font-family: monospace;">${escapeEmailHtml(email)}</td>
         </tr>
         <tr>
           <td style="padding: 4px 0; font-weight: 600;">Data do Envio:</td>
@@ -290,7 +311,7 @@ export function getWelcomeEmailTemplate({
 
   const contentHtml = `
     <h2 style="margin: 0 0 16px 0; font-size: 22px; font-weight: 800; color: #0f172a;">
-      Bem-vindo ao NomeIA, ${name}!
+      Bem-vindo ao NomeIA, ${escapeEmailHtml(name)}!
     </h2>
     <p style="margin: 0 0 16px 0;">
       Sua conta foi criada com sucesso. A partir de agora, você conta com um ecossistema completo para acelerar sua preparação rumo à nomeação.
@@ -352,7 +373,7 @@ export function getWeeklySummaryEmailTemplate({
 
   const contentHtml = `
     <h2 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 800; color: #0f172a;">
-      Olá, ${name}!
+      Olá, ${escapeEmailHtml(name)}!
     </h2>
     <p style="margin: 0 0 20px 0;">
       Confira o resumo da sua dedicação aos estudos nos últimos 7 dias:
@@ -387,8 +408,8 @@ export function getWeeklySummaryEmailTemplate({
         Destaques da Semana
       </div>
       <p style="margin: 4px 0; font-size: 14px;">🔥 <strong>Sequência:</strong> ${stats.consecutiveDays} dia${stats.consecutiveDays !== 1 ? "s" : ""} consecutivo${stats.consecutiveDays !== 1 ? "s" : ""}</p>
-      ${stats.bestTimeSlot ? `<p style="margin: 4px 0; font-size: 14px;">⏰ <strong>Melhor Horário:</strong> ${stats.bestTimeSlot}</p>` : ""}
-      ${stats.priorityDiscipline ? `<p style="margin: 4px 0; font-size: 14px;">🎯 <strong>Disciplina em foco:</strong> ${stats.priorityDiscipline}</p>` : ""}
+      ${stats.bestTimeSlot ? `<p style="margin: 4px 0; font-size: 14px;">⏰ <strong>Melhor Horário:</strong> ${escapeEmailHtml(stats.bestTimeSlot)}</p>` : ""}
+      ${stats.priorityDiscipline ? `<p style="margin: 4px 0; font-size: 14px;">🎯 <strong>Disciplina em foco:</strong> ${escapeEmailHtml(stats.priorityDiscipline)}</p>` : ""}
     </div>
 
     <p style="margin: 0;">
@@ -426,10 +447,10 @@ export function getImportCompletedEmailTemplate({
 
   const contentHtml = `
     <h2 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 800; color: #0f172a;">
-      Olá, ${name}!
+      Olá, ${escapeEmailHtml(name)}!
     </h2>
     <p style="margin: 0 0 16px 0;">
-      A importação do seu histórico de estudos da plataforma <strong>${stats.platformName}</strong> foi concluída e processada no NomeIA.
+      A importação do seu histórico de estudos da plataforma <strong>${escapeEmailHtml(stats.platformName)}</strong> foi concluída e processada no NomeIA.
     </p>
 
     <div class="stats-card">
@@ -526,13 +547,13 @@ export function getStudyReminderEmailTemplate({
     message =
       "Você ainda não registrou estudos hoje. Dedique alguns minutos para manter sua constância e ritmo de preparação."
   } else if (details.reason === "inactive_discipline" && details.disciplineName) {
-    subject = `🎯 Atenção: você não estuda ${details.disciplineName} há ${details.daysInactive ?? 3} dias`
-    message = `Para manter o equilíbrio do seu edital, reserve uma sessão para <strong>${details.disciplineName}</strong>.`
+    subject = `🎯 Atenção: você não estuda ${safeSubjectText(details.disciplineName)} há ${details.daysInactive ?? 3} dias`
+    message = `Para manter o equilíbrio do seu edital, reserve uma sessão para <strong>${escapeEmailHtml(details.disciplineName)}</strong>.`
   }
 
   const contentHtml = `
     <h2 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 800; color: #0f172a;">
-      Olá, ${name}!
+      Olá, ${escapeEmailHtml(name)}!
     </h2>
     <p style="margin: 0 0 16px 0; font-size: 15px;">
       ${message}

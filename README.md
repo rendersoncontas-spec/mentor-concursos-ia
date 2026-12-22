@@ -65,7 +65,12 @@ npm run build       # build de produção
 
 O projeto possui rigoroso controle de qualidade automatizado:
 - **TypeScript Strict Mode** ativado.
-- **ESLint** e **Prettier** para formatação de código.
+- **ESLint** e **Prettier** para formatação de código. Severidades são
+  decisão documentada na própria config (bug = `error`; estilo com fila
+  conhecida = `warn` visível; `no-console` por escopo cliente/servidor/CLI).
+- **Testes travam garantia/comportamento**, não classe CSS nem texto exato
+  sem necessidade (exceção justificada no próprio teste). Prática completa
+  em `docs/qualidade-e-testes.md`.
 - **Husky** configurado com *pre-commit* (lint-staged executando ESLint e Prettier) e *commit-msg* (Commitlint validando Conventional Commits).
 
 ## 📄 Licença

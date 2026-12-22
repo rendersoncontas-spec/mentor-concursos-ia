@@ -18,7 +18,11 @@
  *                                      Vazia = ninguém usa. Não existe modo "todos" nesta fase.
  *   MENTOR_AI_MAX_CALLS_PER_HOUR       padrão 4 por aluno (1–30)
  *   MENTOR_AI_MAX_CALLS_PER_DAY        padrão 12 por aluno (1–100)
- *   MENTOR_AI_MAX_CALLS_PER_DAY_GLOBAL padrão 60 no total, por instância (1–2000)
+ *   MENTOR_AI_MAX_CALLS_PER_DAY_GLOBAL padrão 60 no total (1–2000). A3: teto
+ *                                      persistente no banco (contador via RPC);
+ *                                      sem a migração aplicada, fallback em
+ *                                      memória por instância (documentado em
+ *                                      mentor-ai-rate-limit.ts).
  *   MENTOR_AI_PRICE_INPUT_PER_MTOK     opcional: preço (USD) por 1 milhão de tokens de entrada,
  *   MENTOR_AI_PRICE_OUTPUT_PER_MTOK    copiado da tabela do fornecedor. Sem os dois → custo null.
  */
@@ -111,9 +115,13 @@ export type MentorAIAccess =
  */
 /**
  * Item 8 (P1) — NOMES das variáveis que faltam/estão inválidas para a IA do
- * Mentor funcionar (nunca valores). A tela usa isto para a mensagem honesta
- * "IA não configurada" em vez de esconder o bloco sem explicação. Lista
- * TODAS as pendências de uma vez (não só a primeira, como resolveMentorLLMConfig).
+ * Mentor funcionar (nunca valores). Lista TODAS as pendências de uma vez
+ * (não só a primeira, como resolveMentorLLMConfig).
+ *
+ * A3 (segurança): isto é DIAGNÓSTICO INTERNO — nunca envie o retorno direto
+ * para a tela/action. Quem não é piloto/admin autenticado recebe só a
+ * mensagem genérica "IA não configurada" (ver mentorAIDiagnosticMissingVars,
+ * o único caminho para expor estes nomes).
  */
 export function missingMentorAIConfigVars(env: Env = process.env): string[] {
   const missing: string[] = []
@@ -126,6 +134,42 @@ export function missingMentorAIConfigVars(env: Env = process.env): string[] {
   if (!/^https:\/\//.test(baseUrl)) missing.push("MENTOR_AI_BASE_URL")
   if (parsePilotUserIds(env["MENTOR_AI_PILOT_USER_IDS"]).size === 0) missing.push("MENTOR_AI_PILOT_USER_IDS")
   return missing
+}
+
+/** Quem pode ver o diagnóstico de configuração (nomes de variáveis). */
+export interface MentorAIDiagnosticViewer {
+  id: string
+  /** Papel resolvido no servidor (auth-guard); só "admin" libera. */
+  role?: string | null
+  isSupportMode: boolean
+}
+
+/**
+ * A3 (segurança) — detalhe de diagnóstico só para piloto da allowlist ou
+ * admin, sempre autenticado e fora do modo suporte (no suporte o id efetivo
+ * é o do aluno, não o do operador). Não autenticado, usuário comum e
+ * moderador NÃO veem nome de variável nenhum: para eles a IA está apenas
+ * "não configurada".
+ */
+export function canSeeMentorAIDiagnostic(
+  user: MentorAIDiagnosticViewer | null,
+  env: Env = process.env,
+): boolean {
+  if (!user || user.isSupportMode) return false
+  if (user.role === "admin") return true
+  return parsePilotUserIds(env["MENTOR_AI_PILOT_USER_IDS"]).has(user.id.toLowerCase())
+}
+
+/**
+ * Único caminho para expor os nomes das variáveis que faltam: devolve a
+ * lista só para quem pode ver o diagnóstico; para os demais, lista vazia
+ * (a tela mostra a mensagem genérica "IA não configurada").
+ */
+export function mentorAIDiagnosticMissingVars(
+  user: MentorAIDiagnosticViewer | null,
+  env: Env = process.env,
+): string[] {
+  return canSeeMentorAIDiagnostic(user, env) ? missingMentorAIConfigVars(env) : []
 }
 
 export function resolveMentorAIAccess(

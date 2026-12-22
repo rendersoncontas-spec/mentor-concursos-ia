@@ -176,7 +176,7 @@ export function StudyPerformanceSection({ refreshKey }: { refreshKey: number }) 
                           <button
                             type="button"
                             onClick={() => setSelected(r)}
-                            className="text-left text-foreground hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                            className="inline-flex items-center text-left text-foreground hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm max-md:min-h-10"
                           >
                             {r.disciplineName}
                           </button>

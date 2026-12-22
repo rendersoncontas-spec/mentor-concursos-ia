@@ -48,7 +48,7 @@ import { buildMentorInsights, buildRecommendationCandidates, computeContextQuali
  * Nenhuma métrica é recalculada com regra nova — tudo sai dos serviços que
  * as telas já usam:
  *   - tempo/sessões/semana/sequência → motor de Estatísticas (buckets por dia
- *     em São Paulo, duração = duration_minutes ?? active_minutes);
+ *     em São Paulo, duração = duration_minutes, definição única da A1);
  *   - por disciplina → computeDisciplineStats (Estatísticas);
  *   - simulados → computePanelStats / buildSubjectAnalysis / findBottlenecks (G2.10);
  *   - estudo × desempenho → buildStudyPerformance (G2.11);

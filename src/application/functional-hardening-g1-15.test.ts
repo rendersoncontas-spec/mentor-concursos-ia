@@ -178,37 +178,59 @@ describe("B. double finalize (G1.15)", () => {
   })
 })
 
-// ─── C. activate-first (planos e ciclo) ───────────────────────────────────────
+// ─── C. archive-first (planos, A0) e activate-first (ciclo) ──────────────────
 
-describe("C. ativação sem strand de zero-ativo (G1.15)", () => {
+describe("C. ativação sem strand de zero-ativo (G1.15 + A0)", () => {
   function readSource(p: string): string {
     return fs.readFileSync(path.join(process.cwd(), p), "utf-8")
   }
 
-  it("activatePlanAction: ativa o alvo ANTES de desativar os demais", () => {
+  it("activatePlanAction: confere o alvo, arquiva o anterior e só então ativa (archive-first A0)", () => {
     const source = readSource("src/application/study-plan/list-plans.action.ts")
+    // A0: a ordem mora no helper activatePlanArchiveFirst (índice parcial
+    // uq_study_plans_single_active exige arquivar antes de ativar).
+    const helperStart = source.indexOf("async function activatePlanArchiveFirst")
+    assert.notEqual(helperStart, -1)
+    const helperEnd = source.indexOf("\nexport async function activatePlanAction", helperStart)
+    const helper = source.slice(helperStart, helperEnd === -1 ? source.length : helperEnd)
+    const targetCheckAt = helper.indexOf('if (!target) return { success: false, error: "Plano não encontrado." }')
+    const archiveAt = helper.indexOf('.update({ active: false, status: "ARCHIVED"')
+    const activateAt = helper.indexOf("active: true,")
+    assert.ok(targetCheckAt !== -1 && archiveAt !== -1 && activateAt !== -1)
+    assert.ok(
+      targetCheckAt < archiveAt,
+      "alvo inválido aborta antes de arquivar qualquer plano (garantia G1.15)",
+    )
+    assert.ok(
+      archiveAt < activateAt,
+      "archive-first: anterior arquivado antes de ativar o novo (índice único A0)",
+    )
+    assert.ok(helper.includes('.neq("id", planId)'), "arquivamento exclui o alvo")
+    assert.ok(
+      helper.includes(".in(\"id\", previousActiveIds)"),
+      "falha ao ativar restaura o anterior (nunca zero ativos por erro)",
+    )
     const start = source.indexOf("export async function activatePlanAction")
-    assert.notEqual(start, -1)
     const end = source.indexOf("\nexport async function", start + 1)
     const body = source.slice(start, end === -1 ? source.length : end)
-    const activateAt = body.indexOf('.update({ active: true, status: "ACTIVE" })')
-    const deactivateAt = body.indexOf('.update({ active: false, status: "ARCHIVED" })')
-    assert.ok(activateAt !== -1 && deactivateAt !== -1)
     assert.ok(
-      activateAt < deactivateAt,
-      "alvo primeiro: plano inexistente aborta antes de desativar os demais",
+      body.includes("activatePlanArchiveFirst(supabase, effectiveUserId, planId)"),
+      "activatePlanAction usa o helper archive-first",
     )
-    assert.ok(body.includes('if (!activated) return { success: false, error: "Plano não encontrado." }'))
-    assert.ok(body.includes(".neq("), "desativação exclui o alvo recém-ativado")
   })
 
-  it("togglePausePlanAction: reativação segue a mesma ordem segura", () => {
+  it("togglePausePlanAction: reativação segue a mesma ordem segura (archive-first A0)", () => {
     const source = readSource("src/application/study-plan/list-plans.action.ts")
     const start = source.indexOf("export async function togglePausePlanAction")
     assert.notEqual(start, -1)
     const end = source.indexOf("\nexport async function", start + 1)
     const body = source.slice(start, end === -1 ? source.length : end)
-    assert.ok(body.includes('if (!reactivated) return { success: false, error: "Plano não encontrado." }'))
+    assert.ok(
+      body.includes("activatePlanArchiveFirst(supabase, effectiveUserId, planId, {") &&
+        body.includes("clearPausedAt: true"),
+      "retomar arquiva o anterior antes de reativar, limpando paused_at",
+    )
+    assert.ok(body.includes("if (!activation.success)"), "falha na reativação é devolvida, não sucesso falso")
   })
 
   it("activateCycleAction: mesma ordem (alvo inexistente não zera os ciclos)", () => {

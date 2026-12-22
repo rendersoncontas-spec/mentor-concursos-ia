@@ -310,6 +310,10 @@ export async function persistStudyPlanDraftAtomic(
     console.error("persistStudyPlanDraftAtomic: unexpected rpc result", data)
     return null
   }
+  // A0 item 1: dentro da RPC, o plano ativo anterior é arquivado ANTES
+  // do INSERT do novo (archive-first, mesma transação) — sem isso o
+  // índice uq_study_plans_single_active quebra toda geração com um plano
+  // já ativo. Ver migration 20261222_a0_single_active_plan_archive_first.sql.
   // P0-1: o vínculo com o concurso (target_id) é gravado DENTRO da RPC,
   // na mesma transação do plano+itens (migration
   // 20261222_p0_rpc_target_id.sql). Nada de UPDATE posterior fora da
@@ -637,12 +641,32 @@ export async function createCycleStudyPlan(
     return null
   }
 
-  // 1. Desativar planos anteriores
-  await supabase
+  // 1. A0 item 1 — arquivar o anterior ANTES de inserir o novo (ordem
+  // exigida pelo índice uq_study_plans_single_active). Antes o erro deste
+  // arquivamento era ignorado: se ele falhasse, o INSERT ACTIVE abaixo
+  // recebia 23505 sem explicação. Agora falha aqui aborta sem inserir, e
+  // os ids anteriores ficam guardados para restauração se o INSERT falhar
+  // (nunca deixar o usuário com zero planos ativos por falha nossa).
+  const { data: previousActive, error: previousError } = await supabase
+    .from("study_plans")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("active", true)
+  if (previousError) {
+    console.error("createCycleStudyPlan: previous active read error", previousError)
+    return null
+  }
+  const previousActiveIds = (previousActive ?? []).map((row: { id: string }) => row.id)
+
+  const { error: archiveError } = await supabase
     .from("study_plans")
     .update({ active: false, status: "ARCHIVED", archived_at: new Date().toISOString() })
     .eq("user_id", userId)
     .eq("active", true)
+  if (archiveError) {
+    console.error("createCycleStudyPlan: archive previous error", archiveError)
+    return null
+  }
 
   // 2. Determinar versão e nome
   const { count } = await supabase
@@ -692,6 +716,16 @@ export async function createCycleStudyPlan(
 
   if (planError || !newPlan) {
     console.error("createCycleStudyPlan: insert plan error", planError)
+    // A0: o anterior já foi arquivado — restaura para não deixar zero
+    // planos ativos (best-effort; o índice único barra restauração em
+    // corrida com outra ativação vencedora).
+    if (previousActiveIds.length > 0) {
+      await supabase
+        .from("study_plans")
+        .update({ active: true, status: "ACTIVE", archived_at: null })
+        .eq("user_id", userId)
+        .in("id", previousActiveIds)
+    }
     return null
   }
 

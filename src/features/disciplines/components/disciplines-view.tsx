@@ -15,6 +15,7 @@ import {
 } from "@/application/disciplines/discipline-actions"
 import { type DisciplineDetailStats } from "@/application/disciplines/discipline-actions"
 import { type DisciplinesPageData } from "@/application/disciplines/disciplines.service"
+import { formatPercentOrDash, percentOf } from "@/application/study-analytics/metrics"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -33,10 +34,13 @@ import { canonicalDisciplineKey } from "@/domain/disciplines/discipline-naming"
 import { type CatalogTopicWithSubTopics } from "@/domain/topic-catalog/topic-catalog.types"
 import { DisciplineDetailView } from "@/features/disciplines/components/discipline-detail-view"
 import { EditDisciplineModal } from "@/features/disciplines/components/edit-discipline-modal"
+import { RemoveDisciplineDialog } from "@/features/disciplines/components/remove-discipline-dialog"
 
 export interface DisciplineCardData {
   id: string
   disciplineId?: string
+  /** Linha do vínculo exibido (alias quando só ele está no concurso). */
+  linkDisciplineId?: string
   name: string
   topicsStudied: number
   topicsTotal: number
@@ -129,7 +133,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
   const totalStats = initialData?.totalStats || {
     studyTimeFormatted: "0h00min",
     totalQuestions: 0,
-    accuracyPercentage: 0,
+    accuracyPercentage: null,
     disciplinesCount: 0,
     topicsTotal: 0,
     topicsConcluded: 0,
@@ -143,14 +147,17 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
   const [editingDisc, setEditingDisc] = useState<DisciplineCardData | null>(null)
   const [disciplineNameInput, setDisciplineNameInput] = useState("")
   const [isSavingDiscipline, setIsSavingDiscipline] = useState(false)
+  // A2: exclusão pede confirmação antes de qualquer escrita.
+  const [pendingRemove, setPendingRemove] = useState<DisciplineCardData | null>(null)
+  const [isRemovingDiscipline, setIsRemovingDiscipline] = useState(false)
 
   const openDiscipline = async (disc: DisciplineCardData) => {
     setViewingDiscipline(disc)
     setCatalogTopics([])
     setDisciplineStats(null)
     const [catalogRes, statsRes] = await Promise.all([
-      getDisciplineCatalogTopicsAction(disc.name),
-      getDisciplineDetailStatsAction(disc.name),
+      getDisciplineCatalogTopicsAction(disc.name, disc.disciplineId ?? null),
+      getDisciplineDetailStatsAction(disc.name, disc.disciplineId ?? null),
     ])
     if (catalogRes.success) setCatalogTopics(catalogRes.topics)
     if (statsRes.success) setDisciplineStats(statsRes.data)
@@ -170,8 +177,8 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
     let cancelled = false
     ;(async () => {
       const [catalogRes, statsRes] = await Promise.all([
-        getDisciplineCatalogTopicsAction(discipline.name),
-        getDisciplineDetailStatsAction(discipline.name),
+        getDisciplineCatalogTopicsAction(discipline.name, discipline.disciplineId ?? null),
+        getDisciplineDetailStatsAction(discipline.name, discipline.disciplineId ?? null),
       ])
       if (cancelled) return
       setViewingDiscipline(discipline)
@@ -236,20 +243,32 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
     }
   }
 
+  // Executa a exclusão já confirmada (lixeira confirma aqui; o modal de
+  // edição confirma no próprio diálogo e chama isto via onRemove).
   const handleRemoveDiscipline = async (id: string, name: string) => {
+    if (isRemovingDiscipline) return
     // P0: somente remove da lista após o servidor confirmar. IDs locais
     // (criados via otimismo antigo) não têm vínculo no banco.
     if (id.startsWith("disc-")) {
       setDisciplines((prev) => prev.filter((d) => d.id !== id))
+      setPendingRemove(null)
       return
     }
-    const res = await removeUserDisciplineAction(id)
-    if (res.success) {
-      setDisciplines((prev) => prev.filter((d) => d.id !== id))
-      toast.success(`Disciplina "${name}" removida!`)
-      router.refresh()
-    } else {
-      toast.error(res.error || "Erro ao remover disciplina.")
+    setIsRemovingDiscipline(true)
+    try {
+      const res = await removeUserDisciplineAction(id)
+      if (res.success) {
+        setDisciplines((prev) => prev.filter((d) => d.id !== id))
+        setPendingRemove(null)
+        toast.success(`Disciplina "${name}" removida!`)
+        router.refresh()
+      } else {
+        toast.error(res.error || "Erro ao remover disciplina.")
+      }
+    } catch {
+      toast.error("Erro inesperado ao remover a disciplina. Tente novamente.")
+    } finally {
+      setIsRemovingDiscipline(false)
     }
   }
 
@@ -270,7 +289,8 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
   const enriched = useMemo(() => {
     return disciplines.map((d) => {
       const accuracy = d.accuracy ?? null
-      const progress = d.topicsTotal > 0 ? (d.topicsStudied / d.topicsTotal) * 100 : 0
+      // A1: sem tópicos não há base — null ("—"), nunca 0%.
+      const progress = percentOf(d.topicsStudied, d.topicsTotal)
       const classification = getClassification(
         d.topicsStudied,
         d.topicsTotal,
@@ -299,7 +319,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
 
     // Ordenar
     return [...list].sort((a, b) => {
-      if (sortBy === "progresso") return b.progress - a.progress
+      if (sortBy === "progresso") return (b.progress ?? -1) - (a.progress ?? -1)
       if (sortBy === "desempenho") {
         const accA = a.accuracy ?? -1
         const accB = b.accuracy ?? -1
@@ -321,7 +341,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
       if (priorityOrder[a.classification] !== priorityOrder[b.classification]) {
         return priorityOrder[a.classification] - priorityOrder[b.classification]
       }
-      return a.progress - b.progress
+      return (a.progress ?? -1) - (b.progress ?? -1)
     })
     return sorted[0] || null
   }, [enriched])
@@ -337,7 +357,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
 
   const totalTopics = disciplines.reduce((acc, d) => acc + d.topicsTotal, 0)
   const totalStudied = disciplines.reduce((acc, d) => acc + d.topicsStudied, 0)
-  const totalProgress = totalTopics > 0 ? Math.round((totalStudied / totalTopics) * 100) : 0
+  const totalProgress = percentOf(totalStudied, totalTopics)
 
   if (viewingDiscipline) {
     const targetRole = initialData?.target ? targetInfo.role : undefined
@@ -408,15 +428,15 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
         {/* Fase H: sem questões não há acerto — "—", não "0%". */}
         <Metric
           label="Acerto"
-          value={totalStats.totalQuestions > 0 ? formatPercent(totalStats.accuracyPercentage) : "—"}
+          value={formatPercentOrDash(totalStats.accuracyPercentage, totalStats.totalQuestions > 0)}
         />
         <Metric label="Disciplinas" value={disciplines.length} />
         <div className="col-span-2 min-w-0 space-y-1.5 lg:col-span-1">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-xs text-muted-foreground">Progresso do edital</span>
-            <span className="text-lg font-semibold tabular-nums text-foreground">{totalProgress}%</span>
+            <span className="text-lg font-semibold tabular-nums text-foreground">{formatPercentOrDash(totalProgress)}</span>
           </div>
-          <Progress value={totalProgress} aria-label="Progresso do edital" />
+          <Progress value={totalProgress ?? 0} aria-label="Progresso do edital" />
           <p className="text-[11px] tabular-nums text-muted-foreground">
             {totalStudied} de {totalTopics} {pluralWord(totalTopics, "tópico", "tópicos")}
           </p>
@@ -441,9 +461,9 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <span className="text-muted-foreground">Progresso</span>
-                  <span className="text-foreground">{Math.round(nextPriority.progress)}%</span>
+                  <span className="text-foreground">{formatPercentOrDash(nextPriority.progress)}</span>
                 </div>
-                <Progress value={nextPriority.progress} aria-label={`Progresso em ${nextPriority.name}`} />
+                <Progress value={nextPriority.progress ?? 0} aria-label={`Progresso em ${nextPriority.name}`} />
                 <p className="text-[11px] tabular-nums text-muted-foreground">
                   {nextPriority.topicsStudied} / {nextPriority.topicsTotal}{" "}
                   {pluralWord(nextPriority.topicsTotal, "tópico", "tópicos")} ·{" "}
@@ -479,7 +499,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
               <div className="flex items-end gap-6">
                 <div>
                   <span className="text-2xl font-semibold tabular-nums text-foreground block leading-none">
-                    {formatPercent(bestDiscipline.accuracy ?? 0)}
+                    {formatPercentOrDash(bestDiscipline.accuracy)}
                   </span>
                   <span className="type-label">
                     Acerto
@@ -550,7 +570,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
               aria-label="Ordenar disciplinas"
-              className="h-8 shrink-0 rounded-md border border-input bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-8 shrink-0 rounded-md border border-input bg-card px-2 text-base sm:text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-10"
             >
               <option value="prioridade">Prioridade</option>
               <option value="progresso">Progresso</option>
@@ -609,7 +629,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                     <button
                       type="button"
                       onClick={() => openDiscipline(disc)}
-                      className="min-w-0 truncate text-left text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                      className="inline-flex min-w-0 items-center truncate text-left text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm max-md:min-h-10"
                       title={disc.name}
                     >
                       {disc.name}
@@ -619,9 +639,9 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                     <StatusBadge status={disc.classification} />
                   </div>
                   <div className="col-span-2 flex min-w-0 items-center gap-2.5 lg:col-span-1">
-                    <Progress value={disc.progress} className="flex-1" aria-label={`Progresso em ${disc.name}`} />
+                    <Progress value={disc.progress ?? 0} className="flex-1" aria-label={`Progresso em ${disc.name}`} />
                     <span className="w-24 shrink-0 text-right text-xs tabular-nums text-muted-foreground lg:w-auto">
-                      {Math.round(disc.progress)}% · {disc.topicsStudied}/{disc.topicsTotal}
+                      {formatPercentOrDash(disc.progress)} · {disc.topicsStudied}/{disc.topicsTotal}
                     </span>
                   </div>
                   <p className="min-w-0 text-xs tabular-nums text-muted-foreground lg:hidden">
@@ -659,7 +679,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => handleRemoveDiscipline(disc.id, disc.name)}
+                      onClick={() => setPendingRemove(disc)}
                       className="text-muted-foreground hover:text-destructive"
                       title="Remover disciplina"
                       aria-label={`Remover ${disc.name}`}
@@ -726,6 +746,9 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
         disciplineName={editingDisc?.name || ""}
         disciplineColor={editingDisc?.color || "#fef08a"}
         disciplineId={editingDisc?.disciplineId ?? null}
+        appearanceDisciplineId={editingDisc?.linkDisciplineId ?? editingDisc?.disciplineId ?? null}
+        targetId={initialData?.target?.id ?? null}
+        targetName={initialData?.target?.id ? targetInfo.name : null}
         storedColorHex={editingDisc?.colorHex ?? null}
         initialTopics={editingDisc?.topics ?? []}
         otherDisciplineNames={disciplines
@@ -753,6 +776,23 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
         onRemove={() => {
           if (editingDisc) {
             handleRemoveDiscipline(editingDisc.id, editingDisc.name)
+          }
+        }}
+      />
+
+      {/* A2: confirmação de exclusão (lixeira), padrão do Histórico */}
+      <RemoveDisciplineDialog
+        open={pendingRemove !== null}
+        disciplineName={pendingRemove?.name ?? ""}
+        targetName={initialData?.target?.id ? targetInfo.name : null}
+        {...(pendingRemove
+          ? { topicsTotal: pendingRemove.topicsTotal, topicsStudied: pendingRemove.topicsStudied }
+          : {})}
+        isRemoving={isRemovingDiscipline}
+        onCancel={() => setPendingRemove(null)}
+        onConfirm={() => {
+          if (pendingRemove) {
+            void handleRemoveDiscipline(pendingRemove.id, pendingRemove.name)
           }
         }}
       />

@@ -398,10 +398,27 @@ export async function createSimuladoAction(input: SimuladoConfigInput): Promise<
       question_id: q.id,
       order_index: i,
     }))
-    const { error: itemsError } = await supabase.from("simulado_questions").insert(items)
-    if (itemsError) {
-      await supabase.from("simulados").delete().eq("id", created.id)
-      return { data: null, error: `Erro ao montar o simulado: ${itemsError.message}` }
+    // A2 frente 5: confere quantas questões entraram — insert parcial
+    // não vira simulado "criado" com menos questões do que o anunciado.
+    const { data: insertedItems, error: itemsError } = await supabase
+      .from("simulado_questions")
+      .insert(items)
+      .select("order_index")
+    if (itemsError || !insertedItems || insertedItems.length !== items.length) {
+      const { data: rolledBack } = await supabase
+        .from("simulados")
+        .delete()
+        .eq("id", created.id)
+        .eq("user_id", user.id)
+        .select("id")
+      const rollbackNote =
+        rolledBack && rolledBack.length > 0
+          ? ""
+          : " Um simulado incompleto pode ter ficado na lista; exclua-o antes de tentar de novo."
+      return {
+        data: null,
+        error: `Erro ao montar o simulado: ${itemsError?.message ?? "questões não gravadas"}.${rollbackNote}`,
+      }
     }
 
     const questions: PlayerQuestion[] = ordered.map((q, i) => ({
@@ -584,10 +601,17 @@ export async function saveSimuladoAnswersAction(
         answered: b.selected !== null,
         response_time_seconds: b.responseTimeSeconds ?? null,
       }))
-      const { error } = await supabase
+      const { data: savedRows, error } = await supabase
         .from("simulado_questions")
         .upsert(rows, { onConflict: "simulado_id, order_index" })
+        .select("order_index")
       if (error) return { ok: false, error: error.message }
+      // A2 frente 5: respostas só estão salvas se as linhas voltaram
+      // (order_index repetido no lote conta uma vez só).
+      const expectedRows = new Set(rows.map((r) => r.order_index)).size
+      if (!savedRows || savedRows.length !== expectedRows) {
+        return { ok: false, error: "Nem todas as respostas foram salvas. Tente novamente." }
+      }
     }
 
     return { ok: true, error: null }
@@ -601,7 +625,7 @@ export async function saveSimuladoAnswersAction(
 export async function finishSimuladoAction(
   simuladoId: string,
   opts?: { autoTimeout?: boolean }
-): Promise<{ data: SimuladoResultPayload | null; error: string | null }> {
+): Promise<{ data: SimuladoResultPayload | null; error: string | null; warning?: string }> {
   if (isMaintenanceMode()) return { data: null, error: "Sistema temporariamente indisponível." }
   try {
     const supabase = await createClient()
@@ -615,8 +639,18 @@ export async function finishSimuladoAction(
     // G2.9: finished_at já é gravado na transição IN_PROGRESS → FINISHED
     // (buildResultPayload). Regravar aqui sobrescrevia o horário real de
     // término a cada nova chamada sobre um simulado já finalizado.
-    revalidatePath("/simulados")
-    return { data: payload.data, error: null }
+    // A2 frente 5: revalidate é pós-escrita — falhar aqui não pode virar
+    // erro de finalização (o simulado já está gravado como finalizado).
+    try {
+      revalidatePath("/simulados")
+    } catch (postErr) {
+      console.warn("Simulado finalizado, mas a tela pode demorar a atualizar:", postErr)
+    }
+    return {
+      data: payload.data,
+      error: null,
+      ...(payload.warning !== undefined ? { warning: payload.warning } : {}),
+    }
   } catch (e) {
     return { data: null, error: (e as { message?: string })?.message ?? "Erro ao finalizar simulado." }
   }
@@ -643,7 +677,8 @@ async function buildResultPayload(
   userId: string,
   simuladoId: string,
   finalizing: boolean
-): Promise<{ data: SimuladoResultPayload | null; error: string | null }> {
+): Promise<{ data: SimuladoResultPayload | null; error: string | null; warning?: string }> {
+  let finalizeWarning: string | undefined
   const { data: header, error: headerError } = await supabase
     .from("simulados")
     .select("*")
@@ -761,6 +796,7 @@ async function buildResultPayload(
       attempts: buildSimuladoAttemptRows(corrected, userId),
     })
     if (outcome.status === "FAILED") return { data: null, error: outcome.error }
+    if (outcome.status === "FINALIZED") finalizeWarning = outcome.warning
 
     // P1 item 6 — erros do simulado geram revisão automática em 24h
     // (substitui a antiga D2; auditoria de 21/12/2026: fila vazia após
@@ -771,20 +807,26 @@ async function buildResultPayload(
     // "QUESTION" continua fora do schema, D1). Best-effort.
     if (outcome.status === "FINALIZED") {
       const nowIso = new Date().toISOString()
-      await ensureAutoReviews(
-        supabase,
-        userId,
-        corrected
-          .filter((c) => c.answered && c.isCorrect === false && c.disciplineId)
-          .map((c) => ({
-            disciplineId: String(c.disciplineId),
-            topicName: c.topicName ?? null,
-            wrongCount: 1,
-            studied: false,
-            nowIso,
-          })),
-      )
-      revalidatePath("/dashboard/reviews")
+      try {
+        await ensureAutoReviews(
+          supabase,
+          userId,
+          corrected
+            .filter((c) => c.answered && c.isCorrect === false && c.disciplineId)
+            .map((c) => ({
+              disciplineId: String(c.disciplineId),
+              topicName: c.topicName ?? null,
+              wrongCount: 1,
+              studied: false,
+              nowIso,
+            })),
+        )
+        revalidatePath("/dashboard/reviews")
+      } catch (postErr) {
+        console.warn("Simulado finalizado, mas as revisões automáticas falharam:", postErr)
+        finalizeWarning =
+          finalizeWarning ?? "Simulado finalizado, mas as revisões automáticas podem não ter sido criadas."
+      }
     }
   }
 
@@ -853,6 +895,7 @@ async function buildResultPayload(
       previousAvgAccuracy,
     },
     error: null,
+    ...(finalizeWarning !== undefined ? { warning: finalizeWarning } : {}),
   }
 }
 
@@ -935,29 +978,67 @@ export async function getSimuladosHistoryAction(filters?: HistoryFilters): Promi
   }
 }
 
-export async function deleteSimuladoAction(simuladoId: string): Promise<{ error: string | null }> {
+export async function deleteSimuladoAction(
+  simuladoId: string,
+): Promise<{ error: string | null; warning?: string; alreadyDeleted?: boolean }> {
   try {
     const supabase = await createClient()
     const { user } = await requireUser(supabase, { action: "DELETE_SIMULADO", resource: simuladoId })
     if (!user) return { error: "Usuário não autenticado." }
 
-    const { error } = await supabase.from("simulados").delete().eq("id", simuladoId).eq("user_id", user.id)
+    const { data: removed, error } = await supabase
+      .from("simulados")
+      .delete()
+      .eq("id", simuladoId)
+      .eq("user_id", user.id)
+      .select("id")
     if (error) return { error: error.message }
     revalidatePath("/simulados")
+    if (!removed || removed.length === 0) {
+      return {
+        error: null,
+        alreadyDeleted: true,
+        warning: "Esse simulado já não estava mais aqui.",
+      }
+    }
     return { error: null }
   } catch (e) {
     return { error: (e as { message?: string })?.message ?? "Erro ao excluir." }
   }
 }
 
-export async function cancelSimuladoAction(simuladoId: string): Promise<{ error: string | null }> {
+export async function cancelSimuladoAction(
+  simuladoId: string,
+): Promise<{ error: string | null; warning?: string; alreadyDeleted?: boolean }> {
   try {
     const supabase = await createClient()
     const { user } = await requireUser(supabase, { action: "CANCEL_SIMULADO", resource: simuladoId })
     if (!user) return { error: "Não autenticado." }
-    const { error } = await supabase.from("simulados").update({ status: "CANCELED" }).eq("id", simuladoId).eq("user_id", user.id)
+    // A2 frente 5: só cancela quem está em andamento e confere a linha —
+    // antes, cancelar um simulado finalizado/inexistente era "sucesso" e
+    // ainda sobrescrevia o status de um simulado já corrigido.
+    const { data: canceled, error } = await supabase
+      .from("simulados")
+      .update({ status: "CANCELED" })
+      .eq("id", simuladoId)
+      .eq("user_id", user.id)
+      .eq("status", "IN_PROGRESS")
+      .select("id")
     if (error) return { error: error.message }
-    return { error: null }
+    if (canceled && canceled.length > 0) return { error: null }
+    const { data: existing } = await supabase
+      .from("simulados")
+      .select("status")
+      .eq("id", simuladoId)
+      .eq("user_id", user.id)
+      .maybeSingle()
+    if (!existing) {
+      return { error: null, alreadyDeleted: true, warning: "Esse simulado já não estava mais aqui." }
+    }
+    if (existing.status === "CANCELED") {
+      return { error: null, alreadyDeleted: true, warning: "Esse simulado já estava cancelado." }
+    }
+    return { error: "Esse simulado já foi finalizado e não pode ser cancelado." }
   } catch (e) {
     return { error: (e as { message?: string })?.message ?? "Erro ao descartar." }
   }
@@ -1008,14 +1089,19 @@ export async function addQuestionToStudyListAction(simuladoId: string, questionI
         .insert({ user_id: user.id, name: listName, description: "Questões marcadas a partir de simulados." })
         .select("id")
         .single()
-      if (listError) return { error: `Erro ao criar lista: ${listError.message}` }
+      if (listError || !created) {
+        return { error: `Erro ao criar lista: ${listError?.message ?? "lista não gravada"}` }
+      }
       listId = created.id
     }
 
-    const { error } = await supabase
+    const { data: added, error } = await supabase
       .from("question_list_items")
       .upsert({ list_id: listId, question_id: questionId }, { onConflict: "list_id, question_id" })
-    return { error: error ? `Erro ao adicionar à lista: ${error.message}` : null }
+      .select("question_id")
+    if (error) return { error: `Erro ao adicionar à lista: ${error.message}` }
+    if (!added || added.length === 0) return { error: "Erro ao adicionar à lista: item não gravado." }
+    return { error: null }
   } catch (e) {
     return { error: (e as { message?: string })?.message ?? "Erro ao adicionar aos estudos." }
   }

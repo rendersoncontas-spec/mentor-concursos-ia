@@ -61,6 +61,8 @@ import {
   participationNotice,
 } from "@/features/ranking/lib/ranking-participation"
 import { pluralize, pluralWord } from "@/lib/plural"
+import { daysAgoKeyInSaoPaulo, getDayInSaoPaulo } from "@/lib/sao-paulo"
+import { getSaoPauloWeekRange } from "@/lib/study-time-calculator"
 
 export interface RankingStudent {
   rank: number
@@ -118,49 +120,44 @@ function medalStyleFor(rank: number): { color: string; fill: string } {
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ring-offset-background"
 
-function getMonday(date: Date): Date {
-  const d = new Date(date)
-  const day = d.getDay()
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1)
-  d.setHours(0, 0, 0, 0)
-  return new Date(d.setDate(diff))
+// A1: o rótulo do período usa a mesma janela do placar — semana fixa
+// segunda–domingo em America/Sao_Paulo. Antes usava o fuso do aparelho
+// (getDay/getDate locais), então perto da meia-noite o texto podia mostrar
+// uma semana diferente da que o ranking estava somando.
+const fmtFullKey = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}/${key.slice(0, 4)}`
+const fmtShortKey = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`
+
+function mondayKeyForOffset(offset: number, now: Date = new Date()): string {
+  const { mondayKey } = getSaoPauloWeekRange(getDayInSaoPaulo(now), 1)
+  return daysAgoKeyInSaoPaulo(-offset * 7, mondayKey)
 }
 
-const pad = (n: number) => String(n).padStart(2, "0")
-const fmtFull = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
-const fmtShort = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`
-
 function periodRangeFor(period: RankingPeriod): { label: string; range: string } {
-  const now = new Date()
+  const todayKey = getDayInSaoPaulo(new Date())
   if (period === "today") {
-    return { label: "Hoje", range: fmtFull(now) }
+    return { label: "Hoje", range: fmtFullKey(todayKey) }
   }
-  if (period === "this_week") {
-    const monday = getMonday(now)
-    const sunday = new Date(monday)
-    sunday.setDate(sunday.getDate() + 6)
-    return { label: "Esta semana", range: `${fmtFull(monday)} — ${fmtFull(sunday)}` }
-  }
-  if (period === "last_week") {
-    const monday = getMonday(now)
-    monday.setDate(monday.getDate() - 7)
-    const sunday = new Date(monday)
-    sunday.setDate(sunday.getDate() + 6)
-    return { label: "Semana anterior", range: `${fmtFull(monday)} — ${fmtFull(sunday)}` }
+  if (period === "this_week" || period === "last_week") {
+    const mondayKey = mondayKeyForOffset(period === "last_week" ? -1 : 0)
+    const sundayKey = daysAgoKeyInSaoPaulo(-6, mondayKey)
+    const label = period === "last_week" ? "Semana anterior" : "Esta semana"
+    return { label, range: `${fmtFullKey(mondayKey)} — ${fmtFullKey(sundayKey)}` }
   }
   if (period === "this_month") {
-    const label = now.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+    const months = [
+      "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+      "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+    ]
+    const label = `${months[Number(todayKey.slice(5, 7)) - 1]} de ${todayKey.slice(0, 4)}`
     return { label: "Este mês", range: label }
   }
   return { label: "Ranking geral", range: "Todo o histórico" }
 }
 
 function formatWeekRange(offset: number): string {
-  const monday = getMonday(new Date())
-  monday.setDate(monday.getDate() + offset * 7)
-  const sunday = new Date(monday)
-  sunday.setDate(sunday.getDate() + 6)
-  return `${fmtShort(monday)} — ${fmtShort(sunday)}`
+  const mondayKey = mondayKeyForOffset(offset)
+  const sundayKey = daysAgoKeyInSaoPaulo(-6, mondayKey)
+  return `${fmtShortKey(mondayKey)} — ${fmtShortKey(sundayKey)}`
 }
 
 function cleanStudentName(name: string): string {

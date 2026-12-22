@@ -214,3 +214,72 @@ export function resolveHeaderStudyStart(params: {
     actionHref: HEADER_CREATE_PLAN_HREF,
   }
 }
+
+// ---------------------------------------------------------------------------
+// A2 frente 7 — o seletor do topo acompanha a disciplina da sessão e o
+// plano do concurso ativo, sem ficar preso na escolha anterior.
+//
+// Causa (auditoria): a escolha manual do topo (`selectedId/selectedName`)
+// era grudenta — nunca era sincronizada com a sessão iniciada/trocada no
+// cronômetro/Pomodoro nem limpa quando o plano vigente mudava (troca de
+// concurso ativo). Resultado: topo sugerindo "Língua Portuguesa" depois de
+// trocar a disciplina na sessão, e disciplina do plano anterior depois de
+// trocar o concurso.
+// ---------------------------------------------------------------------------
+
+export type HeaderManualSelection = {
+  id: string | null
+  name: string
+}
+
+export const EMPTY_HEADER_SELECTION: HeaderManualSelection = { id: null, name: "" }
+
+/**
+ * Sessão ativa manda: se a disciplina do cronômetro/Pomodoro mudou (início
+ * ou troca na Central), a seleção do topo passa a ser a da sessão — assim,
+ * ao encerrar/minimizar, o seletor mostra a disciplina atual, não a
+ * anterior. Sem sessão ativa (ou sem disciplina identificável), mantém a
+ * seleção como está.
+ */
+export function syncHeaderSelectionWithSession(
+  selection: HeaderManualSelection,
+  session: { isActive: boolean; disciplineId?: string | null; disciplineName: string } | null,
+): HeaderManualSelection {
+  if (!session?.isActive || !session.disciplineId || !session.disciplineName) {
+    return selection
+  }
+  if (selection.id === session.disciplineId && selection.name === session.disciplineName) {
+    return selection
+  }
+  return { id: session.disciplineId, name: session.disciplineName }
+}
+
+/**
+ * Identidade do alvo vigente (plano do concurso ativo + ciclo ativo).
+ * Mudar de concurso troca o plano no escopo (data-scope), logo muda a
+ * assinatura; avançar a etapa dentro do mesmo plano, não.
+ */
+export function headerTargetSignature(
+  planTarget: HeaderPlanTarget | null,
+  cycleTarget: HeaderCycleTarget | null,
+): string {
+  return `${planTarget?.planId ?? "sem-plano"}|${cycleTarget?.cycleId ?? "sem-ciclo"}`
+}
+
+/**
+ * Troca de plano/ciclo vigente limpa a escolha manual anterior: ela pode
+ * ter vindo do plano do concurso anterior e não pode continuar sendo a
+ * sugestão do topo. Sem seleção, o topo volta a mostrar a etapa atual do
+ * plano do concurso ativo (ou do ciclo). `previousSignature === null` é a
+ * primeira carga — nada a limpar ainda.
+ */
+export function clearHeaderSelectionOnTargetChange(
+  selection: HeaderManualSelection,
+  previousSignature: string | null,
+  nextSignature: string,
+): HeaderManualSelection {
+  if (previousSignature === null || previousSignature === nextSignature) {
+    return selection
+  }
+  return EMPTY_HEADER_SELECTION
+}

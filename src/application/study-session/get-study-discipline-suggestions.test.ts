@@ -10,6 +10,20 @@ async function getSuggestionsAction() {
   return mod.fetchStudyDisciplineSuggestions
 }
 
+/**
+ * A3: erro de banco continua LANÇANDO (não vira NONE silencioso), mas só
+ * com a mensagem genérica ao cliente — a mensagem crua do banco não pode
+ * aparecer. Antes a trava esperava a mensagem interna crua.
+ */
+function genericErrorValidator(genericMessage: string, rawDbMessage: string) {
+  return (error: unknown): boolean => {
+    assert.ok(error instanceof Error)
+    assert.equal(error.message, genericMessage)
+    assert.equal(error.message.includes(rawDbMessage), false)
+    return true
+  }
+}
+
 type MockDatabaseState = {
   study_plans: Array<{
     id: string
@@ -535,7 +549,7 @@ test("10. Erro ao consultar study_cycles LANÇA (não vira NONE silencioso)", as
 
   await assert.rejects(
     () => fetchStudyDisciplineSuggestions(supabase, "user-1"),
-    /falha ao buscar ciclo ativo/,
+    genericErrorValidator("Erro ao carregar sugestões de disciplinas.", "falha ao buscar ciclo ativo"),
   )
 })
 
@@ -564,7 +578,7 @@ test("11. Erro ao consultar study_cycle_items LANÇA (não vira NONE silencioso)
 
   await assert.rejects(
     () => fetchStudyDisciplineSuggestions(supabase, "user-1"),
-    /falha ao buscar itens do ciclo/,
+    genericErrorValidator("Erro ao carregar sugestões de disciplinas.", "falha ao buscar itens do ciclo"),
   )
 })
 
@@ -576,7 +590,7 @@ test("12. Erro ao consultar study_history LANÇA (não vira NONE silencioso)", a
 
   await assert.rejects(
     () => fetchStudyDisciplineSuggestions(supabase, "user-1"),
-    /falha ao buscar histórico/,
+    genericErrorValidator("Erro ao carregar sugestões de disciplinas.", "falha ao buscar histórico"),
   )
 })
 
@@ -588,6 +602,6 @@ test("13. Erro ao consultar study_plans LANÇA (não vira NONE silencioso)", asy
 
   await assert.rejects(
     () => fetchStudyDisciplineSuggestions(supabase, "user-1"),
-    /falha ao buscar plano ativo/,
+    genericErrorValidator("Erro ao carregar sugestões de disciplinas.", "falha ao buscar plano ativo"),
   )
 })

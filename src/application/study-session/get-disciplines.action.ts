@@ -12,6 +12,7 @@ import type {
   StudyCycleSession,
 } from "@/domain/study-cycle/study-cycle.types"
 import { hideCatalogAliases, loadCatalogAliasIds } from "@/application/disciplines/discipline-aliases"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 
 export type DisciplineOption = {
   id: string
@@ -76,12 +77,11 @@ export async function fetchActivePlanDisciplines(
       .maybeSingle()
 
     if (planError) {
-      console.error("[fetchActivePlanDisciplines] Erro ao buscar plano ativo:", planError)
+      logServerError("fetchActivePlanDisciplines.plan", planError)
       Sentry.captureException(planError, {
         tags: { feature: "discipline-selector" },
-        extra: { userId },
       })
-      throw new Error(`Erro ao buscar plano ativo: ${planError.message}`)
+      throw new Error("Erro ao buscar plano ativo.")
     }
 
     if (!activePlan) {
@@ -114,12 +114,11 @@ export async function fetchActivePlanDisciplines(
       .order("created_at", { ascending: true })
 
     if (itemsError) {
-      console.error("[fetchActivePlanDisciplines] Erro ao buscar itens do plano ativo:", itemsError)
+      logServerError("fetchActivePlanDisciplines.items", itemsError)
       Sentry.captureException(itemsError, {
         tags: { feature: "discipline-selector" },
-        extra: { planId: activePlan.id, userId },
       })
-      throw new Error(`Erro ao buscar itens do plano ativo: ${itemsError.message}`)
+      throw new Error("Erro ao buscar itens do plano ativo.")
     }
 
     const rawList = (planItems ?? []) as unknown as RawPlanItem[]
@@ -176,11 +175,11 @@ export async function fetchActivePlanDisciplines(
       disciplines: planDisciplines,
     }
   } catch (error: unknown) {
-    console.error("[fetchActivePlanDisciplines] Exceção:", error)
-    Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
+    logServerError("fetchActivePlanDisciplines", error)
+    Sentry.captureException(error instanceof Error ? error : new Error("Erro ao buscar disciplinas do plano."), {
       tags: { feature: "discipline-selector" },
     })
-    throw error instanceof Error ? error : new Error(String(error))
+    throw new Error(safeErrorMessage(error, "Erro ao buscar disciplinas do plano."))
   }
 }
 
@@ -207,8 +206,8 @@ export async function getActivePlanDisciplines(): Promise<{
     const result = await fetchActivePlanDisciplines(supabase, effectiveUserId)
     return { ...result, error: null }
   } catch (error: unknown) {
-    console.error("[getActivePlanDisciplines] Exceção:", error)
-    Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
+    logServerError("getActivePlanDisciplines", error)
+    Sentry.captureException(error instanceof Error ? error : new Error("Erro ao carregar disciplinas do plano."), {
       tags: { feature: "discipline-selector" },
     })
     return {
@@ -216,7 +215,7 @@ export async function getActivePlanDisciplines(): Promise<{
       planId: null,
       planName: null,
       disciplines: [],
-      error: error instanceof Error ? error.message : "Erro ao carregar disciplinas do plano.",
+      error: safeErrorMessage(error, "Erro ao carregar disciplinas do plano."),
     }
   }
 }
@@ -258,14 +257,11 @@ export async function getDisciplinesForAutocomplete(): Promise<{
     ])
 
     if (allDiscsError) {
-      console.error(
-        "[getDisciplinesForAutocomplete] Erro ao buscar catálogo de disciplinas:",
-        allDiscsError,
-      )
+      logServerError("getDisciplinesForAutocomplete.catalog", allDiscsError)
       Sentry.captureException(allDiscsError, {
         tags: { feature: "discipline-selector" },
       })
-      throw new Error(`Erro ao buscar catálogo de disciplinas: ${allDiscsError.message}`)
+      throw new Error("Erro ao buscar disciplinas.")
     }
 
     // G2.14: alias some do catálogo de escolha, exceto se estiver no plano.
@@ -288,15 +284,15 @@ export async function getDisciplinesForAutocomplete(): Promise<{
       error: null,
     }
   } catch (error: unknown) {
-    console.error("[getDisciplinesForAutocomplete] Exceção:", error)
-    Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
+    logServerError("getDisciplinesForAutocomplete", error)
+    Sentry.captureException(error instanceof Error ? error : new Error("Erro ao carregar disciplinas."), {
       tags: { feature: "discipline-selector" },
     })
     return {
       hasActivePlan: false,
       planDisciplines: [],
       allDisciplines: [],
-      error: error instanceof Error ? error.message : "Erro ao carregar disciplinas.",
+      error: safeErrorMessage(error, "Erro ao carregar disciplinas."),
     }
   }
 }
@@ -346,7 +342,6 @@ export type StudyCenterData = {
  * Total: 3-4 queries (vs 6-8 antes).
  */
 export async function getStudyCenterData(): Promise<StudyCenterData> {
-  const t0 = Date.now()
   try {
     const supabase = await createClient()
     const effectiveUserId = await getEffectiveUserId(supabase)
@@ -374,14 +369,11 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
     ])
 
     if (allDiscsResult.error) {
-      console.error(
-        "[getStudyCenterData] Erro ao buscar catálogo de disciplinas:",
-        allDiscsResult.error,
-      )
+      logServerError("getStudyCenterData.catalog", allDiscsResult.error)
       Sentry.captureException(allDiscsResult.error, {
         tags: { feature: "study-center-data" },
       })
-      throw new Error(`Erro ao buscar catálogo de disciplinas: ${allDiscsResult.error.message}`)
+      throw new Error("Erro ao buscar disciplinas.")
     }
 
     // G2.14: alias some do catálogo de escolha, exceto se estiver no plano.
@@ -399,9 +391,6 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
 
     // FASE 2: Se tem plano ativo com disciplinas → sugestões = plano (zero queries extras)
     if (planResult.hasActivePlan && planResult.disciplines.length > 0) {
-      console.log(
-        `[getStudyCenterData] ${Date.now() - t0}ms — plano ativo, ${planResult.disciplines.length} sugestões`,
-      )
       return {
         hasActivePlan: true,
         planDisciplines: planResult.disciplines,
@@ -435,10 +424,6 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
       suggestions = historySuggestions
     }
 
-    console.log(
-      `[getStudyCenterData] ${Date.now() - t0}ms — ${suggestionsSource}, ${allDisciplines.length} disciplinas`,
-    )
-
     return {
       hasActivePlan: planResult.hasActivePlan,
       planDisciplines: planResult.disciplines,
@@ -448,8 +433,8 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
       error: null,
     }
   } catch (error: unknown) {
-    console.error("[getStudyCenterData] Exceção:", error)
-    Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
+    logServerError("getStudyCenterData", error)
+    Sentry.captureException(error instanceof Error ? error : new Error("Erro ao carregar dados de estudo."), {
       tags: { feature: "study-center-data" },
     })
     return {
@@ -458,7 +443,7 @@ export async function getStudyCenterData(): Promise<StudyCenterData> {
       allDisciplines: [],
       suggestionsSource: "NONE",
       suggestions: [],
-      error: error instanceof Error ? error.message : "Erro ao carregar dados de estudo.",
+      error: safeErrorMessage(error, "Erro ao carregar dados de estudo."),
     }
   }
 }
@@ -482,8 +467,8 @@ async function fetchCycleDisciplines(
     .maybeSingle()
 
   if (cycleError) {
-    console.error("[fetchCycleDisciplines] Erro ao buscar ciclo ativo:", cycleError.message)
-    throw new Error(`Erro ao buscar ciclo ativo: ${cycleError.message}`)
+    logServerError("fetchCycleDisciplines.cycle", cycleError)
+    throw new Error("Erro ao buscar ciclo ativo.")
   }
   if (!cycle) return []
 
@@ -494,8 +479,8 @@ async function fetchCycleDisciplines(
     .order("order", { ascending: true })
 
   if (itemsError) {
-    console.error("[fetchCycleDisciplines] Erro ao buscar itens do ciclo:", itemsError.message)
-    throw new Error(`Erro ao buscar itens do ciclo: ${itemsError.message}`)
+    logServerError("fetchCycleDisciplines.items", itemsError)
+    throw new Error("Erro ao buscar itens do ciclo.")
   }
   if (!items || items.length === 0) return []
 
@@ -510,8 +495,8 @@ async function fetchCycleDisciplines(
   ])
 
   if (skipsError) {
-    console.error("[fetchCycleDisciplines] Erro ao buscar pulos do ciclo:", skipsError.message)
-    throw new Error(`Erro ao buscar pulos do ciclo: ${skipsError.message}`)
+    logServerError("fetchCycleDisciplines.skips", skipsError)
+    throw new Error("Erro ao buscar pulos do ciclo.")
   }
 
   const overview = buildCycleOverview(
@@ -582,8 +567,8 @@ async function fetchHistoryDisciplines(
     .limit(200)
 
   if (historyError) {
-    console.error("[fetchHistoryDisciplines] Erro ao buscar histórico:", historyError.message)
-    throw new Error(`Erro ao buscar histórico de estudos: ${historyError.message}`)
+    logServerError("fetchHistoryDisciplines", historyError)
+    throw new Error("Erro ao buscar histórico de estudos.")
   }
   if (!history || history.length === 0) return []
 

@@ -164,15 +164,19 @@ test("study-session.action.ts: saveStudySessionAction sincroniza o ciclo automat
 })
 
 // ── SessionOrchestrator: ponto único de finalização de sessão do fluxo
-// "inteligente" — falha de ciclo deve propagar (throw), nunca ser escondida.
-test("session-orchestrator.ts: finalizeSession sincroniza o ciclo e propaga falhas", () => {
+// "inteligente" — Fase A2: a sessão já foi gravada quando o ciclo roda, então
+// falha de ciclo é sucesso parcial (`warning` visível), nunca throw (que
+// fazia repetir a finalização) nem silêncio.
+test("session-orchestrator.ts: finalizeSession sincroniza o ciclo e avisa falhas", () => {
   const source = readSource("src/application/study-session/session-orchestrator.ts")
   const body = extractFunction(source, "finalizeSession")
   assert.match(body, /registerStudyToCycle\(/)
-  assert.match(
-    body,
-    /if\s*\(\s*!cycleResult\.success\s*\)\s*\{\s*throw/,
-    "finalizeSession precisa propagar (throw) uma falha de sincronização do ciclo, nunca escondê-la",
+  assert.match(body, /warnings\.push\(\s*`Estudo salvo, mas o ciclo não foi atualizado:/)
+  assert.match(body, /warning: warnings\.length > 0/)
+  assert.equal(
+    /if\s*\(\s*!cycleResult\.success\s*\)\s*\{\s*throw/.test(body),
+    false,
+    "falha de ciclo pós-escrita não pode voltar como erro (Fase A2)",
   )
 })
 

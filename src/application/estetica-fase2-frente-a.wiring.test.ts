@@ -48,8 +48,15 @@ describe("Fase 2 frente A — tokens únicos", () => {
 })
 
 describe("Fase 2 frente A — widgets pelo colSpan, não pela janela", () => {
-  it("catálogo sem nenhum aumento sm:", () => {
-    assert.doesNotMatch(catalog, /sm:/)
+  it("catálogo sem aumento sm: (densidade pelo colSpan; só redução de alvo da A4)", () => {
+    // A4 frente toque ampliou os quadradinhos da Constância no celular
+    // (h-7 e h-8 w-8) e o sm: só devolve o tamanho denso original
+    // (sm:h-5, sm:h-6 sm:w-6) — redução, nunca aumento pela janela.
+    // Qualquer outro sm: no catálogo quebra aqui.
+    const smTokens = catalog.match(/sm:[\w-]+/g) ?? []
+    assert.deepEqual([...smTokens].sort(), ["sm:h-5", "sm:h-6", "sm:w-6"])
+    assert.ok(catalog.includes("colSpan === 1"))
+    assert.ok(catalog.includes("colSpan === 2"))
   })
 
   it("cabeçalho de widget com slot de altura fixa", () => {

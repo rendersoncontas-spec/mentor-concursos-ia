@@ -82,7 +82,14 @@ describe("G-18 — leituras independentes em paralelo", () => {
 
   it("5. fetchActivePlan: perfil em paralelo com o plano", () => {
     const body = src("src/application/study-analytics/statistics-center.action.ts")
-    assert.match(body, /const \[\{ data: plan, error: planError \}, \{ data: profile, error: profileError \}\] = await Promise\.all/)
+    // A1 (escopo do concurso ativo): o concurso ativo entrou no mesmo
+    // Promise.all — plano, perfil e concurso saem juntos, nenhum espera
+    // o outro (a ordem de checagem de erro continua plano → escopo →
+    // itens → perfil, travada nos testes de loaders).
+    assert.match(
+      body,
+      /const \[\s*\{ data: plan, error: planError \},\s*\{ data: profile, error: profileError \},\s*\{ data: activeTarget, error: activeTargetError \},\s*\] = await Promise\.all\(\[/,
+    )
   })
 
   it("6. getReplanInfoAction: availability + preferência em paralelo", () => {

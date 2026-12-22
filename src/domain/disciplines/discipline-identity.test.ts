@@ -133,3 +133,34 @@ describe("resolução de identidade (relação explícita, nunca texto)", () => 
     )
   })
 })
+
+describe("A2: custom_name da identidade escopado ao concurso", () => {
+  const personal = [
+    { disciplineId: RLEM, customName: "Nome da PRF", targetId: "prf" },
+    { disciplineId: RLEM, customName: "Nome da Receita", targetId: "receita" },
+    { disciplineId: RLEM, customName: "Nome legado sem escopo", targetId: null },
+  ]
+
+  it("cada concurso vê só o nome do vínculo dele; legado não vaza", () => {
+    const prf = buildDisciplineIdentity({ catalog: CATALOG, personal, targetId: "prf" })
+    assert.equal(identityDisplayName(prf, RLM, "x"), "Nome da PRF")
+    const receita = buildDisciplineIdentity({ catalog: CATALOG, personal, targetId: "receita" })
+    assert.equal(identityDisplayName(receita, RLM, "x"), "Nome da Receita")
+    const outro = buildDisciplineIdentity({ catalog: CATALOG, personal, targetId: "outro" })
+    assert.equal(
+      identityDisplayName(outro, RLM, "x"),
+      "Raciocínio Lógico e Matemático",
+      "sem vínculo neste concurso vale o global, nunca o nome de outro",
+    )
+  })
+
+  it("sem concurso ativo só o legado sem target_id vale", () => {
+    const semConcurso = buildDisciplineIdentity({ catalog: CATALOG, personal, targetId: null })
+    assert.equal(identityDisplayName(semConcurso, RLM, "x"), "Nome legado sem escopo")
+  })
+
+  it("histórico global continua unindo alias e canônica (identidade intacta)", () => {
+    const prf = buildDisciplineIdentity({ catalog: CATALOG, personal, targetId: "prf" })
+    assert.equal(canonicalIdOf(prf, RLM), RLEM)
+  })
+})

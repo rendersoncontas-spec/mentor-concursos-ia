@@ -31,10 +31,14 @@ import {
 import {
   buildEvolutionPoints,
   buildSubjectAnalysis,
+  buildSubjectWeightedContributions,
   computePanelStats,
+  computeWeightedPanelStats,
+  computeWeightedResult,
   describeBottleneck,
   findBottlenecks,
   formatDuration,
+  hasWeightedSubjects,
   performanceBandOf,
   sortRecordsRecentFirst,
   sourceLabel,
@@ -42,6 +46,7 @@ import {
 import {
   PERFORMANCE_BANDS,
   type SimuladoBottleneckReason,
+  type SimuladoEvolutionPoint,
   type SimuladoRecord,
   type SimuladoSubjectAnalysis,
 } from "@/domain/simulados/types"
@@ -94,6 +99,77 @@ function formatPp(value: number | null): string {
   return `${sign}${v} p.p.`
 }
 
+/** Percentual ponderado com 1 casa pt-BR (72,5%); null → "—". */
+function pctWeighted(value: number | null): string {
+  return value === null
+    ? "—"
+    : `${value.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
+}
+
+/** Nota na escala da prova: 1 casa no mínimo, até 2 (72,5 / 3,0 / 72,55). */
+function formatScore(value: number): string {
+  return value.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 })
+}
+
+/** Máxima/peso sem casa forçada: 100, 120, 1,5, 2. */
+function formatDecimal(value: number): string {
+  return value.toLocaleString("pt-BR", { maximumFractionDigits: 2 })
+}
+
+function hasValidMaxScore(record: SimuladoRecord): record is SimuladoRecord & { maxScore: number } {
+  return (
+    record.maxScore !== null &&
+    record.maxScore !== undefined &&
+    Number.isFinite(record.maxScore) &&
+    record.maxScore > 0
+  )
+}
+
+function hasValidCutoffScore(record: SimuladoRecord): record is SimuladoRecord & { cutoffScore: number } {
+  return (
+    record.cutoffScore !== null &&
+    record.cutoffScore !== undefined &&
+    Number.isFinite(record.cutoffScore) &&
+    record.cutoffScore >= 0
+  )
+}
+
+/**
+ * Diferença nota ponderada − corte (2 casas), só com máxima e corte
+ * válidos: sem máxima a escala do corte não é conhecida, então nada é
+ * inventado. Null quando não dá para comparar.
+ */
+function cutoffDifference(record: SimuladoRecord): number | null {
+  if (!hasValidMaxScore(record) || !hasValidCutoffScore(record)) return null
+  const { weightedScore } = computeWeightedResult(record)
+  if (weightedScore === null) return null
+  return Math.round((weightedScore - record.cutoffScore) * 100) / 100
+}
+
+/** "acima do corte por 2,5" / "falta 1,0 para o corte" / "faltam 3,0 para o corte" / "no corte". */
+function cutoffDifferenceLabel(difference: number): string {
+  if (difference === 0) return "no corte"
+  if (difference > 0) return `acima do corte por ${formatScore(difference)}`
+  const missing = Math.abs(difference)
+  return `${pluralWord(missing, "falta", "faltam")} ${formatScore(missing)} para o corte`
+}
+
+/** Diferença detalhada do modal: "+2,5 pontos acima do corte" / "−1,0 ponto abaixo do corte". */
+function cutoffDifferenceDetailLabel(difference: number): string {
+  if (difference === 0) return "no corte"
+  const abs = Math.abs(difference)
+  const direction = difference > 0 ? "acima do corte" : "abaixo do corte"
+  return `${difference > 0 ? "+" : "−"}${formatScore(abs)} ${pluralWord(abs, "ponto", "pontos")} ${direction}`
+}
+
+function cutoffDifferenceColor(difference: number): string {
+  return difference >= 0
+    ? "text-emerald-700 dark:text-emerald-400"
+    : "text-rose-600 dark:text-rose-400"
+}
+
+type EvolutionMetric = "accuracy" | "weighted"
+
 const BOTTLENECK_REASON_LABEL: Record<SimuladoBottleneckReason, string> = {
   BELOW_AVERAGE: "abaixo da média geral",
   LOW_PERFORMANCE: "aproveitamento abaixo de 60%",
@@ -125,6 +201,10 @@ export function SimuladosView() {
   const [disciplineFilter, setDisciplineFilter] = useState<string | null>(null)
   const [bandFilter, setBandFilter] = useState<string | null>(null)
   const [detail, setDetail] = useState<SimuladoRecord | null>(null)
+  // Métrica do gráfico de evolução. O toggle só aparece quando algum
+  // simulado filtrado tem peso ≠ 1 ou máxima/corte; sem isso a tela é a
+  // mesma de sempre (acertos %).
+  const [evolutionMetric, setEvolutionMetric] = useState<EvolutionMetric>("accuracy")
   // G2.11: avisa a seção Estudo × desempenho para recalcular depois de
   // registrar, editar ou excluir um simulado.
   const [analysisVersion, setAnalysisVersion] = useState(0)
@@ -189,7 +269,43 @@ export function SimuladosView() {
   }, [records, filteredAnalysisRecords])
 
   const stats = useMemo(() => computePanelStats(filteredRecords), [filteredRecords])
+  const weightedStats = useMemo(() => computeWeightedPanelStats(filteredRecords), [filteredRecords])
   const evolution = useMemo(() => buildEvolutionPoints(filteredRecords), [filteredRecords])
+  // Toggle da ponderada: só com peso ≠ 1 ou máxima/corte em algum filtrado.
+  const showWeightedToggle = useMemo(
+    () =>
+      filteredRecords.some(
+        (r) => hasWeightedSubjects(r.subjects) || hasValidMaxScore(r) || hasValidCutoffScore(r)
+      ),
+    [filteredRecords]
+  )
+  // Se o filtro tirar todos os ponderados, volta para acertos sem apagar a
+  // escolha (ela reaparece se um ponderado voltar ao filtro).
+  const activeMetric: EvolutionMetric = showWeightedToggle ? evolutionMetric : "accuracy"
+  const isWeightedMetric = activeMetric === "weighted"
+  // Estatísticas abaixo do gráfico + tendência seguem a métrica escolhida.
+  const evolutionStats = isWeightedMetric
+    ? {
+        average: weightedStats.averageWeightedAccuracy,
+        best: weightedStats.bestWeightedAccuracy,
+        worst: weightedStats.worstWeightedAccuracy,
+        last: weightedStats.lastWeightedAccuracy,
+        firstToLastPp: weightedStats.firstToLastWeightedPp,
+        last5Average: weightedStats.last5AverageWeightedAccuracy,
+        trend: weightedStats.weightedTrend,
+        trendMessage: weightedStats.weightedTrendMessage,
+      }
+    : {
+        average: stats.averageAccuracy,
+        best: stats.bestAccuracy,
+        worst: stats.worstAccuracy,
+        last: stats.lastAccuracy,
+        firstToLastPp: stats.firstToLastPp,
+        last5Average: stats.last5AverageAccuracy,
+        trend: stats.trend,
+        trendMessage: stats.trendMessage,
+      }
+  const formatEvolutionPct = isWeightedMetric ? pctWeighted : pct
   const subjectAnalysis = useMemo(() => buildSubjectAnalysis(filteredAnalysisRecords), [filteredAnalysisRecords])
   const bottlenecks = useMemo(
     () => findBottlenecks(subjectAnalysis, stats.averageAccuracy),
@@ -222,7 +338,7 @@ export function SimuladosView() {
   const handleDelete = async (id: string) => {
     if (!window.confirm("Excluir este simulado permanentemente?")) return
     setDeletingId(id)
-    let res: { error: string | null }
+    let res: { error: string | null; warning?: string; alreadyDeleted?: boolean }
     try {
       res = await actions.deleteRecord(id)
     } catch {
@@ -234,7 +350,11 @@ export function SimuladosView() {
       toast.error(res.error)
       return
     }
-    toast.success("Simulado excluído.")
+    if (res.warning) {
+      toast.info(res.warning)
+    } else {
+      toast.success("Simulado excluído.")
+    }
     setDetail(null)
     await loadData()
   }
@@ -278,7 +398,7 @@ export function SimuladosView() {
   }
 
   const trendIcon =
-    stats.trend === "UP" ? TrendingUp : stats.trend === "DOWN" ? TrendingDown : ArrowRight
+    evolutionStats.trend === "UP" ? TrendingUp : evolutionStats.trend === "DOWN" ? TrendingDown : ArrowRight
 
   return (
     <>
@@ -324,39 +444,70 @@ export function SimuladosView() {
         {/* EVOLUÇÃO + TENDÊNCIA */}
         {evolution.length >= 2 && (
           <div className="rounded-xl border bg-card p-4 space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-2">
               <h3 className="text-[13px] font-semibold text-foreground">
-                Evolução de acertos
+                {isWeightedMetric ? "Evolução ponderada" : "Evolução de acertos"}
               </h3>
-              {stats.trendMessage && (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "border-transparent bg-transparent px-0 text-[11px] font-medium gap-1",
-                    stats.trend === "UP" && "text-primary",
-                    stats.trend === "DOWN" && "text-rose-700 dark:text-rose-400",
-                    stats.trend === "STABLE" && "text-muted-foreground"
-                  )}
-                >
-                  {(() => {
-                    const Icon = trendIcon
-                    return <Icon className="h-3 w-3" />
-                  })()}
-                  {stats.trendMessage}
-                </Badge>
-              )}
+              <div className="flex items-center flex-wrap gap-x-3 gap-y-2 min-w-0">
+                {showWeightedToggle && (
+                  <div
+                    role="group"
+                    aria-label="Métrica do gráfico de evolução"
+                    className="inline-flex max-w-full items-center rounded-md bg-muted p-0.5"
+                  >
+                    {(
+                      [
+                        { value: "accuracy", label: "Acertos %" },
+                        { value: "weighted", label: "Ponderada %" },
+                      ] as { value: EvolutionMetric; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setEvolutionMetric(opt.value)}
+                        aria-pressed={activeMetric === opt.value}
+                        className={cn(
+                          "min-h-10 whitespace-nowrap rounded-[5px] px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          activeMetric === opt.value
+                            ? "bg-card text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {evolutionStats.trendMessage && (
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "border-transparent bg-transparent px-0 text-[11px] font-medium gap-1",
+                      evolutionStats.trend === "UP" && "text-primary",
+                      evolutionStats.trend === "DOWN" && "text-rose-700 dark:text-rose-400",
+                      evolutionStats.trend === "STABLE" && "text-muted-foreground"
+                    )}
+                  >
+                    {(() => {
+                      const Icon = trendIcon
+                      return <Icon className="h-3 w-3" />
+                    })()}
+                    {evolutionStats.trendMessage}
+                  </Badge>
+                )}
+              </div>
             </div>
-            {/* Gráfico de barras simples (SVG) */}
-            <EvolutionChart points={evolution} />
+            {/* Gráfico de linha simples (SVG), eixo fixo 0–100 */}
+            <EvolutionChart points={evolution} metric={activeMetric} />
             <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-2 text-xs">
-              <EvolutionStat label="Média" value={pct(stats.averageAccuracy)} />
-              <EvolutionStat label="Melhor" value={pct(stats.bestAccuracy)} />
-              <EvolutionStat label="Pior" value={pct(stats.worstAccuracy)} />
-              <EvolutionStat label="Último" value={pct(stats.lastAccuracy)} />
-              <EvolutionStat label="Primeiro → último" value={formatPp(stats.firstToLastPp)} />
-              <EvolutionStat label="Últimos 5" value={pct(stats.last5AverageAccuracy)} />
+              <EvolutionStat label="Média" value={formatEvolutionPct(evolutionStats.average)} />
+              <EvolutionStat label="Melhor" value={formatEvolutionPct(evolutionStats.best)} />
+              <EvolutionStat label="Pior" value={formatEvolutionPct(evolutionStats.worst)} />
+              <EvolutionStat label="Último" value={formatEvolutionPct(evolutionStats.last)} />
+              <EvolutionStat label="Primeiro → último" value={formatPp(evolutionStats.firstToLastPp)} />
+              <EvolutionStat label="Últimos 5" value={formatEvolutionPct(evolutionStats.last5Average)} />
             </dl>
-            {stats.trend === null && evolution.length === 2 && (
+            {evolutionStats.trend === null && evolution.length === 2 && (
               <p className="text-xs text-muted-foreground">
                 Com 2 simulados já dá para ver a variação, mas a tendência só aparece a partir do 3º.
               </p>
@@ -494,6 +645,9 @@ export function SimuladosView() {
                 {filteredRecords.map((r) => {
                   const band = performanceBandOf(r.accuracy)
                   const bandMeta = PERFORMANCE_BANDS[band]
+                  const weightedResult = computeWeightedResult(r)
+                  const showWeightedScore = hasValidMaxScore(r) && weightedResult.weightedScore !== null
+                  const cutoffDiff = cutoffDifference(r)
                   return (
                     <div
                       key={r.id}
@@ -514,8 +668,8 @@ export function SimuladosView() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-4 sm:gap-6 shrink-0">
-                        <div className="text-right text-xs tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6 min-w-0">
+                        <div className="text-right text-xs tabular-nums min-w-0">
                           <div className="flex gap-2 justify-end font-semibold text-[11px]">
                             <span className="text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-0.5">{r.totalCorrect}<Check aria-hidden className="h-3 w-3" /><span className="sr-only"> {pluralWord(r.totalCorrect, "acerto", "acertos")},</span></span>
                             <span className="text-muted-foreground">{r.totalBlank}<span aria-hidden>—</span><span className="sr-only"> em branco,</span></span>
@@ -525,6 +679,16 @@ export function SimuladosView() {
                             {r.accuracy !== null ? `${Math.round(r.accuracy)}%` : "—"}
                           </span>
                           <span className={cn("text-[11px] font-semibold", bandMeta.color)}>{bandMeta.label}</span>
+                          {showWeightedScore && weightedResult.weightedScore !== null && hasValidMaxScore(r) && (
+                            <span className="block text-[11px] font-semibold text-foreground">
+                              Nota ponderada: {formatScore(weightedResult.weightedScore)} de {formatDecimal(r.maxScore)}
+                            </span>
+                          )}
+                          {cutoffDiff !== null && (
+                            <span className={cn("block text-[11px] font-semibold", cutoffDifferenceColor(cutoffDiff))}>
+                              {cutoffDifferenceLabel(cutoffDiff)}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5">
@@ -645,7 +809,7 @@ function SelectPill({
         aria-label={label}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || null)}
-        className="h-8 max-w-[200px] truncate rounded-md border border-input bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-8 max-w-[200px] truncate rounded-md border border-input bg-card px-2 text-base sm:text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-10"
       >
         <option value="">Todos</option>
         {options.map((o) => (
@@ -658,22 +822,84 @@ function SelectPill({
   )
 }
 
-function EvolutionChart({ points }: { points: { simuladoId: string; name: string; date: string; accuracy: number | null }[] }) {
+function EvolutionChart({ points, metric }: { points: SimuladoEvolutionPoint[]; metric: EvolutionMetric }) {
   const W = 600
   const H = 160
   const PAD = 24
   // G2.10: eixo fixo de 0 a 100%. Antes o eixo se ajustava aos dados (mín −10
   // a máx +10), o que exagerava variações pequenas e desenhava as linhas de
-  // grade (0, 25, 50, 75, 100) fora da área do gráfico.
+  // grade (0, 25, 50, 75, 100) fora da área do gráfico. Valor fora do eixo
+  // (ponderada CEBRASPE negativa, corte acima da máxima) é preso à borda no
+  // desenho; o número real continua no tooltip do ponto.
   const min = 0
   const max = 100
   const range = max - min
   const step = points.length > 1 ? (W - PAD * 2) / (points.length - 1) : 0
-  const y = (v: number) => H - PAD - ((v - min) / range) * (H - PAD * 2)
+  const x = (i: number) => PAD + i * step
+  const y = (v: number) => H - PAD - ((Math.max(min, Math.min(max, v)) - min) / range) * (H - PAD * 2)
+  const valueOf = (p: SimuladoEvolutionPoint) => (metric === "weighted" ? p.weightedAccuracy : p.accuracy)
 
-  const polyline = points
-    .map((p, i) => `${PAD + i * step},${y(p.accuracy ?? 0)}`)
-    .join(" ")
+  // Segmentos consecutivos com valor: ponto sem valor quebra a linha em vez
+  // de virar 0% inventado.
+  const lineSegments: string[] = []
+  let currentSegment: string[] = []
+  const flushSegment = () => {
+    if (currentSegment.length >= 2) lineSegments.push(currentSegment.join(" "))
+    currentSegment = []
+  }
+  points.forEach((p, i) => {
+    const value = valueOf(p)
+    if (value === null) flushSegment()
+    else currentSegment.push(`${x(i)},${y(value)}`)
+  })
+  flushSegment()
+
+  // Linha de corte: um trecho por sequência de pontos COM corte (ponto sem
+  // corte quebra a linha, sem interpolar valor). Dentro do trecho é degrau:
+  // horizontal no corte de cada ponto até o meio do caminho para o próximo
+  // e vertical até o corte dele — corte igual em todos vira horizontal.
+  // Corte isolado vira um traço curto centrado no ponto.
+  const cutoffSegments: { start: number; end: number }[] = []
+  points.forEach((p, i) => {
+    if (p.cutoffAccuracy === null) return
+    const last = cutoffSegments[cutoffSegments.length - 1]
+    if (last && last.end === i - 1) last.end = i
+    else cutoffSegments.push({ start: i, end: i })
+  })
+  const cutoffPolyline = (segment: { start: number; end: number }): string => {
+    if (segment.start === segment.end) {
+      const cutoff = points[segment.start]?.cutoffAccuracy ?? 0
+      const half = step > 0 ? Math.min(18, step / 2) : 18
+      const x1 = Math.max(PAD, x(segment.start) - half)
+      const x2 = Math.min(W - PAD, x(segment.start) + half)
+      return `${x1},${y(cutoff)} ${x2},${y(cutoff)}`
+    }
+    const coords: string[] = []
+    for (let i = segment.start; i <= segment.end; i++) {
+      const cutoff = points[i]?.cutoffAccuracy ?? 0
+      if (i === segment.start) {
+        coords.push(`${x(i)},${y(cutoff)}`)
+      } else {
+        const previousCutoff = points[i - 1]?.cutoffAccuracy ?? cutoff
+        const midX = (x(i - 1) + x(i)) / 2
+        coords.push(`${midX},${y(previousCutoff)}`, `${midX},${y(cutoff)}`, `${x(i)},${y(cutoff)}`)
+      }
+    }
+    return coords.join(" ")
+  }
+  const firstCutoffSegment = cutoffSegments[0]
+  const firstCutoffPoint = firstCutoffSegment ? points[firstCutoffSegment.start] : undefined
+  const cutoffLabel = (() => {
+    if (!firstCutoffSegment || !firstCutoffPoint || firstCutoffPoint.cutoffAccuracy === null) return null
+    const labelX = x(firstCutoffSegment.start)
+    const cutoffY = y(firstCutoffPoint.cutoffAccuracy)
+    return {
+      x: labelX > W - 70 ? labelX - 4 : labelX + 4,
+      // Perto do topo o rótulo vai abaixo da linha; senão, acima dela.
+      y: Math.max(12, Math.min(H - 6, cutoffY < PAD + 12 ? cutoffY + 15 : cutoffY - 5)),
+      anchor: (labelX > W - 70 ? "end" : "start") as "end" | "start",
+    }
+  })()
 
   return (
     <div className="w-full overflow-hidden">
@@ -696,20 +922,65 @@ function EvolutionChart({ points }: { points: { simuladoId: string; name: string
             </text>
           </g>
         ))}
-        {/* Linha de evolução */}
-        <polyline points={polyline} fill="none" stroke="currentColor" className="text-primary" strokeWidth={2.5} />
-        {/* Pontos */}
-        {points.map((p, i) => (
-          <circle
-            key={p.simuladoId}
-            cx={PAD + i * step}
-            cy={y(p.accuracy ?? 0)}
-            r={5}
-            className="fill-primary"
-          >
-            <title>{`${p.name}: ${p.accuracy === null ? "—" : `${p.accuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} (${p.date})`}</title>
-          </circle>
+        {/* Linha de corte tracejada (degrau; quebra onde não há corte) */}
+        {cutoffSegments.map((segment) => (
+          <polyline
+            key={`corte-${segment.start}-${segment.end}`}
+            points={cutoffPolyline(segment)}
+            fill="none"
+            stroke="currentColor"
+            className="text-amber-600 dark:text-amber-400"
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+            strokeLinejoin="round"
+          />
         ))}
+        {/* Linha de evolução da métrica escolhida */}
+        {lineSegments.map((segment, i) => (
+          <polyline
+            key={`evolucao-${i}`}
+            points={segment}
+            fill="none"
+            stroke="currentColor"
+            className="text-primary"
+            strokeWidth={2.5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        ))}
+        {/* Pontos */}
+        {points.map((p, i) => {
+          const value = valueOf(p)
+          if (value === null) return null
+          const accuracyLabel = p.accuracy === null ? "—" : `${p.accuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+          const weightedLabel =
+            p.weightedAccuracy === null
+              ? "—"
+              : `${p.weightedAccuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+          const cutoffText =
+            p.cutoffAccuracy === null
+              ? ""
+              : ` · corte ${p.cutoffAccuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+          const title =
+            metric === "weighted"
+              ? `${p.name}: ponderada ${weightedLabel} · acertos ${accuracyLabel}${cutoffText} (${formatDateBR(p.date)})`
+              : `${p.name}: ${accuracyLabel}${cutoffText} (${formatDateBR(p.date)})`
+          return (
+            <circle key={p.simuladoId} cx={x(i)} cy={y(value)} r={5} className="fill-primary">
+              <title>{title}</title>
+            </circle>
+          )
+        })}
+        {cutoffLabel && (
+          <text
+            x={cutoffLabel.x}
+            y={cutoffLabel.y}
+            textAnchor={cutoffLabel.anchor}
+            className="fill-amber-700 dark:fill-amber-400 text-[11px] font-semibold"
+          >
+            corte
+          </text>
+        )}
       </svg>
       <div className="flex justify-between text-[11px] font-semibold text-muted-foreground px-2 mt-1">
         {points.map((p, i) => (
@@ -722,11 +993,11 @@ function EvolutionChart({ points }: { points: { simuladoId: string; name: string
   )
 }
 
-function EvolutionStat({ label, value }: { label: string; value: string }) {
+function EvolutionStat({ label, value, valueClassName }: { label: string; value: string; valueClassName?: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-muted-foreground truncate" title={label}>{label}</dt>
-      <dd className="font-semibold tabular-nums text-foreground">{value}</dd>
+      <dd className={cn("font-semibold tabular-nums text-foreground", valueClassName)}>{value}</dd>
     </div>
   )
 }
@@ -810,6 +1081,22 @@ function SubjectEvolutionRow({ subject: s }: { subject: SimuladoSubjectAnalysis 
 }
 
 function SimuladoDetailModal({ record, onClose }: { record: SimuladoRecord; onClose: () => void }) {
+  const weightedResult = computeWeightedResult(record)
+  const showWeightedScore = hasValidMaxScore(record) && weightedResult.weightedScore !== null
+  const cutoffDiff = cutoffDifference(record)
+  const showWeightedSubjects = hasWeightedSubjects(record.subjects)
+  // Contribuição na mesma ordem das matérias gravadas; o par matéria +
+  // contribuição é ordenado junto abaixo, sem perder a correspondência.
+  const contributions = showWeightedSubjects
+    ? buildSubjectWeightedContributions(record.subjects, {
+        scoringRule: record.scoringRule,
+        penaltyPerWrong: record.penaltyPerWrong,
+      })
+    : []
+  const subjectRows = record.subjects.map((subject, i) => ({
+    subject,
+    contribution: contributions[i] ?? null,
+  }))
   // G2.10: Dialog do design system (Esc fecha, foco preso no modal, leitor de
   // tela anuncia o título) no lugar da div fixa sem esses comportamentos.
   return (
@@ -844,6 +1131,36 @@ function SimuladoDetailModal({ record, onClose }: { record: SimuladoRecord; onCl
             <EvolutionStat label="Em branco" value={String(record.totalBlank)} />
           </dl>
 
+          {showWeightedScore && weightedResult.weightedScore !== null && hasValidMaxScore(record) ? (
+            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 rounded-lg border border-border p-3 text-xs">
+              <EvolutionStat
+                label={
+                  weightedResult.weightedAccuracy !== null
+                    ? `Nota ponderada (${pctWeighted(weightedResult.weightedAccuracy)})`
+                    : "Nota ponderada"
+                }
+                value={`${formatScore(weightedResult.weightedScore)} de ${formatDecimal(record.maxScore)}`}
+              />
+              {hasValidCutoffScore(record) && (
+                <EvolutionStat label="Nota de corte" value={formatScore(record.cutoffScore)} />
+              )}
+              {cutoffDiff !== null && (
+                <EvolutionStat
+                  label="Diferença para o corte"
+                  value={cutoffDifferenceDetailLabel(cutoffDiff)}
+                  valueClassName={cutoffDifferenceColor(cutoffDiff)}
+                />
+              )}
+            </dl>
+          ) : (
+            showWeightedSubjects &&
+            weightedResult.weightedAccuracy !== null && (
+              <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 rounded-lg border border-border p-3 text-xs">
+                <EvolutionStat label="Aproveitamento ponderado" value={pctWeighted(weightedResult.weightedAccuracy)} />
+              </dl>
+            )
+          )}
+
           {record.timeSpentSeconds !== null && (
             <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
               <Timer aria-hidden className="h-3.5 w-3.5" /> Tempo gasto: {formatDuration(record.timeSpentSeconds)}
@@ -854,11 +1171,32 @@ function SimuladoDetailModal({ record, onClose }: { record: SimuladoRecord; onCl
             <div className="space-y-2">
               <h4 className="text-[13px] font-semibold text-foreground">Desempenho por matéria</h4>
               <ul className="divide-y divide-border rounded-lg border">
-                {[...record.subjects]
-                  .sort((a, b) => (b.accuracy ?? 0) - (a.accuracy ?? 0) || a.disciplineName.localeCompare(b.disciplineName, "pt-BR"))
-                  .map((s) => (
-                    <li key={s.disciplineId ?? s.disciplineName} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-2 text-xs">
-                      <span className="font-semibold text-foreground truncate" title={s.disciplineName}>{s.disciplineName}</span>
+                {[...subjectRows]
+                  .sort(
+                    (a, b) =>
+                      (b.subject.accuracy ?? 0) - (a.subject.accuracy ?? 0) ||
+                      a.subject.disciplineName.localeCompare(b.subject.disciplineName, "pt-BR")
+                  )
+                  .map(({ subject: s, contribution }, i) => (
+                    <li
+                      key={`${s.disciplineId ?? s.disciplineName}-${i}`}
+                      className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-xs"
+                    >
+                      <span className="min-w-0">
+                        <span className="block font-semibold text-foreground truncate" title={s.disciplineName}>
+                          {s.disciplineName}
+                        </span>
+                        {showWeightedSubjects && contribution && (
+                          <span className="block text-[11px] tabular-nums text-muted-foreground">
+                            peso {formatDecimal(contribution.weight)} · contribuição{" "}
+                            {formatScore(contribution.weightedPoints)} de{" "}
+                            {formatScore(contribution.weightedMaxPoints)}{" "}
+                            {pluralWord(Math.abs(contribution.weightedMaxPoints), "ponto ponderado", "pontos ponderados")}
+                            {contribution.percentOfWeightedMax !== null &&
+                              ` · ${pctWeighted(contribution.percentOfWeightedMax)} do máximo ponderado`}
+                          </span>
+                        )}
+                      </span>
                       <span className="tabular-nums text-muted-foreground">
                         {s.correctCount}/{s.questionsCount}
                       </span>

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/infrastructure/supabase/server"
 import { getEffectiveUserId } from "@/application/admin/auth-guard"
+import { invalidateStatisticsCenterCache } from "@/application/study-analytics/statistics-center.action"
 import { getDayInSaoPaulo, daysBetweenSaoPauloDateKeys } from "@/lib/sao-paulo"
 
 export interface UserTargetSummary {
@@ -156,6 +157,12 @@ export async function switchActiveTargetAction(targetId: string): Promise<{ succ
       return { success: false, error: "Falha ao ativar o concurso selecionado." }
     }
 
+    // A1 (fechamento): o payload de Estatísticas/Mentor é do concurso
+    // ativo (disciplinas, edital e plano dele) e fica em cache em memória
+    // por 5 min — revalidatePath não limpa esse Map. Invalidar aqui (a
+    // chave já é usuário+concurso) garante que a troca nunca sirva o
+    // payload do concurso anterior.
+    await invalidateStatisticsCenterCache(effectiveUserId)
     // Revalidar todas as páginas dependentes do concurso ativo
     revalidatePath("/dashboard")
     revalidatePath("/planejamento")

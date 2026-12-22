@@ -7,9 +7,15 @@ import { toast } from "sonner"
 import {
   resetDashboardLayoutAction,
   saveDashboardLayoutAction,
+  saveDashboardWidgetChangesAction,
 } from "@/application/dashboard/dashboard-layout.action"
 import { SectionHeader } from "@/components/ui/section-header"
 import { type DashboardSnapshot, type WidgetConfigItem } from "@/domain/dashboard/dashboard.types"
+import {
+  applyWidgetLayoutChanges,
+  rollbackWidgetLayoutChanges,
+  type WidgetLayoutChange,
+} from "@/domain/dashboard/dashboard-widget-layout"
 
 import { DashboardCustomizationModal } from "./dashboard-customization-modal"
 import { DashboardDndContext } from "./dashboard-dnd-context"
@@ -108,22 +114,35 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     }
   }
 
-  const handleSaveLayout = async (newLayout: WidgetConfigItem[]) => {
-    // G1.10 (G-49): mesmo rollback do reorder.
+  const handleSaveLayout = async (changes: WidgetLayoutChange[]) => {
+    // Redimensionar/ocultar só muda o widget alvo: as mudanças do modal são
+    // aplicadas sobre o layout ATUAL (não substituem a tela pelo retrato do
+    // modal) e só elas são persistidas. Antes o layout inteiro do retrato
+    // era regravado em lote e vizinho M voltava para P sem o usuário pedir.
+    if (changes.length === 0) {
+      toast.success("Home personalizada com sucesso!")
+      return
+    }
     const previous = layout
     const persistLocal = (value: WidgetConfigItem[]) => {
       try {
         localStorage.setItem("mentor_dashboard_layout", JSON.stringify(value))
       } catch { /* localStorage indisponível (modo privado/cota cheia): segue sem o cache local */ }
     }
-    setLayout(newLayout)
-    persistLocal(newLayout)
-    const result = await saveDashboardLayoutAction(newLayout)
+    const merged = applyWidgetLayoutChanges(layout, changes)
+    setLayout(merged)
+    persistLocal(merged)
+    const result = await saveDashboardWidgetChangesAction(changes)
     if (result.success) {
       toast.success("Home personalizada com sucesso!")
     } else {
-      setLayout(previous)
-      persistLocal(previous)
+      // Rollback só dos widgets alterados, sobre o layout corrente: vizinho
+      // mexido enquanto salvava (ex.: reordenar) não é desfeito junto.
+      setLayout((current) => {
+        const rolled = rollbackWidgetLayoutChanges(current, previous, changes)
+        persistLocal(rolled)
+        return rolled
+      })
       toast.error(result.error || "Erro ao salvar personalização.")
     }
   }

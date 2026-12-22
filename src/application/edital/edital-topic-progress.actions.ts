@@ -12,6 +12,7 @@ import { getEffectiveUserId } from "@/application/admin/auth-guard"
 import { invalidateStatisticsCenterCache } from "@/application/study-analytics/statistics-center.action"
 import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 
 import {
   deleteTopicProgress,
@@ -57,8 +58,13 @@ export async function getEditalTopicProgressAction(
     }
     return { success: true, checked: result.checked, storageUnavailable: false }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Erro desconhecido."
-    return { success: false, checked: {}, storageUnavailable: false, error: message }
+    logServerError("getEditalTopicProgressAction", err)
+    return {
+      success: false,
+      checked: {},
+      storageUnavailable: false,
+      error: safeErrorMessage(err, "Erro ao carregar o progresso do edital."),
+    }
   }
 }
 
@@ -84,8 +90,12 @@ export async function setEditalTopicProgressAction(
     await revalidateTopicProgress(effectiveUserId)
     return { success: true, storageUnavailable: false }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Erro desconhecido."
-    return { success: false, storageUnavailable: false, error: message }
+    logServerError("setEditalTopicProgressAction", err)
+    return {
+      success: false,
+      storageUnavailable: false,
+      error: safeErrorMessage(err, "Erro ao salvar o progresso do tópico."),
+    }
   }
 }
 
@@ -115,8 +125,12 @@ export async function deleteEditalTopicProgressAction(
     await revalidateTopicProgress(effectiveUserId)
     return { success: true, storageUnavailable: false }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Erro desconhecido."
-    return { success: false, storageUnavailable: false, error: message }
+    logServerError("deleteEditalTopicProgressAction", err)
+    return {
+      success: false,
+      storageUnavailable: false,
+      error: safeErrorMessage(err, "Erro ao limpar o progresso do tópico."),
+    }
   }
 }
 
@@ -144,7 +158,12 @@ export async function importEditalTopicProgressAction(  targetId: string,
     }
     return { success: false, imported: 0, storageUnavailable: false, error: "Concurso inválido." }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Erro desconhecido."
-    return { success: false, imported: 0, storageUnavailable: false, error: message }
+    logServerError("importEditalTopicProgressAction", err)
+    return {
+      success: false,
+      imported: 0,
+      storageUnavailable: false,
+      error: safeErrorMessage(err, "Erro ao importar o progresso do edital."),
+    }
   }
 }

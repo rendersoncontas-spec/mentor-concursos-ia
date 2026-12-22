@@ -1,5 +1,6 @@
 "use server"
 
+import { resolvePasswordRecoveryRedirect } from "@/domain/auth/auth-redirect"
 import { type ForgotPasswordInput, forgotPasswordSchema } from "@/domain/auth/auth.schemas"
 import { type AuthResponse } from "@/domain/auth/auth.types"
 import {
@@ -27,15 +28,27 @@ export async function forgotPasswordAction(
   try {
     const supabase = await createClient()
 
-    // redirectTo vem de window.location.origin no client (mesmo padrão do
-    // botão do Google em google-auth-button.tsx) — não é um parâmetro de
-    // URL de uma requisição alheia, então não há risco de open redirect
-    // aqui. Sem isso, o link do e-mail de recuperação usa o Site URL padrão
-    // configurado no projeto Supabase, que pode nem apontar para a página
-    // que realmente trata a troca de senha (/update-password).
+    // A3: o redirectTo do cliente (window.location.origin) é só uma origem
+    // candidata — server action é endpoint público e o cliente não escolhe
+    // o destino do link enviado por e-mail. Só vale se estiver na allowlist
+    // de origens configuradas do próprio site (as mesmas variáveis já usadas
+    // para montar links de e-mail no projeto; VERCEL_URL é o host do próprio
+    // deployment) ou localhost fora de produção. Candidata externa é
+    // ignorada: cai para a origem configurada ou, sem configuração, para o
+    // Site URL do provedor — nunca para a origem arbitrária.
+    const recoveryRedirect = resolvePasswordRecoveryRedirect({
+      clientOrigin: redirectTo,
+      configuredOrigins: [
+        process.env["NEXT_PUBLIC_APP_URL"],
+        process.env["NEXT_PUBLIC_SITE_URL"],
+        process.env["VERCEL_URL"],
+      ],
+      allowLocalhost: process.env.NODE_ENV !== "production",
+    })
+
     const { error } = await supabase.auth.resetPasswordForEmail(
       validatedData.email,
-      redirectTo ? { redirectTo: `${redirectTo}/update-password` } : {},
+      recoveryRedirect ? { redirectTo: recoveryRedirect } : {},
     )
 
     if (error) {

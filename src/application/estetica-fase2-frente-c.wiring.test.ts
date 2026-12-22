@@ -122,12 +122,15 @@ describe("tokens únicos e empilhamento no mobile", () => {
 
   it("raiz das páginas em space-y-5 sem respiro inferior duplicado", () => {
     // Fase 3 (regra do Renderson: diminuir espaços vazios): o pb-8 da raiz
-    // duplicava o respiro do <main> e saiu; a trava garante space-y-5
-    // SEM pb-8 na raiz, para o vazio não voltar.
+    // duplicava o respiro do <main> e saiu; a trava garante o token da
+    // raiz SEM pb-8, para o vazio não voltar. A2: a Biblioteca (tela
+    // densa de lista) apertou a raiz para space-y-4 de propósito; as
+    // demais seguem space-y-5.
     for (const file of [CONCURSOS, PLANOS, RANKING, STATS, EDITAL, BIBLIOTECA, SUBSCRIPTION]) {
       const source = readSource(file)
-      assert.match(source, /space-y-5/, `${file} sem space-y-5 na raiz`)
-      assert.doesNotMatch(source, /space-y-5 pb-8/, `${file} voltou com respiro duplicado pb-8`)
+      const rootToken = file === BIBLIOTECA ? /className="space-y-4"/ : /space-y-5/
+      assert.match(source, rootToken, `${file} sem o token esperado na raiz`)
+      assert.doesNotMatch(source, /space-y-[45] pb-8/, `${file} voltou com respiro duplicado pb-8`)
     }
   })
 

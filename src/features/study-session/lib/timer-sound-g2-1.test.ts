@@ -12,10 +12,7 @@ import { describe, it } from "node:test"
  * G2.2: "Sino" legado normaliza para "Melodia 1" (sem ID de sino no sistema).
  */
 
-import {
-  focusSoundIdForModalPreference,
-  TIMER_SOUND_PREFERENCE_EVENT,
-} from "@/features/study-session/hooks/use-focus-sound"
+import { focusSoundIdForModalPreference } from "@/features/study-session/hooks/use-focus-sound"
 
 function readSource(p: string): string {
   return fs.readFileSync(path.join(process.cwd(), p), "utf-8")

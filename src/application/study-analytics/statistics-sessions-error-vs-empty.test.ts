@@ -238,7 +238,11 @@ describe("I.7 — a action admite a falha e não a guarda no cache", () => {
     const src = code(ACTION)
     const guard = src.indexOf("if (sessions === null)")
     assert.ok(guard > 0, "precisa existir a guarda de leitura falha")
-    const setCache = src.indexOf("cache.set(effectiveUserId")
+    // A1 (fechamento): a chave do cache é usuário + concurso ativo
+    // (statisticsCacheKey) — a guarda continua antes de qualquer gravação.
+    assert.ok(src.includes("statisticsCacheKey(effectiveUserId, activeTarget?.id ?? null)"))
+    const setCache = src.indexOf("cache.set(cacheKey")
+    assert.ok(setCache > 0, "precisa existir a gravação do cache pela chave composta")
     assert.ok(guard < setCache, "a guarda tem de vir ANTES de gravar o cache")
 
     const bloco = src.slice(guard, src.indexOf("const payload: StatisticsCenterPayload"))

@@ -252,7 +252,7 @@ export function EditCycleModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
         {/* CABEÇALHO */}
-        <div className="p-5 border-b bg-muted/20">
+        <div className="p-4 sm:p-6 border-b bg-muted/20">
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold text-foreground flex items-center gap-2">
               <Layers className="h-5 w-5 text-primary" />
@@ -265,7 +265,7 @@ export function EditCycleModal({
         </div>
 
         {/* CORPO DO MODAL */}
-        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-5">
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-6">
           {/* INFORMAÇÕES BÁSICAS */}
           <div className="space-y-3">
             <div>
@@ -476,7 +476,7 @@ export function EditCycleModal({
         </div>
 
         {/* RODAPÉ DO MODAL */}
-        <div className="p-4 border-t bg-muted/20 flex items-center justify-between">
+        <div className="px-4 py-4 sm:px-6 border-t bg-muted/20 flex items-center justify-between">
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>

@@ -74,9 +74,10 @@ describe("Estética Fase 1 frente B — item 5: fileiras de botões quebram", ()
 
   it("modal de detalhes do plano usa p-4 no mobile e sem FECHAR duplicado", () => {
     // Fase 2 padronizou o respiro do modal em p-4 (antes sm:p-8 no desktop);
-    // a garantia da Fase 1 é o p-4 no celular, que continua.
-    assert.ok(planos.includes("space-y-4 bg-slate-900 p-4 text-white"))
-    assert.ok(planos.includes("space-y-5 bg-background p-4"))
+    // a A4 alinhou ao token p-4 sm:p-6. A garantia da Fase 1 é o p-4 no
+    // celular, que continua — o sm:p-6 é só o respiro maior no desktop.
+    assert.ok(planos.includes("space-y-4 bg-slate-900 p-4 sm:p-6 text-white"))
+    assert.ok(planos.includes("space-y-5 bg-background p-4 sm:p-6"))
     assert.ok(!planos.includes("FECHAR"))
   })
 })

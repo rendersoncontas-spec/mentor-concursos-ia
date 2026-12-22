@@ -8,7 +8,9 @@ import { LoginForm } from "@/features/auth/components/login-form"
 import { OAuthErrorToast } from "@/features/auth/components/oauth-error-toast"
 
 export const metadata: Metadata = {
-  title: "Login — NomeIA",
+  // A4: sem sufixo de marca aqui — o template do layout raiz já monta
+  // "Login | NomeIA" (antes saía "Login — NomeIA | NomeIA").
+  title: "Login",
   description: "Acesse sua conta no NomeIA. Sua preparação rumo à nomeação.",
 }
 

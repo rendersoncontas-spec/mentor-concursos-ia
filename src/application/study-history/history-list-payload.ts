@@ -20,6 +20,12 @@
  * espalha o `metadata` inteiro no update e lê `notes`, então precisa de tudo.
  */
 
+import {
+  canonicalIdOf,
+  identityDisplayName,
+  type DisciplineIdentitySnapshot,
+} from "@/domain/disciplines/discipline-identity"
+
 export const HISTORY_LIST_METADATA_KEYS = [
   "focus_percentage",
   "questions_answered",
@@ -89,13 +95,30 @@ export interface HistoryListPayload {
   disciplines: Record<string, HistoryListDiscipline>
 }
 
-/** Servidor: linhas do PostgREST → payload enxuto (mesma ordem). */
-export function packHistoryList(dbRows: readonly HistoryListDbRow[]): HistoryListPayload {
+/**
+ * Servidor: linhas do PostgREST → payload enxuto (mesma ordem).
+ * A1: com a identidade, alias e canônica viram UMA disciplina na lista e
+ * no filtro (a edição busca a linha completa à parte, sem este payload).
+ */
+export function packHistoryList(
+  dbRows: readonly HistoryListDbRow[],
+  identity?: DisciplineIdentitySnapshot | null,
+): HistoryListPayload {
   const disciplines: Record<string, HistoryListDiscipline> = {}
   const rows: HistoryListRow[] = dbRows.map((r) => {
     const disc = Array.isArray(r.disciplines) ? r.disciplines[0] : r.disciplines
-    if (r.discipline_id && disc && !disciplines[r.discipline_id]) {
-      disciplines[r.discipline_id] = { ...disc }
+    const disciplineId = r.discipline_id ? canonicalIdOf(identity, r.discipline_id) : null
+    if (disciplineId && disc && !disciplines[disciplineId]) {
+      disciplines[disciplineId] = {
+        ...disc,
+        id: disciplineId,
+        name: identityDisplayName(identity, disciplineId, disc.name ?? disciplineId),
+      }
+    } else if (disciplineId && identity?.displayName[disciplineId] && !disciplines[disciplineId]) {
+      disciplines[disciplineId] = {
+        id: disciplineId,
+        name: identityDisplayName(identity, disciplineId, disciplineId),
+      }
     }
     const metadata: Partial<Record<HistoryListMetadataKey, unknown>> = {}
     for (const key of HISTORY_LIST_METADATA_KEYS) {
@@ -106,7 +129,7 @@ export function packHistoryList(dbRows: readonly HistoryListDbRow[]): HistoryLis
       id: r.id,
       started_at: r.started_at,
       duration_minutes: r.duration_minutes,
-      discipline_id: r.discipline_id,
+      discipline_id: disciplineId,
       study_type: r.study_type,
       technique: r.technique,
       origin_source: r.origin_source,

@@ -14,6 +14,7 @@ import {
   formatAccumulated,
   calculateDistanceAhead,
   formatDistance,
+  safeRankingNumber,
   type RankingUserInput,
 } from "./ranking-engine"
 import { must } from "@/lib/testing/must"
@@ -675,6 +676,136 @@ describe("Ranking 3 usuários — distâncias para o adversário à frente", () 
     assert.equal(
       calculateDistanceAhead(692, 540, "TEMPO"),
       joao.distanceAheadSeconds,
+    )
+  })
+})
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   A0 item 4 — metadata numérico inválido não derruba o ranking
+────────────────────────────────────────────────────────────────────────────── */
+
+describe("safeRankingNumber — cast seguro de metadata", () => {
+  it("valores válidos passam intactos (número e string numérica)", () => {
+    assert.equal(safeRankingNumber(42), 42)
+    assert.equal(safeRankingNumber(12.5), 12.5)
+    assert.equal(safeRankingNumber("12"), 12)
+    assert.equal(safeRankingNumber(" 12.5 "), 12.5)
+    assert.equal(safeRankingNumber(0), 0)
+  })
+
+  it('inválidos viram 0: "abc", null, undefined, NaN, objeto, array, boolean, Infinity, negativo', () => {
+    for (const invalid of [
+      "abc",
+      "",
+      "12abc",
+      null,
+      undefined,
+      NaN,
+      Infinity,
+      -Infinity,
+      -5,
+      "-5",
+      {},
+      { questions_answered: 10 },
+      [],
+      [10],
+      true,
+    ]) {
+      assert.equal(safeRankingNumber(invalid), 0, `esperado 0 para ${String(invalid)}`)
+    }
+  })
+})
+
+describe("getStudyRanking — usuário com metadata inválido não quebra os demais", () => {
+  // Simula o que chega quando questions_answered/pages_read/totalMinutes
+  // foram gravados inválidos no metadata e o cast ingênuo propagaria NaN.
+  const broken = (overrides: Record<string, unknown>): RankingUserInput =>
+    ({
+      id: "quebrado",
+      name: "Quebrado",
+      totalMinutes: 0,
+      questions: 0,
+      pages: 0,
+      hasActivity: true,
+      ...overrides,
+    }) as unknown as RankingUserInput
+
+  it('questions_answered="abc" vira 0 e a ordem dos válidos fica intacta (QUESTOES)', () => {
+    const ranking = getStudyRanking(
+      [
+        user({ id: "ana", name: "Ana", totalMinutes: 300, questions: 50, pages: 10 }),
+        broken({ questions: "abc", totalMinutes: 999, pages: 999 }),
+        user({ id: "bia", name: "Bia", totalMinutes: 200, questions: 80, pages: 5 }),
+      ],
+      "QUESTOES",
+    )
+    assert.deepEqual(
+      ranking.entries.map((e) => e.id),
+      ["bia", "ana"],
+    )
+    for (const entry of ranking.entries) {
+      assert.ok(Number.isFinite(entry.questions))
+      assert.ok(Number.isFinite(entry.totalMinutes))
+      assert.ok(Number.isFinite(entry.pages))
+      assert.ok(Number.isFinite(entry.distanceAheadSeconds))
+    }
+  })
+
+  it("null/NaN/objeto/negativo nos três campos viram 0 sem NaN na exibição (TEMPO)", () => {
+    const ranking = getStudyRanking(
+      [
+        user({ id: "ana", name: "Ana", totalMinutes: 300, questions: 50, pages: 10 }),
+        broken({ id: "nulo", name: "Nulo", totalMinutes: null, questions: NaN, pages: {} }),
+        broken({ id: "neg", name: "Negativo", totalMinutes: -100, questions: -1, pages: -2 }),
+        user({ id: "bia", name: "Bia", totalMinutes: 200, questions: 80, pages: 5 }),
+      ],
+      "TEMPO",
+    )
+    assert.deepEqual(
+      ranking.entries.map((e) => [e.id, e.rank]),
+      [
+        ["ana", 1],
+        ["bia", 2],
+      ],
+    )
+    assert.equal(must(ranking.byId.get("bia")).distanceAheadSeconds, 100 * 60)
+  })
+
+  it("campo inválido não apaga os campos válidos do mesmo usuário", () => {
+    const ranking = getStudyRanking(
+      [
+        broken({
+          id: "misto",
+          name: "Misto",
+          totalMinutes: 120,
+          questions: "abc",
+          pages: null,
+        }),
+        user({ id: "ana", name: "Ana", totalMinutes: 60, questions: 10, pages: 2 }),
+      ],
+      "TEMPO",
+    )
+    const misto = must(ranking.byId.get("misto"))
+    assert.equal(misto.rank, 1)
+    assert.equal(misto.totalMinutes, 120)
+    assert.equal(misto.questions, 0)
+    assert.equal(misto.pages, 0)
+  })
+
+  it("formatação/distância com NaN ou negativo nunca exibe NaN", () => {
+    assert.equal(formatMetricValue(NaN, "QUESTOES"), "0 questões")
+    assert.equal(formatMetricValue(-3, "PAGINAS"), "0 páginas")
+    assert.equal(formatAccumulated(NaN, "QUESTOES"), "0 questões")
+    assert.equal(formatDistance(NaN, "QUESTOES"), "0 questões")
+    assert.equal(calculateDistanceAhead(NaN, 10, "QUESTOES"), 0)
+    assert.equal(calculateDistanceAhead(30, NaN, "QUESTOES"), 30)
+    assert.equal(
+      getDistanceBetween(
+        broken({ totalMinutes: "abc" }),
+        user({ id: "ana", name: "Ana", totalMinutes: 60 }),
+        "TEMPO",
+      ),
+      60 * 60,
     )
   })
 })

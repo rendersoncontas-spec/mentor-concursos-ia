@@ -18,6 +18,11 @@ import { getRecentActivities } from "@/application/study-history/study-history.s
 import { getDayInSaoPaulo, startOfDayInSaoPauloMs } from "@/lib/sao-paulo"
 import { getSaoPauloWeekRange, resolveWeekStartDay } from "@/lib/study-time-calculator"
 import { formatDurationMinutes } from "@/lib/format-duration"
+import {
+  combineQuestionTotals,
+  sessionMinutes,
+  sumSessionMinutes,
+} from "@/application/study-analytics/metrics"
 
 /** Fase F.2: únicas chaves do metadata das sessões que o Dashboard usa. */
 export const DASHBOARD_METADATA_KEYS = ["questions_answered", "questions_correct"] as const
@@ -211,50 +216,29 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
     ]
 
     const performanceByPeriod = {
-      HOJE: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: 0 },
-      SEMANA: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: 0 },
-      MES: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: 0 },
-      ANO: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: 0 },
-      TOTAL: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: 0 },
+      HOJE: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: null as number | null },
+      SEMANA: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: null as number | null },
+      MES: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: null as number | null },
+      ANO: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: null as number | null },
+      TOTAL: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: null as number | null },
     }
 
     for (const p of periodThresholds) {
-      let pTotal = 0
-      let pCorrect = 0
-
-      // 1. Question Attempts na plataforma
-      for (const a of attempts) {
-        const d = new Date(a.answered_at || a.created_at).getTime()
-        if (d >= p.minMs) {
-          pTotal += 1
-          if (a.correct) {
-            pCorrect += 1
-          }
-        }
-      }
-
-      // 2. Questões manuais ou importadas do histórico de sessões
-      for (const session of rawHistory) {
-        const d = new Date(session.started_at).getTime()
-        if (d >= p.minMs) {
-          const meta = (session.metadata || {}) as Record<string, unknown>
-          const answered = Number(meta["questions_answered"] || 0)
-          const correct = Number(meta["questions_correct"] || 0)
-          if (answered > 0) {
-            pTotal += answered
-            pCorrect += Math.min(answered, Math.max(0, correct))
-          }
-        }
-      }
-
-      const pWrong = Math.max(0, pTotal - pCorrect)
-      const pAccuracy = pTotal > 0 ? Math.round((pCorrect / pTotal) * 100) : 0
+      // A1: attempts + metadata pela conta única (metrics.ts), com clamp
+      // por sessão e acurácia null sem base — igual às outras telas.
+      const periodAttempts = attempts.filter(
+        (a) => new Date(a.answered_at || a.created_at).getTime() >= p.minMs,
+      )
+      const periodMetadatas = rawHistory
+        .filter((session) => new Date(session.started_at).getTime() >= p.minMs)
+        .map((session) => (session.metadata || {}) as Record<string, unknown>)
+      const totals = combineQuestionTotals(periodAttempts, periodMetadatas)
 
       performanceByPeriod[p.key] = {
-        totalQuestions: pTotal,
-        correctQuestions: pCorrect,
-        wrongQuestions: pWrong,
-        accuracyPercentage: pAccuracy,
+        totalQuestions: totals.answered,
+        correctQuestions: totals.correct,
+        wrongQuestions: totals.wrong,
+        accuracyPercentage: totals.accuracyPercentage,
       }
     }
 
@@ -273,7 +257,11 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
 
     const completedTopics = editalTopicCoverage?.topicsCompleted ?? 0
     const pendingTopics = Math.max(0, (editalTopicCoverage?.topicsTotal ?? 0) - completedTopics)
-    const editalProgress = editalTopicCoverage?.percentage ?? 0
+    // A1: sem tópicos cadastrados não há base — null ("—"), nunca 0%.
+    const editalProgress =
+      editalTopicCoverage && editalTopicCoverage.topicsTotal > 0
+        ? editalTopicCoverage.percentage
+        : null
 
     const ctx = AnalyticsEngine.createContext(rawHistory as unknown as Parameters<typeof AnalyticsEngine.createContext>[0], 30, "America/Sao_Paulo", weekStartDay)
     const baseStats = AnalyticsEngine.aggregations.getBase(ctx)
@@ -305,7 +293,7 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
           return (
             dateKey >= weekRange.mondayKey &&
             dateKey <= weekRange.sundayKey &&
-            (Number(h.duration_minutes) || 0) > 0
+            sessionMinutes(h.duration_minutes) > 0
           )
         })
         .map((h) => getDayInSaoPaulo(h.started_at))
@@ -421,20 +409,19 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
         const rawDiscId = ud.discipline?.id
         const discId = rawDiscId ? canonicalIdOf(disciplineIdentity, rawDiscId) : rawDiscId
         const discAttempts = attempts.filter((a) => a.discipline_id === discId)
-        let correctCount = discAttempts.filter((a) => a.correct).length
-        let totalCount = discAttempts.length
-
-        const discHistory = rawHistory.filter((h) => h.discipline_id === discId && h.completed)
-        
-        discHistory.forEach(h => {
-          const meta = (h.metadata || {}) as Record<string, unknown>
-          if (meta["questions_answered"]) totalCount += Number(meta["questions_answered"])
-          if (meta["questions_correct"]) correctCount += Number(meta["questions_correct"])
-        })
-
-        const wrongCount = totalCount - correctCount
-        const accuracyPercentage = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0
-        const totalMinutes = discHistory.reduce((acc: number, h) => acc + (h.duration_minutes || 0), 0)
+        // A1: histórico global da disciplina (concluída ou não, como em
+        // Disciplinas/Estatísticas) e attempts + metadata com clamp —
+        // antes só sessões concluídas e sem clamp (acurácia podia passar
+        // de 100% e erros ficar negativos).
+        const discHistory = rawHistory.filter((h) => h.discipline_id === discId)
+        const totals = combineQuestionTotals(
+          discAttempts,
+          discHistory.map((h) => (h.metadata || {}) as Record<string, unknown>),
+        )
+        const correctCount = totals.correct
+        const wrongCount = totals.wrong
+        const accuracyPercentage = totals.accuracyPercentage
+        const totalMinutes = sumSessionMinutes(discHistory)
         
         const tempoFormatted = totalMinutes > 0 ? formatDurationMinutes(totalMinutes) : "-"
         const display = resolveUserDisciplineDisplay(
@@ -526,10 +513,10 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
         totalQuestions: 0,
         correctQuestions: 0,
         wrongQuestions: 0,
-        accuracyPercentage: 0,
+        accuracyPercentage: null,
         completedTopics: 0,
         pendingTopics: 0,
-        editalProgress: 0
+        editalProgress: null
       },
       disciplinesStats: { total: 0, completed: 0, revising: 0, studying: 0 },
       todayPlanItems: [],

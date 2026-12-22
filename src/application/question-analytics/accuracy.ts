@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { loadDisciplineIdentity } from "@/application/disciplines/discipline-identity.loader"
+import { accuracyPercentage } from "@/application/study-analytics/metrics"
+import { canonicalIdOf, EMPTY_DISCIPLINE_IDENTITY, identityDisplayName } from "@/domain/disciplines/discipline-identity"
 import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
 
 export type AccuracyMetric = {
@@ -44,15 +47,26 @@ export async function getAccuracyByDiscipline(
 
   if (error || !data) return []
 
+  // A1: alias e canônica são a mesma disciplina também aqui.
+  const rawIds = data
+    .map((attempt) => {
+      const questions = Array.isArray(attempt.questions) ? attempt.questions[0] : attempt.questions
+      return questions?.discipline_id
+    })
+    .filter((id): id is string => !!id)
+  const identityResult = await loadDisciplineIdentity(supabase, userId, rawIds)
+  const identity = identityResult.error ? EMPTY_DISCIPLINE_IDENTITY : identityResult.data
+
   const map = new Map<string, { name: string, total: number, correct: number }>()
 
   data.forEach((attempt) => {
     const questions = Array.isArray(attempt.questions) ? attempt.questions[0] : attempt.questions
     if (!questions) return
     const disciplines = Array.isArray(questions.disciplines) ? questions.disciplines[0] : questions.disciplines
-    const disciplineId = questions.discipline_id
-    const disciplineName = disciplines?.name
-    if (!disciplineId) return
+    const rawId = questions.discipline_id
+    if (!rawId) return
+    const disciplineId = canonicalIdOf(identity, rawId)
+    const disciplineName = identityDisplayName(identity, disciplineId, disciplines?.name ?? disciplineId)
 
     const current = map.get(disciplineId) || { name: disciplineName, total: 0, correct: 0 }
     current.total += 1
@@ -68,7 +82,7 @@ export async function getAccuracyByDiscipline(
       name: stats.name,
       totalAttempts: stats.total,
       correctAttempts: stats.correct,
-      accuracyPercent: Math.round((stats.correct / stats.total) * 100)
+      accuracyPercent: accuracyPercentage(stats.correct, stats.total) ?? 0
     })
   })
 

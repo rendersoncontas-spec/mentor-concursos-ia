@@ -5,6 +5,7 @@ import type { HomologationResult } from "./homologation.service"
 import { HomologationService } from "./homologation.service"
 import { runHomologationGuarded } from "./homologation-access"
 import { isMaintenanceMode } from "@/lib/maintenance"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 
 // Fase G.1: toda action desta ferramenta interna autoriza no servidor
 // (somente administradores) ANTES de tocar em qualquer dado — ver
@@ -19,7 +20,8 @@ export async function runHomologationFlow1Action(): Promise<{ data: Homologation
       HomologationService.runFlow1_FullCycle(supabase, userId),
     )
   } catch (error: unknown) {
-    return { data: null, error: error instanceof Error ? error.message : "Erro inesperado" }
+    logServerError("runHomologationFlow1Action", error)
+    return { data: null, error: safeErrorMessage(error, "Erro inesperado na homologação.") }
   }
 }
 
@@ -31,6 +33,7 @@ export async function runHomologationMentorAction(): Promise<{ data: Homologatio
       HomologationService.runTest_MentorEnergyDifference(supabase, userId),
     )
   } catch (error: unknown) {
-    return { data: null, error: error instanceof Error ? error.message : "Erro inesperado" }
+    logServerError("runHomologationMentorAction", error)
+    return { data: null, error: safeErrorMessage(error, "Erro inesperado na homologação.") }
   }
 }

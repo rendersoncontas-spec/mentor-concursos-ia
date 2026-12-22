@@ -306,13 +306,20 @@ describe("Textos e fallbacks honestos", () => {
   })
 
   it("'0%' sem base virou '—' (Histórico, Planos, Disciplinas)", () => {
-    assert.ok(code("src/features/history/components/history-view.tsx").includes(": null"))
+    // A1 (fonte única): Histórico e Disciplinas formatam pela mesma
+    // formatPercentOrDash (metrics.ts) — sem base (totalAnswered/
+    // totalQuestions = 0, ou percentual null) sai "—", nunca 0%.
+    const historico = code("src/features/history/components/history-view.tsx")
+    assert.ok(historico.includes("formatPercentOrDash(accuracy, totalAnswered > 0)"))
     const planos = code("src/features/planos/components/planos-view.tsx")
     assert.equal(planos.includes("adherencePercentage || 0}%"), false)
+    assert.ok(planos.includes("activePlan.adherencePercentage === null"))
     const disc = code("src/features/disciplines/components/disciplines-view.tsx")
-    // Fase 3: percentual formatado em pt-BR (vírgula) via formatPercent,
-    // mas sem base continua "—", nunca 0% inventado.
-    assert.ok(disc.includes('totalStats.totalQuestions > 0 ? formatPercent(totalStats.accuracyPercentage) : "—"'))
+    assert.ok(
+      disc.includes(
+        "formatPercentOrDash(totalStats.accuracyPercentage, totalStats.totalQuestions > 0)",
+      ),
+    )
   })
 
   it("onboarding não chama o gerador de cronograma de IA", () => {
@@ -321,8 +328,22 @@ describe("Textos e fallbacks honestos", () => {
 
   it("salvar layout do Dashboard confere o erro do banco antes de dizer 'sucesso'", () => {
     const action = code("src/application/dashboard/dashboard-layout.action.ts")
-    assert.ok(action.includes("savedSomewhere"))
-    assert.ok(action.includes('return { success: false, error: "Não foi possível salvar a personalização." }'))
+    // A2: reorder (saveDashboardLayoutAction) e redimensionar/ocultar só
+    // o diff (saveDashboardWidgetChangesAction) passam pelo mesmo
+    // persistDashboardLayout, que só conta como salvo se o destino que a
+    // leitura usa confirmou (tabela; profiles só quando a tabela estava
+    // vazia). Sem confirmação, os dois caminhos retornam erro explícito.
+    assert.ok(action.includes("export async function saveDashboardWidgetChangesAction"))
+    assert.ok(action.includes("return tableSaved || (!tableHadRows && profilesSaved)"))
+    assert.equal(
+      (
+        action.match(
+          /if \(!saved\) \{\s*\n\s*return \{ success: false, error: "Não foi possível salvar a personalização\." \}/g,
+        ) ?? []
+      ).length,
+      2,
+      "reorder + diff conferem a confirmação do banco",
+    )
   })
 
   it("notas rápidas: sem 'Salvo agora' inicial; toasts só após o resultado do servidor", () => {

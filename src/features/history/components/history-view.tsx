@@ -21,6 +21,7 @@ import { toast } from "sonner"
 
 import { unpackHistoryList } from "@/application/study-history/history-list-payload"
 import { Button } from "@/components/ui/button"
+import { clampCount, combineQuestionTotals, formatPercentOrDash, sessionMinutes, sessionQuestionTotals, sumSessionMinutes } from "@/application/study-analytics/metrics"
 import { Metric, MetricStrip } from "@/components/ui/metric"
 import {
   Dialog,
@@ -163,11 +164,13 @@ function formatSavedAt(value: unknown): string {
   return getTimeInSaoPaulo(value as string | Date | null | undefined)
 }
 
-/** Duração real de uma sessão em SEGUNDOS (unidade real do banco). */
+/**
+ * Duração de uma sessão em segundos, pela definição única de tempo
+ * (duration_minutes, metrics.ts). Antes `imported_seconds` substituía a
+ * duração aqui e o total do dia divergia do KPI e das outras telas.
+ */
 function sessionRealSeconds(s: HistorySession): number {
-  const imported = Number(s.metadata?.["imported_seconds"] || 0)
-  if (imported > 0) return imported
-  return (Number(s.duration_minutes) || 0) * 60
+  return sessionMinutes(s.duration_minutes) * 60
 }
 
 function countActiveFilters(f: Filters): number {
@@ -547,23 +550,19 @@ export function HistoryView() {
   const monthlyUnavailable =
     viewMode === "calendar" && !loadingMonthly && hasMonthlyError(monthlyLoad, calendarYear, calendarMonth)
   const currentSessions = viewMode === "calendar" ? filteredMonthlySessions : filteredSessions
-  const totalMinutes = currentSessions.reduce((acc, s) => acc + (s.duration_minutes || 0), 0)
-  // P0-1: mesma regra de Dashboard/Estatísticas — acertos limitados às
-  // questões respondidas em cada sessão (erros nunca negativos).
-  const totalAnswered = currentSessions.reduce(
-    (acc, s) => acc + Math.max(0, Number(s.metadata?.["questions_answered"]) || 0),
-    0,
+  const totalMinutes = sumSessionMinutes(currentSessions)
+  // A1: mesma conta das outras telas (metadata das sessões filtradas, com
+  // clamp por sessão); sem questões, acurácia null → "—", não "0%".
+  const questionTotals = combineQuestionTotals(
+    [],
+    currentSessions.map((s) => s.metadata),
   )
-  const totalCorrect = currentSessions.reduce((acc, s) => {
-    const answered = Math.max(0, Number(s.metadata?.["questions_answered"]) || 0)
-    const correct = Math.max(0, Number(s.metadata?.["questions_correct"]) || 0)
-    return acc + Math.min(answered, correct)
-  }, 0)
-  const totalWrong = totalAnswered - totalCorrect
-  // Fase H: sem questões nas sessões filtradas não há desempenho — "—", não "0%".
-  const accuracy = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : null
+  const totalAnswered = questionTotals.answered
+  const totalCorrect = questionTotals.correct
+  const totalWrong = questionTotals.wrong
+  const accuracy = questionTotals.accuracyPercentage
   const totalPagesRead = currentSessions.reduce(
-    (acc, s) => acc + Number(s.metadata?.["pages_read"] || 0),
+    (acc, s) => acc + clampCount(s.metadata?.["pages_read"]),
     0,
   )
 
@@ -820,7 +819,7 @@ export function HistoryView() {
                     type="date"
                     value={filters.dateStart}
                     onChange={(e) => setFilters((f) => ({ ...f, dateStart: e.target.value }))}
-                    className="w-full h-9 px-2.5 text-[13px] border border-input rounded-md bg-card"
+                    className="w-full h-9 px-2.5 text-base sm:text-[13px] border border-input rounded-md bg-card max-md:min-h-10"
                   />
                 </div>
 
@@ -833,7 +832,7 @@ export function HistoryView() {
                     type="date"
                     value={filters.dateEnd}
                     onChange={(e) => setFilters((f) => ({ ...f, dateEnd: e.target.value }))}
-                    className="w-full h-9 px-2.5 text-[13px] border border-input rounded-md bg-card"
+                    className="w-full h-9 px-2.5 text-base sm:text-[13px] border border-input rounded-md bg-card max-md:min-h-10"
                   />
                 </div>
 
@@ -845,7 +844,7 @@ export function HistoryView() {
                   <select
                     value={filters.disciplineId}
                     onChange={(e) => setFilters((f) => ({ ...f, disciplineId: e.target.value }))}
-                    className="w-full h-9 px-2.5 text-[13px] border border-input rounded-md bg-card"
+                    className="w-full h-9 px-2.5 text-base sm:text-[13px] border border-input rounded-md bg-card max-md:min-h-10"
                   >
                     <option value="">Todas</option>
                     {disciplines.map((d) => (
@@ -864,7 +863,7 @@ export function HistoryView() {
                   <select
                     value={filters.origin}
                     onChange={(e) => setFilters((f) => ({ ...f, origin: e.target.value }))}
-                    className="w-full h-9 px-2.5 text-[13px] border border-input rounded-md bg-card"
+                    className="w-full h-9 px-2.5 text-base sm:text-[13px] border border-input rounded-md bg-card max-md:min-h-10"
                   >
                     <option value="">Todas as origens</option>
                     <option value="mentor">Nomeia</option>
@@ -884,7 +883,7 @@ export function HistoryView() {
                   <select
                     value={filters.studyType}
                     onChange={(e) => setFilters((f) => ({ ...f, studyType: e.target.value }))}
-                    className="w-full h-9 px-2.5 text-[13px] border border-input rounded-md bg-card"
+                    className="w-full h-9 px-2.5 text-base sm:text-[13px] border border-input rounded-md bg-card max-md:min-h-10"
                   >
                     <option value="">Todos</option>
                     {STUDY_TYPES.map((t) => (
@@ -903,7 +902,7 @@ export function HistoryView() {
                   <select
                     value={filters.technique}
                     onChange={(e) => setFilters((f) => ({ ...f, technique: e.target.value }))}
-                    className="w-full h-9 px-2.5 text-[13px] border border-input rounded-md bg-card"
+                    className="w-full h-9 px-2.5 text-base sm:text-[13px] border border-input rounded-md bg-card max-md:min-h-10"
                   >
                     <option value="">Todos</option>
                     {TECHNIQUES.map((t) => (
@@ -922,7 +921,7 @@ export function HistoryView() {
                   <select
                     value={filters.timeRange}
                     onChange={(e) => setFilters((f) => ({ ...f, timeRange: e.target.value }))}
-                    className="w-full h-9 px-2.5 text-[13px] border border-input rounded-md bg-card"
+                    className="w-full h-9 px-2.5 text-base sm:text-[13px] border border-input rounded-md bg-card max-md:min-h-10"
                   >
                     <option value="">Todos</option>
                     <option value="0-30">Até 30 min</option>
@@ -940,7 +939,7 @@ export function HistoryView() {
                   <select
                     value={filters.focusRange}
                     onChange={(e) => setFilters((f) => ({ ...f, focusRange: e.target.value }))}
-                    className="w-full h-9 px-2.5 text-[13px] border border-input rounded-md bg-card"
+                    className="w-full h-9 px-2.5 text-base sm:text-[13px] border border-input rounded-md bg-card max-md:min-h-10"
                   >
                     <option value="">Todos</option>
                     <option value="0-49">0–49%</option>
@@ -982,7 +981,7 @@ export function HistoryView() {
         <Metric label="Tempo de estudo" value={formatDurationMinutes(totalMinutes)} />
         <Metric
           label="Desempenho"
-          value={accuracy === null ? "—" : `${accuracy}%`}
+          value={formatPercentOrDash(accuracy, totalAnswered > 0)}
           hint={`${pluralize(totalCorrect, "acerto", "acertos")} · ${pluralize(totalWrong > 0 ? totalWrong : 0, "erro", "erros")}`}
         />
         {viewMode === "list" ? (
@@ -1176,8 +1175,9 @@ export function HistoryView() {
                         ? STUDY_TYPES.find((t) => t.value === session.study_type)?.label ||
                           session.study_type
                         : null
-                      const questionsAnswered = Number(session.metadata?.["questions_answered"] || 0)
-                      const flashcardsReviewed = Number(session.metadata?.["flashcards_reviewed"] || 0)
+                      const sessionQuestions = sessionQuestionTotals(session.metadata)
+                      const questionsAnswered = sessionQuestions.answered
+                      const flashcardsReviewed = clampCount(session.metadata?.["flashcards_reviewed"])
                       return (
                         <li
                           key={session.id}
@@ -1211,10 +1211,10 @@ export function HistoryView() {
                                     )}`
                                   : null,
                                 questionsAnswered > 0
-                                  ? `Questões ${Number(session.metadata?.["questions_correct"] || 0)}/${questionsAnswered}`
+                                  ? `Questões ${sessionQuestions.correct}/${questionsAnswered}`
                                   : null,
                                 flashcardsReviewed > 0
-                                  ? `Flashcards ${flashcardsReviewed} (${pluralize(Number(session.metadata?.["flashcards_correct"] || 0), "acerto", "acertos")})`
+                                  ? `Flashcards ${flashcardsReviewed} (${pluralize(Math.min(flashcardsReviewed, clampCount(session.metadata?.["flashcards_correct"])), "acerto", "acertos")})`
                                   : null,
                               ]
                                 .filter(Boolean)
@@ -1235,7 +1235,7 @@ export function HistoryView() {
                           <span className="hidden sm:block text-xs tabular-nums text-muted-foreground text-right">
                             {session.metadata?.["focus_percentage"] !== null &&
                             session.metadata?.["focus_percentage"] !== undefined
-                              ? `Foco ${String(session.metadata["focus_percentage"]).replace(".", ",")}%`
+                              ? `Foco ${formatPercentOrDash(Math.min(100, clampCount(session.metadata["focus_percentage"])))}`
                               : "—"}
                           </span>
 
@@ -1245,7 +1245,7 @@ export function HistoryView() {
                                 <button
                                   type="button"
                                   onClick={() => void handleEditSession(session)}
-                                  className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-muted transition-colors"
+                                  className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-muted transition-colors max-md:h-10 max-md:w-10"
                                   title="Editar"
                                   aria-label="Editar registro"
                                 >
@@ -1255,7 +1255,7 @@ export function HistoryView() {
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteSession(session.id)}
-                                  className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground/70 hover:text-destructive hover:bg-destructive/10 transition-colors"
+                                  className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground/70 hover:text-destructive hover:bg-destructive/10 transition-colors max-md:h-10 max-md:w-10"
                                   title="Excluir"
                                   aria-label="Excluir registro"
                                 >

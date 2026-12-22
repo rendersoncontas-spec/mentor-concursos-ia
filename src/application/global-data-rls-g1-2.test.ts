@@ -320,7 +320,8 @@ describe("G-26 — import de edital atômico e idempotente", () => {
 
   it("25/26/27. action usa RPC atômica; sem persist multi-write; duplicata mapeada", () => {
     const actions = src("src/features/edital-importer/actions.ts")
-    assert.match(actions, /ensureEditalCatalogRows\(supabase, valid\.structure\)/)
+    // A3: autor real acompanha a fase 1 (cota/autoria do catálogo global).
+    assert.match(actions, /ensureEditalCatalogRows\(supabase, valid\.structure, \{/)
     assert.match(actions, /buildConfirmEditalPayload\(/)
     assert.match(actions, /rpc\("confirm_edital_import"/)
     assert.doesNotMatch(actions, /persistEditalImport/)

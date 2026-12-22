@@ -65,14 +65,17 @@ describe("importHistoryChunkAction trata conflito de índice único (importaçã
     assert.match(fnBody, /if \(singleError\.code === "23505"\)\s*\{\s*\n\s*concurrentDuplicates\+\+/)
   })
 
-  it("um erro diferente de 23505 durante a gravação linha a linha ainda falha a ação (não é silenciado)", () => {
+  it("um erro diferente de 23505 sem nenhuma linha gravada ainda falha a ação (não é silenciado)", () => {
     const fnBody = extractFunctionBody(readSource())
-    // Depois do bloco "if (singleError.code === '23505') { ...; continue }",
-    // deve haver um retorno de falha explícito para qualquer outro erro.
+    // Fase A2: sem linha gravada, retry é seguro e o erro continua real;
+    // com linhas já gravadas, vira sucesso parcial nos detalhes (nunca
+    // erro que faça reimportar o arquivo inteiro).
     const idx = fnBody.indexOf('if (singleError.code === "23505")')
     assert.ok(idx !== -1)
-    const after = fnBody.slice(idx, idx + 400)
+    const after = fnBody.slice(idx, idx + 1200)
+    assert.match(after, /if \(insertedHistoryIds\.length === 0\)/)
     assert.match(after, /return \{ success: false, error: `Erro ao gravar histórico: \$\{singleError\.message\}` \}/)
+    assert.match(after, /errorDetails\.push\(\s*`Parte do lote não foi importada:/)
   })
 
   it("o total de 'imported' reflete o que realmente foi inserido (insertedHistoryIds.length), não o tamanho do lote tentado", () => {

@@ -1,9 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import Image from "next/image"
 
 import {
   Award,
+  BookMarked,
   BookOpen,
   BrainCircuit,
   CalendarCheck,
@@ -15,8 +17,10 @@ import {
   ClipboardCheck,
   Clock,
   Compass,
+  Crosshair,
   Filter,
   Flame,
+  History,
   Hourglass,
   Layers,
   ListChecks,
@@ -26,6 +30,7 @@ import {
   Moon,
   Play,
   RotateCcw,
+  Route,
   Search,
   ShieldCheck,
   Sparkles,
@@ -48,10 +53,20 @@ import {
   type AchievementRarity,
 } from "@/domain/achievements/achievements.types"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Metric } from "@/components/ui/metric"
 import { Progress } from "@/components/ui/progress"
 import { pluralize, pluralWord } from "@/lib/plural"
+import {
+  getAchievementEmblem,
+  RARITY_EMBLEM_STYLES,
+} from "./conquistas-emblemas"
 import { cn } from "@/lib/utils"
 
 /** Percentual exibido em pt-BR: 72,5% (inteiro continua inteiro). */
@@ -85,12 +100,17 @@ function AchievementIcon({
   name,
   className,
   unlocked,
+  strokeWidth,
 }: {
   name: string
   className?: string
   unlocked: boolean
+  strokeWidth?: number
 }) {
-  const iconProps = { className: cn("w-6 h-6 shrink-0 transition-transform", className) }
+  const iconProps = {
+    className: cn("w-6 h-6 shrink-0 transition-transform", className),
+    ...(strokeWidth !== undefined ? { strokeWidth } : {}),
+  }
 
   switch (name) {
     case "UserCheck":
@@ -138,6 +158,14 @@ function AchievementIcon({
       return <Layers {...iconProps} />
     case "BookOpen":
       return <BookOpen {...iconProps} />
+    case "BookMarked":
+      return <BookMarked {...iconProps} />
+    case "History":
+      return <History {...iconProps} />
+    case "Route":
+      return <Route {...iconProps} />
+    case "Crosshair":
+      return <Crosshair {...iconProps} />
     case "Sun":
       return <Sun {...iconProps} />
     case "Sunset":
@@ -188,12 +216,6 @@ function getCardBackgroundClass(unlocked: boolean, progressPct: number): string 
   if (unlocked) return "bg-card border-border"
   if (progressPct > 0) return "bg-card border-border"
   return "bg-muted/30 border-border"
-}
-
-function getIconContainerBg(unlocked: boolean, progressPct: number): string {
-  if (unlocked) return "bg-primary/10 text-primary"
-  if (progressPct > 0) return "bg-muted text-foreground"
-  return "bg-muted text-muted-foreground"
 }
 
 function getProgressBarColor(unlocked: boolean, progressPct: number): string {
@@ -535,10 +557,170 @@ const RARITY_LABELS: Record<AchievementRarity, { label: string; class: string }>
   lendaria: { label: "Lendária", class: "bg-accent" },
 }
 
+/**
+ * Medalha realista de cada raridade (public/conquistas/, fundo transparente,
+ * altura 512px). Mapa único: card e modal de celebração leem daqui.
+ */
+export const RARITY_MEDALS: Record<AchievementRarity, string> = {
+  comum: "/conquistas/medalha-comum.webp",
+  rara: "/conquistas/medalha-rara.webp",
+  epica: "/conquistas/medalha-epica.webp",
+  lendaria: "/conquistas/medalha-lendaria.webp",
+}
+
+/** Texto alternativo em português: "Medalha comum", "Medalha lendária"… */
+export function rarityMedalAlt(rarity: AchievementRarity): string {
+  return `Medalha ${RARITY_LABELS[rarity].label.toLowerCase()}`
+}
+
+/**
+ * Medalha realista da raridade com o emblema próprio da conquista no centro
+ * do disco (símbolo + valor gravado, em medalhão metálico com relevo).
+ * O centro do disco fica a ~66% da altura da imagem (fita em cima) nas 4
+ * medalhas. Bloqueada: medalha e emblema em cinza/esmaecidos, com cadeado.
+ */
+function AchievementMedal({
+  def,
+  unlocked,
+  size,
+}: {
+  def: AchievementDefinition
+  unlocked: boolean
+  size: "card" | "modal"
+}) {
+  const emblem = getAchievementEmblem(def)
+  const isModal = size === "modal"
+  return (
+    <div
+      className={cn(
+        "relative flex shrink-0 items-center justify-center",
+        isModal ? "h-44 w-[124px]" : "h-20 w-[58px]",
+      )}
+    >
+      <div
+        className={cn(
+          "relative flex items-center justify-center",
+          !unlocked && "opacity-50 grayscale",
+        )}
+      >
+        <Image
+          src={RARITY_MEDALS[def.rarity]}
+          alt={rarityMedalAlt(def.rarity)}
+          width={332}
+          height={512}
+          loading="lazy"
+          sizes={isModal ? "124px" : "58px"}
+          className={cn("w-auto object-contain", isModal ? "h-44" : "h-20")}
+        />
+        {/* Emblema central: 40% da altura da medalha (32px no card de 80px;
+            maior que isso cobre os louros do disco — conferido em simulação) */}
+        <span
+          aria-hidden
+          style={RARITY_EMBLEM_STYLES[def.rarity]}
+          className={cn(
+            "absolute left-1/2 top-[66%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border",
+            isModal ? "h-[68px] w-[68px] gap-0.5" : "h-8 w-8",
+          )}
+        >
+          <AchievementIcon
+            name={emblem.iconName}
+            unlocked={unlocked}
+            strokeWidth={2.5}
+            className={cn(
+              "drop-shadow-[0_1px_1px_rgba(0,0,0,0.55)]",
+              isModal ? "h-[34px] w-[34px]" : "h-4 w-4",
+            )}
+          />
+          {emblem.engraving && (
+            <span
+              className={cn(
+                "font-bold leading-none tracking-tight [text-shadow:0_1px_1px_rgba(0,0,0,0.55)]",
+                isModal ? "text-sm" : "text-[8px]",
+              )}
+            >
+              {emblem.engraving}
+            </span>
+          )}
+        </span>
+      </div>
+      {!unlocked && (
+        <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
+          <Lock aria-label="Bloqueada" className="h-3.5 w-3.5" />
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Chave do localStorage com as conquistas já celebradas, separada por usuário. */
+export function seenAchievementsStorageKey(userId: string): string {
+  return `conquistas-celebradas:${userId}`
+}
+
+export interface CelebrationPlan {
+  /** Ids desbloqueados nunca vistos neste aparelho: celebrar agora. */
+  celebrateIds: string[]
+  /** Conjunto completo a gravar como "já visto" (união do anterior com o atual). */
+  nextSeenIds: string[]
+  /** true quando ainda não havia registro neste aparelho para este usuário. */
+  firstVisit: boolean
+}
+
+/**
+ * Decide o que celebrar ao abrir /conquistas. Lógica pura (testável sem tela).
+ *
+ * Primeira visita neste aparelho (seenIds === null) NÃO celebra nada: marca
+ * as conquistas atuais como vistas em silêncio. Sem isso, quem já tem 20
+ * conquistas receberia 20 modais de uma vez ao estrear a medalha realista —
+ * a opção menos irritante é celebrar só o que desbloquear daqui para frente.
+ */
+export function planCelebration(
+  seenIds: readonly string[] | null,
+  unlockedIds: readonly string[],
+): CelebrationPlan {
+  const unlocked = [...new Set(unlockedIds)]
+  if (seenIds === null) {
+    return { celebrateIds: [], nextSeenIds: unlocked, firstVisit: true }
+  }
+  const seen = new Set(seenIds)
+  return {
+    celebrateIds: unlocked.filter((id) => !seen.has(id)),
+    nextSeenIds: [...new Set([...seenIds, ...unlocked])],
+    firstVisit: false,
+  }
+}
+
+/** Lê os ids já celebrados; registro ausente ou corrompido = primeira visita. */
+function readSeenAchievementIds(userId: string): string[] | null {
+  try {
+    const raw = window.localStorage.getItem(seenAchievementsStorageKey(userId))
+    if (raw === null) return null
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return null
+    return parsed.filter((id): id is string => typeof id === "string")
+  } catch {
+    return null
+  }
+}
+
+function writeSeenAchievementIds(userId: string, ids: readonly string[]): void {
+  try {
+    window.localStorage.setItem(seenAchievementsStorageKey(userId), JSON.stringify(ids))
+  } catch {
+    // Sem espaço/permissão no aparelho: a celebração pode repetir na próxima
+    // visita, mas a tela de conquistas não pode quebrar por isso.
+  }
+}
+
 export function ConquistasView() {
   const [facts, setFacts] = useState<AchievementsFacts | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Fila do modal de celebração: conquistas desbloqueadas nunca vistas neste
+  // aparelho, mostradas uma por vez. celebrationCheckedFor evita reprocessar
+  // a mesma carga (ex.: renderização dupla) e celebrar duas vezes.
+  const [celebrationQueue, setCelebrationQueue] = useState<AchievementDefinition[]>([])
+  const celebrationCheckedFor = useRef<string | null>(null)
 
   // Filtros
   const [statusFilter, setStatusFilter] = useState<
@@ -552,8 +734,28 @@ export function ConquistasView() {
       setIsLoading(true)
       setLoadError(null)
       const res = await getAchievementsAction()
-      if (res.data) setFacts(res.data)
-      else setLoadError(res.error || "Erro ao carregar conquistas.")
+      if (res.data) {
+        const data = res.data
+        setFacts(data)
+        // Momento do desbloqueio: compara as desbloqueadas com as já
+        // celebradas neste aparelho (localStorage por usuário, sem migração).
+        // Na primeira visita marca tudo como visto sem modal (ver
+        // planCelebration); depois, só o desbloqueio novo celebra. Grava antes
+        // de mostrar: fechar no Esc, no toque fora ou recarregar não repete.
+        const userId = data.userId
+        if (userId && celebrationCheckedFor.current !== userId) {
+          celebrationCheckedFor.current = userId
+          const unlockedIds = ACHIEVEMENTS_LIST.filter(
+            (def) => evaluateAchievement(def, data).unlocked,
+          ).map((def) => def.id)
+          const plan = planCelebration(readSeenAchievementIds(userId), unlockedIds)
+          writeSeenAchievementIds(userId, plan.nextSeenIds)
+          if (plan.celebrateIds.length > 0) {
+            const celebrate = new Set(plan.celebrateIds)
+            setCelebrationQueue(ACHIEVEMENTS_LIST.filter((def) => celebrate.has(def.id)))
+          }
+        }
+      } else setLoadError(res.error || "Erro ao carregar conquistas.")
       setIsLoading(false)
     })()
   }, [])
@@ -567,6 +769,11 @@ export function ConquistasView() {
     if (!facts) return []
     return ACHIEVEMENTS_LIST.map((def) => evaluateAchievement(def, facts))
   }, [facts])
+
+  const celebrating = celebrationQueue[0] ?? null
+  const advanceCelebration = useCallback(() => {
+    setCelebrationQueue((queue) => queue.slice(1))
+  }, [])
 
   // Métricas gerais de progresso
   const totalCount = ACHIEVEMENTS_LIST.length
@@ -688,7 +895,7 @@ export function ConquistasView() {
               aria-label="Buscar conquista"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-8 w-full rounded-md border border-input bg-card pl-8 pr-3 text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-8 w-full rounded-md border border-input bg-card pl-8 pr-3 text-base sm:text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-10"
             />
           </div>
 
@@ -696,7 +903,7 @@ export function ConquistasView() {
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
             aria-label="Filtrar por categoria"
-            className="h-8 shrink-0 rounded-md border border-input bg-card px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-8 shrink-0 rounded-md border border-input bg-card px-2.5 text-base sm:text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-10"
           >
             <option value="todas">Todas as categorias</option>
             {ACHIEVEMENT_CATEGORIES.map((cat) => (
@@ -786,19 +993,10 @@ export function ConquistasView() {
                       {/* Topo do Card: Ícone Semântico + Rarity Badge */}
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          {/* Container do Ícone */}
-                          <div
-                            className={cn(
-                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-md",
-                              getIconContainerBg(unlocked, progressPct),
-                            )}
-                          >
-                            <AchievementIcon
-                              name={def.iconName}
-                              unlocked={unlocked}
-                              className="h-[18px] w-[18px]"
-                            />
-                          </div>
+                          {/* Medalha realista da raridade (80px, cabe no
+                              celular) com o emblema próprio da conquista
+                              no centro; bloqueada em cinza com cadeado. */}
+                          <AchievementMedal def={def} unlocked={unlocked} size="card" />
 
                           <div className="min-w-0 space-y-0.5">
                             {/* Fase E: título em até 2 linhas (antes era cortado com "…") */}
@@ -812,14 +1010,12 @@ export function ConquistasView() {
                           </div>
                         </div>
 
-                        {/* Status Stamp */}
-                        {unlocked ? (
+                        {/* Selo de concluída (bloqueada já tem o cadeado na medalha) */}
+                        {unlocked && (
                           <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-success">
                             <CheckCircle2 aria-hidden className="h-3.5 w-3.5" />
                             Concluída
                           </span>
-                        ) : (
-                          <Lock aria-label="Bloqueada" className="h-4 w-4 shrink-0 text-muted-foreground/60" />
                         )}
                       </div>
 
@@ -864,6 +1060,52 @@ export function ConquistasView() {
           ))}
         </div>
       )}
+
+      {/* Celebração de desbloqueio novo: medalha grande, nome e raridade, uma
+          por vez. Radix cuida de Esc, toque fora, X e foco (devolve ao fechar);
+          sem som e sem animação para quem prefere movimento reduzido. */}
+      <Dialog
+        open={celebrating !== null}
+        onOpenChange={(open) => {
+          if (!open) advanceCelebration()
+        }}
+      >
+        {celebrating && (
+          <DialogContent className="max-w-sm gap-3 text-center motion-reduce:animate-none">
+            <div className="space-y-1">
+              <DialogTitle className="text-center">Conquista desbloqueada!</DialogTitle>
+              <DialogDescription className="text-center">
+                {celebrationQueue.length > 1
+                  ? `Você desbloqueou ${pluralize(celebrationQueue.length, "conquista nova", "conquistas novas")}.`
+                  : "Você desbloqueou uma conquista nova."}
+              </DialogDescription>
+            </div>
+            <div className="mx-auto motion-safe:animate-in motion-safe:zoom-in-95 motion-safe:duration-300">
+              <AchievementMedal def={celebrating} unlocked size="modal" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-base font-semibold leading-snug text-foreground">
+                {celebrating.title}
+              </p>
+              <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span
+                  aria-hidden
+                  className={cn("h-1.5 w-1.5 rounded-full", RARITY_LABELS[celebrating.rarity].class)}
+                />
+                {RARITY_LABELS[celebrating.rarity].label}
+              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {celebrating.description}
+              </p>
+            </div>
+            <Button type="button" autoFocus onClick={advanceCelebration} className="w-full">
+              {celebrationQueue.length > 1
+                ? `Ver próxima (${celebrationQueue.length - 1} ${pluralWord(celebrationQueue.length - 1, "restante", "restantes")})`
+                : "Fechar"}
+            </Button>
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   )
 }

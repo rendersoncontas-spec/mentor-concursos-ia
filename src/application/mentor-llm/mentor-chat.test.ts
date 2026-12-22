@@ -184,12 +184,15 @@ describe("wiring do chat", () => {
     assert.match(panel, /requestMentorChatAction/)
   })
 
-  it("action: servidor, aluno da sessão, suporte bloqueado, nomes das variáveis que faltam", () => {
+  it("action: servidor, aluno da sessão, suporte bloqueado, diagnóstico só piloto/admin (A3)", () => {
     const src = read("src/application/mentor-llm/mentor-chat.action.ts")
     assert.match(src, /^"use server"/)
     assert.match(src, /getEffectiveSessionUser\(supabase\)/)
     assert.match(src, /SUPPORT_MODE/)
-    assert.match(src, /missingMentorAIConfigVars\(\)/)
+    // A3: nomes de variáveis só pelo caminho restrito (piloto/admin), nunca
+    // a lista crua para qualquer chamador.
+    assert.match(src, /mentorAIDiagnosticMissingVars\(viewer\)/)
+    assert.doesNotMatch(src, /missingMentorAIConfigVars/)
     assert.doesNotMatch(src, /\.(insert|update|upsert|delete)\(/)
   })
 

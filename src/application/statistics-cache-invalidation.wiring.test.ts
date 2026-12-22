@@ -151,4 +151,36 @@ describe("Invalidação do cache de Estatísticas (statistics-center.action.ts) 
       "onRevalidate deve invalidar o cache de Estatísticas com o usuário efetivo",
     )
   })
+
+  it("switchActiveTargetAction (dashboard) invalida o cache ao trocar de concurso (A1 fechamento)", () => {
+    // O payload é do concurso ativo (disciplinas/edital/plano dele): sem
+    // invalidar, Estatísticas/Mentor serviam o concurso anterior por 5 min.
+    const source = readSource("src/application/dashboard/target.action.ts")
+    assert.ok(
+      source.includes('import { invalidateStatisticsCenterCache } from "@/application/study-analytics/statistics-center.action"'),
+      "target.action.ts deve importar invalidateStatisticsCenterCache",
+    )
+    const start = source.indexOf("export async function switchActiveTargetAction")
+    assert.notEqual(start, -1)
+    const body = source.slice(start)
+    const activateAt = body.indexOf("is_active: true")
+    const invalidateAt = body.indexOf("await invalidateStatisticsCenterCache(effectiveUserId)")
+    assert.ok(activateAt !== -1 && invalidateAt > activateAt, "invalidação deve vir depois de ativar o novo concurso")
+  })
+
+  it("cache é chaveado por usuário + concurso ativo e a invalidação apaga todas as chaves do usuário (A1 fechamento)", () => {
+    // Outros caminhos também mudam o concurso ativo (criar/ativar/
+    // arquivar/excluir em concurso.action.ts): a chave composta protege
+    // todos, sem quebrar o cache legítimo dentro do mesmo concurso.
+    const source = readSource("src/application/study-analytics/statistics-center.action.ts")
+    assert.match(source, /function statisticsCacheKey\(userId: string, activeTargetId: string \| null\)/)
+    assert.match(source, /statisticsCacheKey\(effectiveUserId, activeTarget\?\.id \?\? null\)/)
+    assert.match(source, /cache\.get\(cacheKey\)/)
+    assert.match(source, /cache\.set\(cacheKey, \{ at: nowMs, payload \}\)/)
+    assert.doesNotMatch(source, /cache\.(get|set)\(effectiveUserId\)/)
+    assert.match(source, /key\.startsWith\(prefix\)/)
+    // Sem ler o concurso ativo, o cache não é nem lido nem gravado.
+    assert.match(source, /const cacheKey = activeTargetError\s*\? null/)
+    assert.match(source, /if \(integro && cacheKey\)/)
+  })
 })

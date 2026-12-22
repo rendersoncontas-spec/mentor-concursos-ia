@@ -8,6 +8,13 @@ import * as Sentry from "@sentry/nextjs"
 import { z } from "zod"
 
 import { createClient } from "@/infrastructure/supabase/server"
+import {
+  isMainStudySourceCorrupted,
+  MAIN_STUDY_SOURCE_CORRUPTED_ERROR,
+} from "@/application/edital/main-study-source-cas"
+import { getUserRole } from "@/application/admin/auth-guard"
+import { CatalogQuotaError } from "@/application/topic-catalog/catalog-quota.service"
+import { isCatalogModerator } from "@/domain/topic-catalog/catalog-quota"
 import { matchDraftToCatalog } from "@/features/edital-importer/lib/matcher"
 import { buildConfirmEditalPayload, ensureEditalCatalogRows } from "@/features/edital-importer/lib/persist"
 import { structureEditalText } from "@/features/edital-importer/lib/structurer"
@@ -184,15 +191,28 @@ export async function confirmEditalImportAction(
 
     const { data: target } = await supabase
       .from("user_targets")
-      .select("id")
+      .select("id, main_study_source")
       .eq("id", valid.targetId)
       .eq("user_id", user.id)
       .maybeSingle()
     if (!target) return { success: false, error: "Concurso alvo não encontrado." }
 
+    // A2: a RPC mescla os tópicos no customEdital do mesmo JSON. Se ele
+    // estiver corrompido, importar sobrescreveria meta + tópicos com {}
+    // — bloqueia antes de qualquer escrita (a RPC reforça com trava de
+    // linha + exceção na migration 20261222_a2_edital_import_cas.sql).
+    if (isMainStudySourceCorrupted(target.main_study_source)) {
+      return { success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR }
+    }
+
     // G1.2 (G-26) — Fase 1 (idempotente, só catálogo global): resolve/cria
     // disciplines/topics/subtopics sem escrever dado de usuário.
-    const catalog = await ensureEditalCatalogRows(supabase, valid.structure)
+    // A3: autor real para cota/autoria das linhas globais novas.
+    const operatorRole = await getUserRole(supabase, user.id)
+    const catalog = await ensureEditalCatalogRows(supabase, valid.structure, {
+      userId: user.id,
+      exempt: isCatalogModerator(operatorRole),
+    })
     if (catalog.structure.length === 0) {
       return { success: false, error: "Nenhuma disciplina válida para importar." }
     }
@@ -218,6 +238,9 @@ export async function confirmEditalImportAction(
       }
       if (message.includes("g12_invalid_payload")) {
         return { success: false, error: "Dados inválidos para importação." }
+      }
+      if (message.includes("a2_main_study_source_corrupted")) {
+        return { success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR }
       }
       throw new Error(message || "Falha na confirmação do edital.")
     }
@@ -255,6 +278,12 @@ export async function confirmEditalImportAction(
       stats,
     }
   } catch (error) {
+    // A3: cota do catálogo estourada é recusa explicada, não erro genérico.
+    // Nada do concurso foi gravado (a RPC nem foi chamada); linhas globais
+    // já criadas são reaproveitadas no retry.
+    if (error instanceof CatalogQuotaError) {
+      return { success: false, error: error.message }
+    }
     Sentry.captureException(error, { extra: { feature: FEATURE, step: "confirm" } })
     return { success: false, error: "Erro ao importar o edital. Tente novamente." }
   }

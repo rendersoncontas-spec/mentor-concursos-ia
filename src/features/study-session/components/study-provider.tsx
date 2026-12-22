@@ -155,6 +155,8 @@ interface StudyContextType {
     /** Item 11 P2: o que foi registrado, para a confirmação pós-salvamento
      * (a sessão ativa já foi limpa quando a tela de confirmação aparece). */
     summary?: SavedSessionSummary | undefined
+    /** Fase A2: sucesso parcial — estudo gravado, falha posterior como aviso. */
+    warning?: string | null | undefined
   }>
   isCentralOpen: boolean
   setIsCentralOpen: (open: boolean) => void
@@ -823,6 +825,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           historyId: res.historyId ?? undefined,
           session: res.session as Record<string, unknown> | undefined,
           summary,
+          warning: res.warning ?? res.cycleSyncError ?? null,
         }
       } finally {
         isFinalizingRef.current = false

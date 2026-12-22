@@ -543,7 +543,7 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
                     key={theme.id}
                     onClick={() => handleColorChange(theme.id)}
                     className={cn(
-                      "w-3.5 h-3.5 rounded-full transition-transform border border-black/10",
+                      "relative w-3.5 h-3.5 rounded-full transition-transform border border-black/10 max-md:after:absolute max-md:after:-inset-3 max-md:after:content-['']",
                       theme.dot,
                       noteColor === theme.id && "ring-2 ring-primary ring-offset-1 scale-110"
                     )}
@@ -626,7 +626,7 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
                 placeholder="Buscar anotações ou tags..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-black/5 border border-black/10 focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full pl-8 pr-3 py-1.5 text-base sm:text-xs rounded-xl bg-black/5 border border-black/10 focus:outline-none focus:ring-1 focus:ring-primary max-md:min-h-10"
               />
             </div>
             <button
@@ -715,7 +715,7 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
               placeholder="Título da anotação..."
               value={noteTitle}
               onChange={(e) => handleTitleChange(e.target.value)}
-              className="w-full bg-transparent font-semibold text-base border-none focus:outline-none placeholder:opacity-40 leading-tight"
+              className="w-full bg-transparent font-semibold text-base border-none focus:outline-none placeholder:opacity-40 leading-tight max-md:min-h-10"
             />
           </div>
 
@@ -732,7 +732,7 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
                     setNoteDiscipline(e.target.value)
                     triggerAutoSave({ discipline_name: e.target.value.trim() || null })
                   }}
-                  className="w-full bg-transparent focus:outline-none placeholder:opacity-50 text-xs font-semibold"
+                  className="w-full bg-transparent focus:outline-none placeholder:opacity-50 text-base sm:text-xs font-semibold max-md:min-h-10"
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -750,7 +750,7 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
                       .map((t) => (t.startsWith("#") ? t : `#${t}`))
                     triggerAutoSave({ tags })
                   }}
-                  className="w-full bg-transparent focus:outline-none placeholder:opacity-50 text-xs"
+                  className="w-full bg-transparent focus:outline-none placeholder:opacity-50 text-base sm:text-xs max-md:min-h-10"
                 />
               </div>
             </div>

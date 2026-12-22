@@ -4,7 +4,8 @@ import Link from "next/link"
 import { RegisterForm } from "@/features/auth/components/register-form"
 
 export const metadata: Metadata = {
-  title: "Cadastro — NomeIA",
+  // A4: o template do layout raiz monta "Cadastro | NomeIA".
+  title: "Cadastro",
   description: "Crie sua conta no NomeIA e organize sua preparação rumo à nomeação.",
 }
 

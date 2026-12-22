@@ -1,7 +1,28 @@
 import { getDayInSaoPaulo, daysAgoKeyInSaoPaulo } from "@/lib/sao-paulo"
 
+/**
+ * Cast seguro de campo numérico vindo de metadata JSON (A0 item 4):
+ * questions_answered/questions_correct podem estar gravados como
+ * "abc", null, objeto, NaN ou negativo. Número finito >= 0 e string
+ * numérica simples passam pelo valor; qualquer outra coisa vira 0
+ * (ignorado), sem propagar NaN para totais, ordenação ou exibição.
+ * Mesma semântica de safeRankingNumber do ranking-engine.
+ */
+export function safeMetadataNumber(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value > 0 ? value : 0
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) return 0
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  }
+  return 0
+}
+
 export function formatMinutesToHours(minutes: number): string {
-  if (minutes <= 0) return "0min"
+  if (!Number.isFinite(minutes) || minutes <= 0) return "0min"
   if (minutes < 60) return `${minutes}min`
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
@@ -81,9 +102,17 @@ export function computeStreaksFromDates(
   if (dateStrings.length === 0) return { currentStreak: 0, longestStreak: 0 }
 
   // Extrai dias únicos (chave "YYYY-MM-DD" no fuso de São Paulo) em ordem
-  // decrescente (mais recente primeiro).
+  // decrescente (mais recente primeiro). A1: dia futuro não conta — antes
+  // uma sessão de amanhã virava o dia mais recente, a sequência atual não
+  // reconhecia hoje/ontem e caía para 0 (ranking 0 × Dashboard 2), além
+  // de inflar o recorde. Mesma definição das outras telas: sequência de
+  // dias estudados consecutivos terminando hoje ou ontem (SP).
   const uniqueDays = Array.from(
-    new Set(dateStrings.map((ds) => getDayInSaoPaulo(ds)).filter((key) => key.length > 0)),
+    new Set(
+      dateStrings
+        .map((ds) => getDayInSaoPaulo(ds))
+        .filter((key) => key.length > 0 && key <= todayKey),
+    ),
   )
     .sort()
     .reverse()

@@ -35,6 +35,7 @@ import {
   todayKeyInSaoPaulo,
 } from "@/lib/sao-paulo"
 
+import { normalizeReviewName } from "./auto-review"
 import { formatDueDistance, retentionFromGrades, reviewBucketOf } from "./review-queue"
 import * as repo from "./review.repository"
 
@@ -86,9 +87,13 @@ function toView(
   }
 }
 
-async function toViews(supabase: Supabase, items: ReviewItem[]): Promise<ReviewItemView[]> {
+async function toViews(
+  supabase: Supabase,
+  items: ReviewItem[],
+  userId?: string,
+): Promise<ReviewItemView[]> {
   if (items.length === 0) return []
-  const names = await repo.resolveNames(supabase, items)
+  const names = await repo.resolveNames(supabase, items, userId)
   return items.map((item) => toView(item, names))
 }
 
@@ -146,10 +151,10 @@ export async function getReviewsOverview(
   // novas), cada um já ordenado por vencimento e id no banco.
   const due = [...overdue, ...today, ...newItems].slice(0, repo.LIST_LIMIT)
   const [dueViews, upcomingViews, suspendedViews, archivedViews] = await Promise.all([
-    toViews(supabase, due),
-    toViews(supabase, upcoming),
-    toViews(supabase, suspended),
-    toViews(supabase, archived),
+    toViews(supabase, due, userId),
+    toViews(supabase, upcoming, userId),
+    toViews(supabase, suspended, userId),
+    toViews(supabase, archived, userId),
   ])
 
   // Só faz sentido anunciar a próxima revisão quando não há fila para agora.
@@ -207,14 +212,14 @@ export async function addEditalContentToReview(
   nowIso: string,
   scheduler: ReviewScheduler = reviewScheduler,
 ): Promise<AddToReviewResult> {
-  const source = await repo.resolveEditalSource(supabase, sourceType, sourceId)
+  const source = await repo.resolveEditalSource(supabase, sourceType, sourceId, userId)
   if (!source) {
     return { item: null, alreadyExisted: false, error: "Conteúdo não encontrado no edital." }
   }
 
   const existing = await repo.findItemBySource(supabase, userId, sourceType, sourceId)
   if (existing) {
-    const views = await toViews(supabase, [existing])
+    const views = await toViews(supabase, [existing], userId)
     return { item: views[0] ?? null, alreadyExisted: true, error: null }
   }
 
@@ -237,7 +242,7 @@ export async function addEditalContentToReview(
     return { item: null, alreadyExisted: false, error: inserted.error ?? "Erro ao adicionar à revisão." }
   }
 
-  const views = await toViews(supabase, [inserted.item])
+  const views = await toViews(supabase, [inserted.item], userId)
   return { item: views[0] ?? null, alreadyExisted: false, error: null }
 }
 
@@ -250,7 +255,7 @@ async function buildCard(
   todayKey: string,
   scheduler: ReviewScheduler,
 ): Promise<ReviewCard> {
-  const [view] = await toViews(supabase, [item])
+  const [view] = await toViews(supabase, [item], item.userId)
   const forecast = scheduler.forecast(item.memory, nowIso, DEFAULT_DESIRED_RETENTION)
   return {
     itemId: item.id,
@@ -379,8 +384,42 @@ export interface AnswerOutcome {
 }
 
 /**
- * Registra a resposta: agenda (FSRS) → grava o item (controle otimista) →
- * grava o evento (idempotente) → atualiza o contador da sessão.
+ * Contador da sessão = quantos eventos ela tem (sempre o número real).
+ *
+ * Fase I.5 (A3/M4): se a contagem não puder ser lida, NÃO gravamos nada.
+ * Antes, erro virava 0 e esse 0 era persistido em
+ * `review_sessions.items_answered` — a resposta ficava no histórico e a
+ * sessão dizia "0 respondidas". Mantendo o valor anterior, a próxima
+ * resposta (ou o retry idempotente) corrige o número, porque ele é sempre
+ * recontado a partir dos eventos.
+ */
+async function refreshSessionCounter(
+  supabase: Supabase,
+  userId: string,
+  sessionId: string,
+): Promise<void> {
+  const answered = await repo.countSessionAnswers(supabase, userId, sessionId)
+  if (answered !== null) {
+    await repo.setSessionAnswered(supabase, userId, sessionId, answered)
+  }
+}
+
+/**
+ * Registra a resposta de forma idempotente (A0 item 2).
+ *
+ * Caminho principal: RPC transacional — memória FSRS, evento e contador na
+ * mesma transação, com trava por clientOperationId. Retry com a mesma
+ * operação devolve `duplicate` sem avançar o FSRS de novo, mesmo se a
+ * primeira tentativa caiu no meio (ou comitou tudo, ou nada).
+ *
+ * Fallback enquanto a migration da RPC não for aplicada: grava a memória
+ * com CAS por review_count e depois o evento; se o evento falhar, COMPENSA
+ * restaurando a memória anterior (CAS pelo novo review_count) antes de
+ * devolver o erro — assim o retry com o mesmo clientOperationId aplica a
+ * resposta uma única vez, em vez de avançar sobre o item já avançado.
+ * O resíduo desse caminho (processo morre entre memória e evento, ou a
+ * própria compensação falha) só a transação elimina; por isso a migration
+ * continua necessária.
  */
 export async function answerReviewCard(
   supabase: Supabase,
@@ -395,9 +434,13 @@ export async function answerReviewCard(
     return { duplicate: false, conflict: false, session: null, error: "Sessão de revisão não está aberta." }
   }
 
-  // 1. Idempotência: a mesma operação nunca é aplicada duas vezes.
+  // 1. Idempotência: a mesma operação nunca é aplicada duas vezes. O
+  // contador é recontado aqui também: se a tentativa original gravou o
+  // evento e caiu antes de atualizar a sessão, o retry corrige o número
+  // em vez de devolver o estado velho.
   const already = await repo.findEventByOperation(supabase, userId, input.clientOperationId)
   if (already) {
+    await refreshSessionCounter(supabase, userId, input.sessionId)
     return {
       duplicate: true,
       conflict: false,
@@ -420,9 +463,32 @@ export async function answerReviewCard(
     desiredRetention: DEFAULT_DESIRED_RETENTION,
   })
 
-  // 3. Controle otimista: só grava se o item ainda estiver no estado que lemos.
-  const applied = await repo.applyMemory(supabase, userId, item.id, item.memory.reps, memory, nowIso)
-  if (!applied) {
+  // 3. Gravação atômica (RPC): memória + evento na mesma transação.
+  const atomic = await repo.applyReviewAnswerAtomically(supabase, {
+    userId,
+    itemId: item.id,
+    sessionId: input.sessionId,
+    expectedReps: item.memory.reps,
+    memory,
+    event,
+    durationSeconds: input.durationSeconds,
+    clientOperationId: input.clientOperationId,
+    nowIso,
+  })
+
+  if (atomic.status === "duplicate") {
+    // A mesma operação já comitou (retry ou corrida): nada avança de novo.
+    await refreshSessionCounter(supabase, userId, input.sessionId)
+    return {
+      duplicate: true,
+      conflict: false,
+      session: await sessionState(supabase, userId, input.sessionId, window, nowIso, scheduler),
+      error: null,
+    }
+  }
+  if (atomic.status === "conflict") {
+    // Outra resposta (outra operação) chegou primeiro: sem evento nosso,
+    // sem sobrescrever o agendamento dela; o cliente recarrega a fila.
     return {
       duplicate: false,
       conflict: true,
@@ -430,33 +496,111 @@ export async function answerReviewCard(
       error: null,
     }
   }
-
-  // 4. Evento imutável. Se outra requisição gravou a mesma operação no meio,
-  // o índice único acusa e tratamos como repetição (sem segundo evento).
-  const inserted = await repo.insertEvent(supabase, {
-    userId,
-    itemId: item.id,
-    sessionId: input.sessionId,
-    event,
-    durationSeconds: input.durationSeconds,
-    clientOperationId: input.clientOperationId,
-  })
-  if (inserted.error) return { duplicate: false, conflict: false, session: null, error: inserted.error }
-
-  // 5. Contador da sessão = quantos eventos ela tem (sempre o número real).
-  //
-  // Fase I.5 (A3/M4): se a contagem não puder ser lida, NÃO gravamos nada. Antes,
-  // erro virava 0 e esse 0 era persistido em `review_sessions.items_answered` —
-  // a resposta do aluno ficava registrada no histórico e a sessão dizia "0
-  // respondidas". Mantendo o valor anterior, a próxima resposta corrige o número
-  // (ele é sempre recontado a partir dos eventos).
-  const answered = await repo.countSessionAnswers(supabase, userId, input.sessionId)
-  if (answered !== null) {
-    await repo.setSessionAnswered(supabase, userId, input.sessionId, answered)
+  if (atomic.status === "error") {
+    // A transação foi desfeita (ou o resultado é ambíguo): repetir a mesma
+    // operação é seguro, porque a trava de idempotência reconhece o retry.
+    return { duplicate: false, conflict: false, session: null, error: atomic.error }
   }
 
+  let duplicate = false
+
+  if (atomic.status === "unavailable") {
+    // 4. Fallback sem a migration da RPC: memória com controle otimista
+    // (só grava se o item ainda estiver no estado que lemos) e depois o
+    // evento imutável, com compensação se o evento falhar.
+    const applied = await repo.applyMemory(
+      supabase,
+      userId,
+      item.id,
+      item.memory.reps,
+      memory,
+      nowIso,
+    )
+    if (!applied) {
+      // Perder o CAS para a MESMA operação (duplo clique em paralelo) é
+      // repetição, não conflito: o vencedor já gravou o evento.
+      const raced = await repo.findEventByOperation(supabase, userId, input.clientOperationId)
+      if (raced) {
+        await refreshSessionCounter(supabase, userId, input.sessionId)
+        return {
+          duplicate: true,
+          conflict: false,
+          session: await sessionState(supabase, userId, input.sessionId, window, nowIso, scheduler),
+          error: null,
+        }
+      }
+      return {
+        duplicate: false,
+        conflict: true,
+        session: await sessionState(supabase, userId, input.sessionId, window, nowIso, scheduler),
+        error: null,
+      }
+    }
+
+    const inserted = await repo.insertEvent(supabase, {
+      userId,
+      itemId: item.id,
+      sessionId: input.sessionId,
+      event,
+      durationSeconds: input.durationSeconds,
+      clientOperationId: input.clientOperationId,
+    })
+    duplicate = inserted.duplicate
+
+    if (inserted.error) {
+      // O insert pode ter comitado apesar do erro (resposta perdida no
+      // caminho): se o evento existe, a resposta está completa e NÃO se
+      // compensa nada.
+      const committed = await repo.findEventByOperation(
+        supabase,
+        userId,
+        input.clientOperationId,
+      )
+      if (!committed) {
+        // Compensação: restaura a memória anterior com CAS pelo novo
+        // review_count. Sem isso, o retry com o mesmo clientOperationId
+        // agendaria de novo sobre o item já avançado (resposta aplicada
+        // duas vezes, um evento só). Com a memória restaurada, o retry
+        // aplica a resposta exatamente uma vez.
+        const rolledBack = await repo.applyMemory(
+          supabase,
+          userId,
+          item.id,
+          memory.reps,
+          item.memory,
+          item.updatedAt || nowIso,
+        )
+        if (!rolledBack) {
+          // Resíduo do caminho sem transação: a memória avançou, o evento
+          // não existe e nem a compensação entrou (outra resposta por cima
+          // ou falha de escrita). Reenviar a mesma operação avançaria de
+          // novo, então o erro diz isso explicitamente em vez de convidar
+          // ao retry. A RPC elimina este cenário.
+          console.error(
+            "[Revisões] Evento falhou e a compensação da memória também:",
+            inserted.error,
+          )
+          return {
+            duplicate: false,
+            conflict: false,
+            session: null,
+            error:
+              "A resposta avançou o agendamento, mas o histórico não foi registrado. Não reenvie esta resposta; recarregue a fila de revisão.",
+          }
+        }
+        return { duplicate: false, conflict: false, session: null, error: inserted.error }
+      }
+      duplicate = true
+    }
+  }
+
+  // 5. Contador da sessão recontado dos eventos (ver refreshSessionCounter).
+  // Na RPC ele já foi atualizado dentro da transação; recontar aqui mantém
+  // os dois caminhos com o mesmo número real, sem depender disso.
+  await refreshSessionCounter(supabase, userId, input.sessionId)
+
   return {
-    duplicate: inserted.duplicate,
+    duplicate,
     conflict: false,
     session: await sessionState(supabase, userId, input.sessionId, window, nowIso, scheduler),
     error: null,
@@ -829,6 +973,8 @@ export interface ReviewCatalogTopic {
   id: string
   name: string
   inReview: boolean
+  /** A2: "custom" = tópico do customEdital do concurso ativo (criado/importado pelo aluno). */
+  origin?: "catalog" | "custom"
   subtopics: { id: string; name: string; inReview: boolean }[]
 }
 
@@ -855,8 +1001,18 @@ export async function getReviewCatalog(
     loadError: true,
   }
 
-  const disciplines = await repo.listUserDisciplines(supabase, userId)
-  if (disciplines === null) return failed
+  const userDisciplines = await repo.listUserDisciplines(supabase, userId)
+  if (userDisciplines === null) return failed
+
+  // A2: disciplina que só existe no customEdital do concurso ativo também
+  // entra no seletor — senão os tópicos do aluno dela nunca apareceriam.
+  const active = await repo.loadActiveCustomEdital(supabase, userId)
+  const knownIds = new Set(userDisciplines.map((d) => d.id))
+  const customOnlyIds = Object.keys(active?.customEdital ?? {}).filter((id) => !knownIds.has(id))
+  const disciplines = [
+    ...userDisciplines,
+    ...(await repo.listDisciplinesByIds(supabase, customOnlyIds)),
+  ].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
 
   const selected = disciplineId ?? disciplines[0]?.id ?? null
   if (!selected) return { disciplines, disciplineId: null, topics: [], loadError: false }
@@ -865,19 +1021,42 @@ export async function getReviewCatalog(
   if (tree === null) return failed
   const existing = await repo.listExistingSourceIds(supabase, userId, selected)
 
+  const catalogTopics: ReviewCatalogTopic[] = tree.map((topic) => ({
+    id: topic.id,
+    name: topic.name,
+    inReview: existing.has(topic.id),
+    origin: "catalog" as const,
+    subtopics: topic.subtopics.map((sub) => ({
+      id: sub.id,
+      name: sub.name,
+      inReview: existing.has(sub.id),
+    })),
+  }))
+
+  // A2: "Adicionar tópico" também lista os tópicos do aluno no customEdital
+  // do concurso ativo — antes só o catálogo global aparecia e quem montou o
+  // próprio edital (ex.: PRF) não achava os tópicos dele aqui. Sem duplicar:
+  // id ou nome normalizado já presente no catálogo não entra de novo.
+  const seenIds = new Set(catalogTopics.map((t) => t.id))
+  const seenNames = new Set(catalogTopics.map((t) => normalizeReviewName(t.name)))
+  const customTopics: ReviewCatalogTopic[] = []
+  for (const topic of active?.customEdital[selected] ?? []) {
+    if (seenIds.has(topic.id) || seenNames.has(normalizeReviewName(topic.title))) continue
+    seenIds.add(topic.id)
+    seenNames.add(normalizeReviewName(topic.title))
+    customTopics.push({
+      id: topic.id,
+      name: topic.title,
+      inReview: existing.has(topic.id),
+      origin: "custom",
+      subtopics: [],
+    })
+  }
+
   return {
     disciplines,
     disciplineId: selected,
     loadError: false,
-    topics: tree.map((topic) => ({
-      id: topic.id,
-      name: topic.name,
-      inReview: existing.has(topic.id),
-      subtopics: topic.subtopics.map((sub) => ({
-        id: sub.id,
-        name: sub.name,
-        inReview: existing.has(sub.id),
-      })),
-    })),
+    topics: [...customTopics, ...catalogTopics],
   }
 }

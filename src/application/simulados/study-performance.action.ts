@@ -5,6 +5,7 @@ import { loadDisciplineIdentity } from "@/application/disciplines/discipline-ide
 import { createClient } from "@/infrastructure/supabase/server"
 import { fetchAllPagesInParallel, type PageResult } from "@/lib/parallel-pagination"
 import { startOfDayInSaoPauloMs, todayKeyInSaoPaulo } from "@/lib/sao-paulo"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 
 import { getSimuladoRecordsAction } from "./simulado-records.actions"
 import {
@@ -89,6 +90,7 @@ export async function getStudyPerformanceAction(
       error: null,
     }
   } catch (e) {
-    return { data: null, error: (e as { message?: string })?.message ?? "Erro ao analisar estudo e desempenho." }
+    logServerError("getStudyPerformanceAction", e)
+    return { data: null, error: safeErrorMessage(e, "Erro ao analisar estudo e desempenho.") }
   }
 }

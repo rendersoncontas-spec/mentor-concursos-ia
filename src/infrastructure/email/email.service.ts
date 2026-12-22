@@ -1,3 +1,9 @@
+import { hasControlChars, normalizeEmailInput, normalizeFromAddress } from "./email-address"
+import {
+  EMAIL_RECIPIENT_RATE_LIMITS,
+  hashRateLimitKey,
+  sharedEmailRateLimiter,
+} from "./email-rate-limit"
 import {
   getImportCompletedEmailTemplate,
   getStudyReminderEmailTemplate,
@@ -12,167 +18,168 @@ import type {
   StudyReminderDetails,
   WeeklySummaryStats,
 } from "./email.types"
-import {
-  getAppUrl,
-  getDefaultFromEmail,
-  getResendClient,
-  getResendDiagnosticInfo,
-  isResendConfigured,
-} from "./resend.client"
-
-// Rate limit em memória: máximo de 5 e-mails por destinatário a cada 60 segundos
-const rateLimitMap = new Map<string, number[]>()
-const RATE_LIMIT_WINDOW_MS = 60 * 1000
-const RATE_LIMIT_MAX_EMAILS = 5
-
-// Idempotência / Prevenção de duplo clique (30 segundos)
-const idempotencyMap = new Map<string, { timestamp: number; result: SendEmailResult }>()
-const IDEMPOTENCY_WINDOW_MS = 30 * 1000
-
-function maskEmail(email: string): string {
-  if (!email || !email.includes("@")) return "***@***"
-  const [user, domain] = email.split("@")
-  let maskedUser = "***"
-  if (user) maskedUser = user.length > 2 ? `${user.slice(0, 2)}***` : `${user}***`
-  return `${maskedUser}@${domain}`
-}
-
-function checkRateLimit(recipient: string): boolean {
-  const now = Date.now()
-  const timestamps = rateLimitMap.get(recipient) || []
-  const recentTimestamps = timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS)
-
-  if (recentTimestamps.length >= RATE_LIMIT_MAX_EMAILS) {
-    return false
-  }
-
-  recentTimestamps.push(now)
-  rateLimitMap.set(recipient, recentTimestamps)
-  return true
-}
-
-function cleanupMaps() {
-  const now = Date.now()
-  for (const [key, value] of idempotencyMap.entries()) {
-    if (now - value.timestamp > IDEMPOTENCY_WINDOW_MS) {
-      idempotencyMap.delete(key)
-    }
-  }
-}
+import { getAppUrl, getDefaultFromEmail, getResendClient, isResendConfigured } from "./resend.client"
 
 /**
- * Envia um e-mail transacional via Resend com tratamento centralizado de erros,
- * rate limit, logs estruturados e proteção contra duplicidade.
+ * A3 — envio transacional com rate limit por destinatário (todos os
+ * destinatários, não só o primeiro), validação de cabeçalhos (sem
+ * injeção de CRLF em assunto/remetente/destinatário) e logs sem PII:
+ * nenhum log contém e-mail (nem mascarado), nome, assunto, conteúdo ou
+ * mensagem crua do provedor — só categoria, código e duração.
  */
-export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
-  cleanupMaps()
 
-  const toAddress = Array.isArray(options.to) ? options.to[0] : options.to
-  if (!toAddress) {
+const MAX_RECIPIENTS = 5
+const MAX_SUBJECT_LENGTH = 200
+const MAX_HTML_LENGTH = 256 * 1024
+const MAX_TEXT_LENGTH = 64 * 1024
+
+// Idempotência / prevenção de duplo clique (30 segundos). A chave é
+// guardada só como hash: nunca contém destinatário nem assunto em claro.
+const idempotencyMap = new Map<string, { timestamp: number; result: SendEmailResult }>()
+const IDEMPOTENCY_WINDOW_MS = 30 * 1000
+const MAX_IDEMPOTENCY_KEYS = 10_000
+
+function cleanupIdempotencyMap(now: number) {
+  for (const [key, value] of idempotencyMap) {
+    if (now - value.timestamp > IDEMPOTENCY_WINDOW_MS) idempotencyMap.delete(key)
+  }
+  while (idempotencyMap.size > MAX_IDEMPOTENCY_KEYS) {
+    const oldest = idempotencyMap.keys().next().value
+    if (oldest === undefined) break
+    idempotencyMap.delete(oldest)
+  }
+}
+
+function safeCategoryTag(options: SendEmailOptions): string {
+  const raw = (Array.isArray(options.tags) ? options.tags : []).find((t) => t?.name === "category")?.value ?? "general"
+  return typeof raw === "string" && /^[a-z0-9_-]{1,40}$/.test(raw) ? raw : "general"
+}
+
+function providerErrorName(error: unknown): string {
+  const name = (error as { name?: unknown } | null)?.name
+  return typeof name === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(name) ? name : "erro-do-provedor"
+}
+
+export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
+  if (!options || typeof options !== "object") {
+    return { success: false, error: "Conteúdo do e-mail inválido." }
+  }
+  const now = Date.now()
+  cleanupIdempotencyMap(now)
+  const categoryTag = safeCategoryTag(options)
+
+  // Destinatários: todos validados e normalizados (antes só o primeiro
+  // era conferido/limitado; os demais iam sem rate limit nenhum).
+  const rawRecipients = Array.isArray(options.to) ? options.to : [options.to]
+  if (rawRecipients.length === 0 || rawRecipients.length > MAX_RECIPIENTS) {
     return { success: false, error: "Destinatário não especificado." }
   }
+  const recipients: string[] = []
+  for (const raw of rawRecipients) {
+    const normalized = normalizeEmailInput(raw)
+    if (!normalized) return { success: false, error: "Endereço de e-mail do destinatário inválido." }
+    if (!recipients.includes(normalized)) recipients.push(normalized)
+  }
 
-  const primaryRecipient = toAddress.trim().toLowerCase()
-  const timestamp = new Date().toISOString()
-  const categoryTag = options.tags?.find((t) => t.name === "category")?.value || "general"
-  const diagnostic = getResendDiagnosticInfo()
+  // Cabeçalhos/conteúdo: tetos e nada de CRLF (injeção de cabeçalho).
+  if (
+    typeof options.subject !== "string" ||
+    options.subject.trim().length === 0 ||
+    options.subject.length > MAX_SUBJECT_LENGTH ||
+    hasControlChars(options.subject) ||
+    typeof options.html !== "string" ||
+    options.html.length === 0 ||
+    options.html.length > MAX_HTML_LENGTH ||
+    (options.text !== undefined &&
+      (typeof options.text !== "string" || options.text.length > MAX_TEXT_LENGTH))
+  ) {
+    return { success: false, error: "Conteúdo do e-mail inválido." }
+  }
+  const from = normalizeFromAddress(options.from ?? getDefaultFromEmail())
+  if (!from) return { success: false, error: "Remetente de e-mail inválido." }
+  const replyTo = options.replyTo === undefined ? undefined : normalizeEmailInput(options.replyTo)
+  if (options.replyTo !== undefined && !replyTo) {
+    return { success: false, error: "Endereço de resposta inválido." }
+  }
+  const tags = (Array.isArray(options.tags) ? options.tags : []).filter(
+    (tag) =>
+      typeof tag?.name === "string" &&
+      typeof tag?.value === "string" &&
+      /^[A-Za-z0-9_-]{1,40}$/.test(tag.name) &&
+      /^[A-Za-z0-9_-]{1,80}$/.test(tag.value),
+  )
 
-  // 1. Verificação de idempotência (previne duplo clique e reenvios acidentais em 30s)
-  const idempotencyKey = options.idempotencyKey || `${primaryRecipient}:${options.subject.trim()}`
+  // Idempotência (duplo clique/reenvio acidental em 30s), chave com hash.
+  const idempotencyKey = hashRateLimitKey(
+    options.idempotencyKey ?? `${recipients.join(",")}:${options.subject.trim()}`,
+  )
   const existing = idempotencyMap.get(idempotencyKey)
-  if (existing && Date.now() - existing.timestamp < IDEMPOTENCY_WINDOW_MS) {
-    console.log(
-      `[EmailService] [${timestamp}] [IDEMPOTENCIA] Disparo duplicado bloqueado para ${maskEmail(primaryRecipient)} (categoria: ${categoryTag}).`,
-    )
+  if (existing && now - existing.timestamp < IDEMPOTENCY_WINDOW_MS) {
     return existing.result
   }
 
-  // 2. Verificação de Rate Limit (5 e-mails/minuto por destinatário)
-  if (!checkRateLimit(primaryRecipient)) {
-    console.warn(
-      `[EmailService] [${timestamp}] [RATE_LIMIT_EXCEEDED] Limite de 5 envios/min excedido para ${maskEmail(primaryRecipient)}.`,
+  // Rate limit por destinatário: 5/min e 30/hora, para TODOS os
+  // destinatários. Variar o assunto não contorna (a chave é o endereço).
+  for (const recipient of recipients) {
+    const allowed = sharedEmailRateLimiter.tryConsumeAll(
+      `recipient:${recipient}`,
+      EMAIL_RECIPIENT_RATE_LIMITS,
     )
-    return {
-      success: false,
-      error:
-        "Limite de envios excedido para este e-mail (máximo 5 por minuto). Aguarde antes de tentar novamente.",
+    if (!allowed) {
+      console.warn(`[EmailService] rate limit excedido (categoria: ${categoryTag})`)
+      return {
+        success: false,
+        error: "Limite de envios excedido para este e-mail. Aguarde antes de tentar novamente.",
+      }
     }
   }
 
   const client = getResendClient()
-  const from = options.from || getDefaultFromEmail()
-
-  // 3. Verificação de API Key no servidor (process.env.RESEND_API_KEY)
   if (!client || !isResendConfigured()) {
-    console.error(
-      `[EmailService] [${timestamp}] [CONFIG_ERROR] Falha no disparo para ${maskEmail(primaryRecipient)}: RESEND_API_KEY não encontrada no process.env.`,
-      JSON.stringify(diagnostic),
-    )
-
-    const unconfiguredResult: SendEmailResult = {
+    console.error(`[EmailService] servico de e-mail nao configurado (categoria: ${categoryTag})`)
+    return {
       success: false,
-      error:
-        "Serviço de e-mail não configurado no servidor. A variável RESEND_API_KEY precisa ser adicionada ao ambiente (Vercel ou .env.local).",
+      error: "Serviço de e-mail não configurado no servidor.",
       simulated: true,
     }
-    return unconfiguredResult
   }
 
-  // 4. Disparo Real via API Resend
   try {
     const startTime = Date.now()
-
-    const emailPayload = {
+    const response = await client.emails.send({
       from,
-      to: Array.isArray(options.to) ? options.to : [options.to],
+      to: recipients,
       subject: options.subject,
       html: options.html,
       ...(options.text ? { text: options.text } : {}),
-      ...(options.replyTo ? { replyTo: options.replyTo } : {}),
-      ...(options.tags ? { tags: options.tags } : {}),
-    }
-
-    const response = await client.emails.send(emailPayload)
+      ...(replyTo ? { replyTo } : {}),
+      ...(tags.length > 0 ? { tags } : {}),
+    })
     const durationMs = Date.now() - startTime
 
     if (response.error) {
+      // Mensagem crua do provedor pode conter endereço/conteúdo: loga só
+      // o nome do erro e devolve texto genérico.
       console.error(
-        `[EmailService] [${timestamp}] [RESEND_ERROR] Falha para ${maskEmail(primaryRecipient)} | Categoria: ${categoryTag} | Erro: ${response.error.message} (${durationMs}ms)`,
+        `[EmailService] falha do provedor (categoria: ${categoryTag}, erro: ${providerErrorName(response.error)}, ${durationMs}ms)`,
       )
-      return {
-        success: false,
-        error: response.error.message || "Erro retornado pela API do Resend.",
-      }
+      return { success: false, error: "Não foi possível enviar o e-mail. Tente novamente." }
     }
 
     const messageId = response.data?.id
-    console.log(
-      `[EmailService] [${timestamp}] [SUCCESS] E-mail entregue ao Resend para ${maskEmail(primaryRecipient)} | Categoria: ${categoryTag} | Message ID: ${messageId} (${durationMs}ms)`,
-    )
-
     const result: SendEmailResult = {
       success: true,
       ...(messageId ? { id: messageId } : {}),
     }
-
     idempotencyMap.set(idempotencyKey, { timestamp: Date.now(), result })
     return result
-  } catch (err: unknown) {
-    const errorMsg =
-      (err as { message?: string })?.message || "Erro de conexão com o servidor do Resend."
-    console.error(
-      `[EmailService] [${timestamp}] [EXCEPTION] Exceção ao enviar para ${maskEmail(primaryRecipient)}: ${errorMsg}`,
-    )
-    return {
-      success: false,
-      error: errorMsg,
-    }
+  } catch {
+    console.error(`[EmailService] excecao ao enviar (categoria: ${categoryTag})`)
+    return { success: false, error: "Não foi possível enviar o e-mail. Tente novamente." }
   }
 }
 
-/**
- * Envia e-mail de teste para validação de infraestrutura
- */
+/** Envia e-mail de teste para validação de infraestrutura. */
 export async function sendTestEmail({
   to,
   name,
@@ -186,7 +193,6 @@ export async function sendTestEmail({
     email: to,
     appUrl,
   })
-
   return sendEmail({
     to,
     subject: template.subject,
@@ -196,9 +202,7 @@ export async function sendTestEmail({
   })
 }
 
-/**
- * Envia e-mail de boas-vindas para novos usuários
- */
+/** Envia e-mail de boas-vindas para novos usuários. */
 export async function sendWelcomeEmail({
   to,
   name,
@@ -211,7 +215,6 @@ export async function sendWelcomeEmail({
     ...(name ? { name } : {}),
     appUrl,
   })
-
   return sendEmail({
     to,
     subject: template.subject,
@@ -221,9 +224,7 @@ export async function sendWelcomeEmail({
   })
 }
 
-/**
- * Envia resumo semanal de estudos
- */
+/** Envia resumo semanal de estudos. */
 export async function sendWeeklySummaryEmail({
   to,
   name,
@@ -239,7 +240,6 @@ export async function sendWeeklySummaryEmail({
     stats,
     appUrl,
   })
-
   return sendEmail({
     to,
     subject: template.subject,
@@ -249,9 +249,7 @@ export async function sendWeeklySummaryEmail({
   })
 }
 
-/**
- * Envia notificação de importação de histórico concluída
- */
+/** Envia notificação de importação de histórico concluída. */
 export async function sendImportCompletedEmail({
   to,
   name,
@@ -267,7 +265,6 @@ export async function sendImportCompletedEmail({
     stats,
     appUrl,
   })
-
   return sendEmail({
     to,
     subject: template.subject,
@@ -277,9 +274,7 @@ export async function sendImportCompletedEmail({
   })
 }
 
-/**
- * Envia lembrete de estudos ou revisões pendentes
- */
+/** Envia lembrete de estudos ou revisões pendentes. */
 export async function sendStudyReminderEmail({
   to,
   name,
@@ -295,7 +290,6 @@ export async function sendStudyReminderEmail({
     details,
     appUrl,
   })
-
   return sendEmail({
     to,
     subject: template.subject,

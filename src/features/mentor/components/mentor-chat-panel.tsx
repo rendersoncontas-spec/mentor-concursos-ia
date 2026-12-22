@@ -11,8 +11,10 @@ import { chatRateLimitText, CLIENT_WATCHDOG_MS } from "@/features/mentor/lib/men
  * Item 8 (P1) — chat do Mentor. Histórico só nesta tela (nada é gravado);
  * a pergunta vai à Server Action, que resolve aluno/contexto no servidor —
  * nenhuma chave, modelo ou endpoint chega ao navegador. Quando a IA não
- * está configurada/liberada, mostra a mensagem honesta (com os nomes das
- * variáveis que faltam, vindos do servidor) em vez de fingir um chat.
+ * está configurada/liberada, mostra a mensagem genérica "IA não
+ * configurada" em vez de fingir um chat. A3: os nomes das variáveis que
+ * faltam só vêm do servidor para piloto/admin autenticado; para os demais
+ * `missing` chega vazio e nenhum detalhe interno aparece.
  */
 
 export type MentorChatPanelState =
@@ -195,7 +197,7 @@ export function MentorChatPanel({
             rows={2}
             disabled={loading}
             placeholder="Escreva sua pergunta…"
-            className="w-full resize-none rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            className="w-full resize-none rounded-md border border-border bg-card px-3 py-2 text-base sm:text-sm text-foreground max-md:min-h-10 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           />
         </label>
         <Button size="sm" onClick={() => void send()} disabled={loading || question.trim().length === 0} aria-busy={loading}>

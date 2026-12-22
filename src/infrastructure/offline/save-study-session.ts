@@ -22,6 +22,8 @@ export interface SaveStudySessionResult {
   /** Presente SÓ quando o registro é real, confirmado pelo servidor (nunca no caminho offline). */
   session?: unknown
   cycleSyncError?: string | null
+  /** Fase A2: sucesso parcial — sessão gravada, falha posterior (ciclo/cache/revisão) como aviso visível, nunca erro. */
+  warning?: string | null
   /** Presente quando a operação foi enfileirada em vez de salva direto no servidor (item 2-4). */
   pending?: true
   operationId?: string

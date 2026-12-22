@@ -190,7 +190,7 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
                 type="button"
                 onClick={() => handleResendConfirmation(serverError.email)}
                 disabled={isPending}
-                className="mt-1 block font-medium underline underline-offset-2 disabled:opacity-50"
+                className="mt-1 flex items-center font-medium underline underline-offset-2 disabled:opacity-50 max-md:min-h-10"
               >
                 Reenviar e-mail de confirmação
               </button>

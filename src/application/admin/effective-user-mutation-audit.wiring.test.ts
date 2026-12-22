@@ -54,9 +54,18 @@ describe("Fase G2.6.1 — getEffectiveUserId ganhou auditContext opcional", () =
 
   it("roda a auditoria FORA de getEffectiveSessionUser (que é cache() por requisição) — nunca dentro da função memorizada", () => {
     const sessionUserIdx = authGuard.indexOf("export const getEffectiveSessionUser = cache(")
-    const nextFnIdx = authGuard.indexOf("export async function getEffectiveUserId")
-    const sessionUserBody = authGuard.slice(sessionUserIdx, nextFnIdx)
+    // Corpo só da função memorizada: termina no fechamento do cache().
+    // (Fatiar até getEffectiveUserId incluía o comentário da função
+    // seguinte, que cita auditSupportAction — falso positivo da trava.)
+    const cacheEndIdx = authGuard.indexOf("\n})", sessionUserIdx)
+    assert.ok(sessionUserIdx !== -1 && cacheEndIdx !== -1)
+    const sessionUserBody = authGuard.slice(sessionUserIdx, cacheEndIdx)
     assert.doesNotMatch(sessionUserBody, /auditSupportAction/)
+    // E a auditoria bloqueante (A0) mora em getEffectiveUserId, com await:
+    // sem trilha gravada, o id do alvo não é devolvido e a mutação não roda.
+    const idx = authGuard.indexOf("export async function getEffectiveUserId")
+    const body = authGuard.slice(idx)
+    assert.match(body, /await auditSupportAction\(supabase, \{/)
   })
 
   it("usa o operatorId (moderador real) e o id do efetivo (alvo) corretamente, nunca invertidos", () => {

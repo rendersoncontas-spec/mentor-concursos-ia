@@ -7,6 +7,9 @@
 //  - funções puras de leitura LANÇAM em erro;
 //  - Server Actions devolvem `error` preenchido;
 //  - ausência real continua vazia com `error: null`.
+// A3: o `error` ao cliente é a mensagem genérica da action — a mensagem
+// crua do banco (timeout, "catálogo indisponível" etc.) NÃO pode vazar.
+// A garantia antiga (erro não vira silêncio) continua travada abaixo.
 // ============================================================================
 
 import assert from "node:assert/strict"
@@ -71,13 +74,19 @@ beforeEach(() => {
   seed()
 })
 
+/** Error preenchido com a mensagem genérica A3, sem a crua do banco. */
+function assertGenericError(actual: string | null | undefined, generic: string, rawDbMessage: string) {
+  assert.equal(actual, generic)
+  assert.equal((actual ?? "").includes(rawDbMessage), false)
+}
+
 describe("get-disciplines.action — erro exposto, ausência real vazia", () => {
   it("getActivePlanDisciplines: falha em study_plans retorna error preenchido", async () => {
     ;(H.db as FakePostgrest).failOn("study_plans", 1, "timeout no plano")
     const res = await disciplinesAction.getActivePlanDisciplines()
     assert.equal(res.hasActivePlan, false)
     assert.deepEqual(res.disciplines, [])
-    assert.match(res.error ?? "", /timeout no plano/)
+    assertGenericError(res.error, "Erro ao carregar disciplinas do plano.", "timeout no plano")
   })
 
   it("getActivePlanDisciplines: falha em study_plan_items retorna error preenchido", async () => {
@@ -88,7 +97,7 @@ describe("get-disciplines.action — erro exposto, ausência real vazia", () => 
     })
     ;(H.db as FakePostgrest).failOn("study_plan_items", 1, "timeout nos itens")
     const res = await disciplinesAction.getActivePlanDisciplines()
-    assert.match(res.error ?? "", /timeout nos itens/)
+    assertGenericError(res.error, "Erro ao carregar disciplinas do plano.", "timeout nos itens")
   })
 
   it("getActivePlanDisciplines: usuário sem plano continua vazio com error null", async () => {
@@ -102,13 +111,13 @@ describe("get-disciplines.action — erro exposto, ausência real vazia", () => 
     ;(H.db as FakePostgrest).failOn("disciplines", 2, "catálogo indisponível")
     const res = await disciplinesAction.getDisciplinesForAutocomplete()
     assert.deepEqual(res.allDisciplines, [])
-    assert.match(res.error ?? "", /catálogo indisponível/)
+    assertGenericError(res.error, "Erro ao carregar disciplinas.", "catálogo indisponível")
   })
 
   it("getDisciplinesForAutocomplete: falha no plano ativo retorna error preenchido", async () => {
     ;(H.db as FakePostgrest).failOn("study_plans", 1, "plano fora do ar")
     const res = await disciplinesAction.getDisciplinesForAutocomplete()
-    assert.match(res.error ?? "", /plano fora do ar/)
+    assertGenericError(res.error, "Erro ao carregar disciplinas.", "plano fora do ar")
   })
 
   it("getStudyCenterData: falha no catálogo retorna error preenchido", async () => {
@@ -116,14 +125,14 @@ describe("get-disciplines.action — erro exposto, ausência real vazia", () => 
     const res = await disciplinesAction.getStudyCenterData()
     assert.equal(res.suggestionsSource, "NONE")
     assert.deepEqual(res.suggestions, [])
-    assert.match(res.error ?? "", /catálogo indisponível/)
+    assertGenericError(res.error, "Erro ao carregar dados de estudo.", "catálogo indisponível")
   })
 
   it("getStudyCenterData: falha no ciclo (sem plano) retorna error preenchido", async () => {
     ;(H.db as FakePostgrest).failOn("study_cycles", 1, "falha ao buscar ciclo")
     const res = await disciplinesAction.getStudyCenterData()
     assert.equal(res.suggestionsSource, "NONE")
-    assert.match(res.error ?? "", /falha ao buscar ciclo/)
+    assertGenericError(res.error, "Erro ao carregar dados de estudo.", "falha ao buscar ciclo")
   })
 
   it("getStudyCenterData: falha nos itens do ciclo retorna error preenchido", async () => {
@@ -145,14 +154,14 @@ describe("get-disciplines.action — erro exposto, ausência real vazia", () => 
     })
     ;(H.db as FakePostgrest).failOn("study_cycle_items", 1, "falha nos itens do ciclo")
     const res = await disciplinesAction.getStudyCenterData()
-    assert.match(res.error ?? "", /falha nos itens do ciclo/)
+    assertGenericError(res.error, "Erro ao carregar dados de estudo.", "falha nos itens do ciclo")
   })
 
   it("getStudyCenterData: falha no histórico (sem plano/ciclo) retorna error preenchido", async () => {
     ;(H.db as FakePostgrest).failOn("study_history", 1, "falha no histórico")
     const res = await disciplinesAction.getStudyCenterData()
     assert.equal(res.suggestionsSource, "NONE")
-    assert.match(res.error ?? "", /falha no histórico/)
+    assertGenericError(res.error, "Erro ao carregar dados de estudo.", "falha no histórico")
   })
 
   it("getStudyCenterData: ausência real (sem plano/ciclo/histórico) continua vazia com error null", async () => {
@@ -172,14 +181,15 @@ describe("get-study-discipline-suggestions.action — erro exposto, ausência re
     const res = await suggestionsAction.getStudyDisciplineSuggestions()
     assert.equal(res.source, "NONE")
     assert.deepEqual(res.suggestions, [])
-    assert.match(res.error ?? "", /falha ao buscar ciclo/)
+    assertGenericError(res.error, "Erro ao carregar sugestões de disciplinas.", "falha ao buscar ciclo")
   })
 
   it("getStudyDisciplineSuggestions: falha no histórico retorna error preenchido", async () => {
     ;(H.db as FakePostgrest).failOn("study_history", 1, "falha no histórico")
     const res = await suggestionsAction.getStudyDisciplineSuggestions()
     assert.equal(res.source, "NONE")
-    assert.match(res.error ?? "", /falha no histórico/)
+    assert.deepEqual(res.suggestions, [])
+    assertGenericError(res.error, "Erro ao carregar sugestões de disciplinas.", "falha no histórico")
   })
 
   it("getStudyDisciplineSuggestions: ausência real devolve NONE com error null", async () => {

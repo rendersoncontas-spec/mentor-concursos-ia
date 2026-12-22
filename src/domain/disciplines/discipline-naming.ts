@@ -73,3 +73,49 @@ export function normalizeDisciplineColorHex(value: string | null | undefined): s
   if (trimmed === "") return null
   return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : null
 }
+
+/**
+ * A2 (frente disciplinas) — escopo do nome personalizado.
+ *
+ * O nome exibido é do VÍNCULO daquele concurso (`user_disciplines` com
+ * `target_id` = concurso ativo), como já era para Língua Estrangeira
+ * (Inglês/Espanhol): renomear num concurso não muda o nome nos outros.
+ *
+ * Regra explícita do legado: vínculo sem `target_id` (anterior ao escopo
+ * por concurso) só vale quando NÃO há concurso ativo. Com concurso ativo,
+ * `custom_name` legado é ignorado e vale o nome global — nunca se mostra
+ * um nome que pode ter sido escolhido para outro concurso.
+ */
+export function isDisciplineLinkInScope(
+  linkTargetId: string | null | undefined,
+  activeTargetId: string | null,
+): boolean {
+  return (linkTargetId ?? null) === activeTargetId
+}
+
+export interface ScopedDisciplineNameLink {
+  targetId?: string | null
+  customName?: string | null
+}
+
+/** Primeiro `custom_name` não vazio DO ESCOPO; fora do escopo, nada. */
+export function pickScopedCustomName(
+  links: readonly ScopedDisciplineNameLink[],
+  activeTargetId: string | null,
+): string | null {
+  for (const link of links) {
+    if (!isDisciplineLinkInScope(link.targetId, activeTargetId)) continue
+    const custom = (link.customName ?? "").trim()
+    if (custom !== "") return custom
+  }
+  return null
+}
+
+/** Nome exibido num concurso: custom_name do vínculo dele, senão o global. */
+export function resolveScopedDisciplineDisplayName(input: {
+  globalName: string
+  links: readonly ScopedDisciplineNameLink[]
+  activeTargetId: string | null
+}): string {
+  return pickScopedCustomName(input.links, input.activeTargetId) ?? input.globalName
+}

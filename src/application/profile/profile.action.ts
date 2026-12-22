@@ -1,9 +1,16 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { isBrazilUf, normalizeBrazilUfInput } from "@/domain/profile/brazil-uf"
+
+import {
+  EMAIL_CHANGE_RATE_LIMIT,
+  sharedEmailRateLimiter,
+} from "@/infrastructure/email/email-rate-limit"
+import { env } from "@/config/env"
 import { createClient } from "@/infrastructure/supabase/server"
-import { extensionForAvatarMime, validateAvatarUpload } from "./avatar-validation"
+
+import { extensionForAvatarMime, parseAvatarDataUrl, validateAvatarUpload } from "./avatar-validation"
+import { sanitizeProfileUpdate, validateAvatarUrl } from "./profile-validation"
 
 export interface ProfileData {
   id: string
@@ -28,6 +35,25 @@ export interface ProfileData {
   created_at: string | null
 }
 
+/** Log sem PII/segredo: só o código do erro, nunca o objeto inteiro. */
+function errorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === "string" || typeof code === "number" ? String(code) : "sem-codigo"
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === "string" ? value : null
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null
+}
+
+const PROFILE_COLUMNS =
+  "name, full_name, avatar_url, nickname, birthday, gender, city, uf, preferences, " +
+  "weekly_study_hours, weekly_questions_goal, weekly_revisions_goal, weekly_study_days_goal, " +
+  "week_start_day, work_regime, experience_level, onboarding_completed, created_at"
+
 export async function getProfileAction(): Promise<{ success: boolean; data?: ProfileData; error?: string }> {
   try {
     const supabase = await createClient()
@@ -39,42 +65,50 @@ export async function getProfileAction(): Promise<{ success: boolean; data?: Pro
 
     const { data, error } = await supabase
       .from("profiles")
-      .select("*")
+      .select(PROFILE_COLUMNS)
       .eq("id", user.id)
       .maybeSingle()
 
     if (error) {
-      console.error("Erro ao buscar profile:", error)
+      console.error(`[Profile] falha ao buscar perfil (codigo: ${errorCode(error)})`)
       return { success: false, error: "Erro ao carregar perfil." }
     }
 
+    const row = (data ?? {}) as Record<string, unknown>
+    const preferences = row["preferences"]
     return {
       success: true,
       data: {
         id: user.id,
-        name: data?.["name"] ?? null,
-        full_name: data?.["full_name"] ?? null,
+        name: stringOrNull(row["name"]),
+        full_name: stringOrNull(row["full_name"]),
+        // E-mail vigente é sempre o do provedor de autenticação (confirmado),
+        // nunca uma cópia em profiles que possa estar pendente/desatualizada.
         email: user.email ?? null,
-        avatar_url: data?.["avatar_url"] ?? null,
-        nickname: data?.["nickname"] ?? null,
-        birthday: data?.["birthday"] ?? null,
-        gender: data?.["gender"] ?? null,
-        city: data?.["city"] ?? null,
-        uf: data?.["uf"] ?? null,
-        preferences: (data?.["preferences"] as Record<string, unknown>) ?? null,
-        weekly_study_hours: data?.["weekly_study_hours"] ?? null,
-        weekly_questions_goal: data?.["weekly_questions_goal"] ?? null,
-        weekly_revisions_goal: data?.["weekly_revisions_goal"] ?? null,
-        weekly_study_days_goal: data?.["weekly_study_days_goal"] ?? null,
-        week_start_day: data?.["week_start_day"] ?? null,
-        work_regime: data?.["work_regime"] ?? null,
-        experience_level: data?.["experience_level"] ?? null,
-        onboarding_completed: data?.["onboarding_completed"] ?? null,
-        created_at: data?.["created_at"] ?? null,
-      }
+        avatar_url: stringOrNull(row["avatar_url"]),
+        nickname: stringOrNull(row["nickname"]),
+        birthday: stringOrNull(row["birthday"]),
+        gender: stringOrNull(row["gender"]),
+        city: stringOrNull(row["city"]),
+        uf: stringOrNull(row["uf"]),
+        preferences:
+          typeof preferences === "object" && preferences !== null && !Array.isArray(preferences)
+            ? (preferences as Record<string, unknown>)
+            : null,
+        weekly_study_hours: numberOrNull(row["weekly_study_hours"]),
+        weekly_questions_goal: numberOrNull(row["weekly_questions_goal"]),
+        weekly_revisions_goal: numberOrNull(row["weekly_revisions_goal"]),
+        weekly_study_days_goal: numberOrNull(row["weekly_study_days_goal"]),
+        week_start_day: numberOrNull(row["week_start_day"]),
+        work_regime: stringOrNull(row["work_regime"]),
+        experience_level: stringOrNull(row["experience_level"]),
+        onboarding_completed:
+          typeof row["onboarding_completed"] === "boolean" ? row["onboarding_completed"] : null,
+        created_at: stringOrNull(row["created_at"]),
+      },
     }
-  } catch (err: unknown) {
-    console.error("Erro em getProfileAction:", err)
+  } catch {
+    console.error("[Profile] erro interno ao carregar perfil")
     return { success: false, error: "Erro interno ao carregar perfil." }
   }
 }
@@ -104,65 +138,64 @@ export async function uploadAvatarAction(
       return { success: false, error: "Usuário não autenticado." }
     }
 
-    if (!dataUrl) {
-      return { success: true }
+    if (typeof dataUrl !== "string" || dataUrl.length === 0) {
+      return { success: false, error: "Nenhuma imagem de perfil foi enviada." }
     }
 
-    // Se já for uma URL pública HTTP, retorna ela diretamente
-    if (dataUrl.startsWith("http://") || dataUrl.startsWith("https://")) {
-      return { success: true, url: dataUrl }
-    }
-
-    // Se for data: URL, tenta fazer upload para o bucket avatars do Supabase Storage
-    if (dataUrl.startsWith("data:")) {
-      const parts = dataUrl.split(",")
-      if (parts.length === 2) {
-        const meta = parts[0] ?? ""
-        const base64Data = parts[1] ?? ""
-        const mimeMatch = meta.match(/data:(.*?);/)
-        const declaredMime = mimeMatch?.[1] || ""
-
-        const buffer = Buffer.from(base64Data, "base64")
-
-        // Fase G2.6.1 (segurança): nunca confia isoladamente no MIME declarado
-        // pelo cliente — exige allowlist (JPEG/PNG/WebP) E que os magic bytes
-        // do conteúdo real correspondam a esse tipo. Mantém o bucket/path
-        // existentes (avatars/${user.id}/avatar.<ext>); só a validação do
-        // tipo de arquivo é nova.
-        const validation = validateAvatarUpload(declaredMime, buffer)
-        if (!validation.ok || !validation.mime) {
-          return { success: false, error: validation.error ?? "Tipo de imagem não permitido." }
-        }
-        const mime = validation.mime
-        const ext = extensionForAvatarMime(mime)
-        const filePath = `${user.id}/avatar.${ext}`
-
-        const { error: uploadError } = await supabase.storage
-          .from("avatars")
-          .upload(filePath, buffer, {
-            contentType: mime,
-            upsert: true,
-          })
-
-        if (!uploadError) {
-          const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(filePath)
-          if (urlData?.publicUrl) {
-            const cacheBustedUrl = `${urlData.publicUrl}?t=${Date.now()}`
-            return { success: true, url: cacheBustedUrl }
-          }
-        } else {
-          console.warn("Storage avatars upload fallback para profiles:", uploadError)
-        }
+    // URL já existente só é aceita se for de origem conhecida (bucket
+    // avatars do próprio usuário ou avatar do Google). URL arbitrária
+    // http/https NÃO é mais devolvida como sucesso (A3).
+    if (!dataUrl.startsWith("data:")) {
+      const existing = validateAvatarUrl(dataUrl, {
+        userId: user.id,
+        supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+      })
+      if (!existing.ok) {
+        return { success: false, error: existing.error }
       }
-
-      // Fallback: salva a string comprimida na tabela profiles (seguro e não vai para cookies)
-      return { success: true, url: dataUrl }
+      if (!existing.value) {
+        return { success: false, error: "Foto de perfil inválida." }
+      }
+      return { success: true, url: existing.value }
     }
 
+    // Data URL: parse estrito (teto de tamanho antes de decodificar,
+    // base64 canônico) + validação de magic bytes/tamanho/dimensões.
+    // Qualquer falha é erro — nunca devolve a string crua como "sucesso".
+    const parsed = parseAvatarDataUrl(dataUrl)
+    if (!parsed.ok || !parsed.mime || !parsed.buffer) {
+      return { success: false, error: parsed.error ?? "Foto de perfil inválida." }
+    }
+    const validation = validateAvatarUpload(parsed.mime, parsed.buffer)
+    if (!validation.ok || !validation.mime) {
+      return { success: false, error: validation.error ?? "Tipo de imagem não permitido." }
+    }
+    const mime = validation.mime
+    const ext = extensionForAvatarMime(mime)
+    const filePath = `${user.id}/avatar.${ext}`
+
+    const { error: uploadError } = await supabase.storage
+      .from("avatars")
+      .upload(filePath, parsed.buffer, {
+        contentType: mime,
+        upsert: true,
+      })
+
+    if (!uploadError) {
+      const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(filePath)
+      if (urlData?.publicUrl) {
+        return { success: true, url: `${urlData.publicUrl}?t=${Date.now()}` }
+      }
+    } else {
+      console.warn(`[Profile] upload de avatar falhou (codigo: ${errorCode(uploadError)})`)
+    }
+
+    // Fallback (bucket indisponível): a data URL já validada acima
+    // (tipo real, <=512 KB, <=1024x1024) pode ir para profiles.
     return { success: true, url: dataUrl }
-  } catch (err: unknown) {
-    console.error("Erro em uploadAvatarAction:", err)
-    return { success: true, url: dataUrl }
+  } catch {
+    console.error("[Profile] erro interno no upload de avatar")
+    return { success: false, error: "Erro ao enviar a foto de perfil." }
   }
 }
 
@@ -177,58 +210,32 @@ export async function updateProfileAction(
       return { success: false, error: "Usuário não autenticado." }
     }
 
-    const updateData: Record<string, unknown> = {}
-    const allowedKeys: (keyof UpdateProfileInput)[] = [
-      "name",
-      "full_name",
-      "avatar_url",
-      "nickname",
-      "birthday",
-      "gender",
-      "city",
-      "uf",
-      "preferences",
-      "week_start_day",
-    ]
-
-    for (const key of allowedKeys) {
-      if (input[key] !== undefined) {
-        updateData[key] = input[key] === null ? null : input[key]
-      }
+    // A3: valida/sanitiza o payload inteiro (allowlist, tipos, tetos,
+    // avatar, UF nas 27, formato de e-mail) ANTES de qualquer efeito
+    // colateral. Campo fora da allowlist é descartado; o e-mail novo
+    // sai separado e nunca entra no UPDATE de profiles.
+    const sanitized = sanitizeProfileUpdate(input, {
+      userId: user.id,
+      currentEmail: user.email,
+      supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+    })
+    if (!sanitized.ok) {
+      return { success: false, error: sanitized.error }
     }
+    const { updateData, emailChange } = sanitized.value
 
-    // P2 item 14: UF validada no servidor contra as 27 UFs (antes qualquer
-    // string era gravada). ""/null limpa o campo; sigla válida é
-    // normalizada ("mg" -> "MG"). Validado ANTES de qualquer efeito
-    // colateral (troca de e-mail) para não salvar pela metade.
-    if (input["uf"] !== undefined) {
-      const normalizedUf = normalizeBrazilUfInput(input["uf"])
-      if (normalizedUf === "") {
-        updateData["uf"] = null
-      } else if (isBrazilUf(normalizedUf)) {
-        updateData["uf"] = normalizedUf
-      } else {
-        return { success: false, error: "UF inválida. Selecione um estado válido." }
-      }
-    }
-
-    // Sincroniza week_start_day se firstDayOfWeek estiver nas preferências
-    if (input.preferences && input.preferences["firstDayOfWeek"] !== undefined) {
-      updateData["week_start_day"] =
-        input.preferences["firstDayOfWeek"] === "Segunda-feira" ? 1 : 0
-    }
-
-    let emailPending = false
-    if (input["email"] !== undefined) {
-      const newEmail = input["email"]?.trim() || null
-      if (newEmail && newEmail !== user.email) {
-        const { error: emailError } = await supabase.auth.updateUser({ email: newEmail })
-        if (emailError) {
-          console.error("Erro ao alterar e-mail:", emailError)
-          return { success: false, error: "Não foi possível alterar o e-mail. Verifique se ele já não está em uso." }
+    // Troca de e-mail dispara e-mail de confirmação no provedor: limita
+    // tentativas por usuário para não virar spam para terceiros.
+    if (emailChange) {
+      const allowed = sharedEmailRateLimiter.tryConsume(
+        `email-change:${user.id}`,
+        EMAIL_CHANGE_RATE_LIMIT,
+      )
+      if (!allowed) {
+        return {
+          success: false,
+          error: "Muitas tentativas de troca de e-mail. Aguarde alguns minutos e tente de novo.",
         }
-        updateData["email"] = newEmail
-        emailPending = true
       }
     }
 
@@ -238,7 +245,11 @@ export async function updateProfileAction(
         .select("preferences")
         .eq("id", user.id)
         .maybeSingle()
-      const existingPrefs = (currentProfile?.preferences as Record<string, unknown>) || {}
+      const rawExistingPrefs = currentProfile?.preferences as unknown
+      const existingPrefs =
+        typeof rawExistingPrefs === "object" && rawExistingPrefs !== null && !Array.isArray(rawExistingPrefs)
+          ? (rawExistingPrefs as Record<string, unknown>)
+          : {}
       updateData["preferences"] = {
         ...existingPrefs,
         ...(updateData["preferences"] as Record<string, unknown>),
@@ -246,11 +257,8 @@ export async function updateProfileAction(
     }
 
     if (Object.keys(updateData).length > 0) {
-      // P2 item 14: confere as linhas afetadas. Antes, se a linha do perfil
-      // ainda não existisse, o UPDATE sem match retornava sucesso e nada
-      // persistia (preferências/notificações sumiam no reload). Sem linha,
-      // cria o perfil do próprio usuário; falha em qualquer caminho é erro
-      // de verdade para a UI, nunca "salvo" falso.
+      // P2 item 14: confere as linhas afetadas. Sem linha do perfil, cria
+      // o perfil do próprio usuário; falha é erro de verdade para a UI.
       const { data: updatedRows, error } = await supabase
         .from("profiles")
         .update(updateData)
@@ -258,7 +266,7 @@ export async function updateProfileAction(
         .select("id")
 
       if (error) {
-        console.error("Erro ao atualizar profile:", error)
+        console.error(`[Profile] falha ao atualizar perfil (codigo: ${errorCode(error)})`)
         return { success: false, error: "Falha ao salvar perfil." }
       }
 
@@ -268,26 +276,43 @@ export async function updateProfileAction(
           .insert({ id: user.id, ...updateData })
 
         if (insertError) {
-          console.error("Erro ao criar profile ao salvar:", insertError)
+          console.error(`[Profile] falha ao criar perfil (codigo: ${errorCode(insertError)})`)
           return { success: false, error: "Falha ao salvar perfil." }
         }
       }
 
-      // Sincroniza full_name nos metadados do auth para consistência entre sessões
-      // NÃO sincroniza avatar_url aqui — se for base64, infla o JWT e causa HTTP 431
-      const metaToUpdate: Record<string, unknown> = {}
-      if (updateData["full_name"] !== undefined) metaToUpdate["full_name"] = updateData["full_name"]
-      if (Object.keys(metaToUpdate).length > 0) {
-        await supabase.auth.updateUser({ data: metaToUpdate }).catch((err) => {
-          console.warn("Aviso ao atualizar metadados de autenticação:", err)
-        })
+      // Sincroniza full_name nos metadados do auth. NÃO sincroniza
+      // avatar_url (base64 inflaria o JWT) nem e-mail (só via confirmação).
+      if (updateData["full_name"] !== undefined) {
+        await supabase.auth
+          .updateUser({ data: { full_name: updateData["full_name"] } })
+          .catch(() => {
+            console.warn("[Profile] aviso ao atualizar metadados de autenticação")
+          })
       }
+    }
+
+    // Troca de e-mail por último: só o provedor grava, e só depois que o
+    // usuário confirmar pelo link. profiles.email NÃO é tocado aqui — o
+    // endereço novo não vira "vigente" em nenhuma leitura antes disso.
+    let emailPending = false
+    if (emailChange) {
+      const { error: emailError } = await supabase.auth.updateUser({ email: emailChange })
+      if (emailError) {
+        console.error(`[Profile] falha ao pedir troca de e-mail (codigo: ${errorCode(emailError)})`)
+        return {
+          success: false,
+          error:
+            "Perfil salvo, mas não foi possível pedir a troca de e-mail. Verifique se ele já não está em uso.",
+        }
+      }
+      emailPending = true
     }
 
     revalidatePath("/", "layout")
     return { success: true, emailPending }
-  } catch (err: unknown) {
-    console.error("Erro em updateProfileAction:", err)
+  } catch {
+    console.error("[Profile] erro interno ao salvar perfil")
     return { success: false, error: "Erro interno ao salvar perfil." }
   }
 }

@@ -29,9 +29,18 @@ export class SessionOrchestrator {
       })
     })
 
+    // Fase A2: a sessão JÁ foi finalizada no passo 1 — qualquer falha dos
+    // passos seguintes é sucesso parcial (`warning`), nunca erro que faça
+    // repetir a finalização.
+    const warnings: string[] = []
+
     // 2. Question Engine (Delega inserção de questões)
     if (payload.questionsAnswered > 0) {
-      await this.logQuestionsToEngine(supabase, userId, payload)
+      try {
+        await this.logQuestionsToEngine(supabase, userId, payload)
+      } catch {
+        warnings.push("Estudo salvo, mas as questões não foram registradas.")
+      }
     }
 
     // 3. P1 item 6 — revisão automática (substitui a antiga decisão D2, que
@@ -43,33 +52,51 @@ export class SessionOrchestrator {
     // sessão também passar por saveStudySessionAction, a unicidade do item
     // impede duplicar.
     if (payload.disciplineId) {
-      await ensureAutoReview(supabase, userId, {
-        disciplineId: payload.disciplineId,
-        wrongCount: Math.max(0, payload.wrongAnswers || 0),
-        studied: payload.durationMinutes > 0 || payload.questionsAnswered > 0,
-        nowIso: new Date().toISOString(),
-      })
+      try {
+        await ensureAutoReview(supabase, userId, {
+          disciplineId: payload.disciplineId,
+          wrongCount: Math.max(0, payload.wrongAnswers || 0),
+          // A2 (frente Revisões): sessão finalizada é estudo mesmo com
+          // 0 min arredondado — não some sem gerar revisão.
+          studied: true,
+          nowIso: new Date().toISOString(),
+        })
+      } catch {
+        warnings.push("Estudo salvo, mas a revisão automática não foi agendada.")
+      }
     }
 
     // 4. Registrar no ciclo se a disciplina estiver no ciclo ativo
     // Qualquer origem de estudo pode contribuir para o ciclo (não só CYCLE)
     if (payload.disciplineId && historyResult.duration_minutes && historyResult.duration_minutes > 0) {
-      const cycleResult = await registerStudyToCycle({
-        studyHistoryId: payload.sessionId,
-        disciplineId: payload.disciplineId,
-        durationMinutes: historyResult.duration_minutes,
-        studySource: "CYCLE",
-      })
-      if (!cycleResult.success) {
-        throw new Error(`Estudo salvo, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`)
+      try {
+        const cycleResult = await registerStudyToCycle({
+          studyHistoryId: payload.sessionId,
+          disciplineId: payload.disciplineId,
+          durationMinutes: historyResult.duration_minutes,
+          studySource: "CYCLE",
+        })
+        if (!cycleResult.success) {
+          warnings.push(
+            `Estudo salvo, mas o ciclo não foi atualizado: ${cycleResult.error || "erro desconhecido"}`,
+          )
+        }
+      } catch {
+        warnings.push("Estudo salvo, mas o ciclo não foi atualizado.")
       }
     }
 
     // 5. Mentor IA (Calcula o impacto global após as inserções)
-    const mentorResponse = await MentorAIService.generateMentorSession(supabase, userId, { 
-      logSession: true, 
-      useCache: false // Forçamos recalcular IGA 
-    })
+    let mentorMessage = "Sessão concluída com sucesso!"
+    try {
+      const mentorResponse = await MentorAIService.generateMentorSession(supabase, userId, {
+        logSession: true,
+        useCache: false, // Forçamos recalcular IGA
+      })
+      mentorMessage = mentorResponse.feed.now[0]?.message ?? mentorMessage
+    } catch {
+      warnings.push("Estudo salvo, mas a análise do Mentor não foi gerada.")
+    }
 
     // 6. Compila o resumo final
     return {
@@ -80,7 +107,8 @@ export class SessionOrchestrator {
       accuracy: payload.questionsAnswered > 0 
         ? Math.round((payload.correctAnswers / payload.questionsAnswered) * 100) 
         : 0,
-      mentorResponse: mentorResponse.feed.now[0]?.message ?? "Sessão concluída com sucesso!"
+      mentorResponse: mentorMessage,
+      warning: warnings.length > 0 ? warnings.join(" ") : null,
     }
   }
 

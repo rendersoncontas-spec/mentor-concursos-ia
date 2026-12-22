@@ -11,6 +11,10 @@ import {
   formatSmartDate,
   weekdayOfKey,
 } from "@/application/study-analytics/engine/stats-engine"
+import {
+  comparisonDeltaLabel,
+  type ComparisonUnit,
+} from "@/features/statistics/lib/statistics-trend-labels"
 import { pluralize, pluralWord } from "@/lib/plural"
 
 // ─── Card de seção ──────────────────────────────────────────────────────────
@@ -54,7 +58,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="h-full min-h-24 flex flex-col items-center justify-center text-center border border-dashed border-border rounded-lg px-4 py-8 gap-1.5">
+    <div className="flex flex-col items-center justify-center text-center border border-dashed border-border rounded-lg px-4 py-6 gap-1.5">
       <Inbox aria-hidden className="h-5 w-5 text-muted-foreground/70" />
       {title && <p className="text-sm font-medium text-foreground">{title}</p>}
       <p className="text-xs text-muted-foreground">{message}</p>
@@ -89,10 +93,16 @@ export function ClassificationChip({ classification }: { classification: string 
 
 export function DeltaBadge({
   delta,
+  previous = null,
+  unit,
   invert = false,
   suffix = "",
 }: {
   delta: number | null
+  /** Valor anterior: 0/null = sem base (o texto avisa, sem % inventado). */
+  previous?: number | null
+  /** Unidade da variação (Fase A1): sem ela, "+1825" não dizia nada. */
+  unit?: ComparisonUnit
   invert?: boolean
   suffix?: string
 }) {
@@ -112,15 +122,18 @@ export function DeltaBadge({
     )
   }
   const up = invert ? delta < 0 : delta > 0
-  const sign = delta > 0 ? "+" : ""
+  // Fase A1: com unidade, o rótulo honesto manda ("+30h 25min", "+12
+  // questões", "+4,3 p.p."); o caminho antigo com suffix fica só para
+  // chamadores legados sem unidade conhecida.
+  const label = unit
+    ? comparisonDeltaLabel({ delta, previous, unit })
+    : `${delta > 0 ? "+" : "-"}${Math.round(Math.abs(delta))}${suffix}`
   return (
     <span
       className={`inline-flex items-center gap-1 text-xs font-medium tabular-nums ${up ? "text-success" : "text-destructive"}`}
     >
       {up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-      {sign}
-      {Math.round(Math.abs(delta))}
-      {suffix}
+      {label}
     </span>
   )
 }
@@ -215,7 +228,14 @@ export function HeatmapCalendar({
   timezone: string
 }) {
   const [hover, setHover] = useState<{ date: string; minutes: number } | null>(null)
+  // Fase A4 (toque): o detalhe do dia não pode depender de hover/title —
+  // tocar (ou focar pelo teclado) fixa o dia na linha de detalhe acima da
+  // grade. `focusedDate` é o único ponto de tabulação da grade (roving);
+  // as setas movem entre dias/semanas sem 365 paradas de Tab.
+  const [selected, setSelected] = useState<{ date: string; minutes: number } | null>(null)
+  const [focusedDate, setFocusedDate] = useState<string | null>(null)
   const byDate = new Map(cells.map((c) => [c.date, c]))
+  const detail = hover ?? selected
 
   const firstCell = cells.length > 0 ? cells[0] : undefined
   const firstWeekday = firstCell ? (weekdayOfKey(firstCell.date) ?? 0) : 0
@@ -251,9 +271,9 @@ export function HeatmapCalendar({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">
-          {hover
-            ? `${formatBRDate(hover.date)} — ${hover.minutes > 0 ? `${Math.round(hover.minutes)}min de estudo` : "sem sessões"}`
+        <span className="text-xs text-muted-foreground" aria-live="polite">
+          {detail
+            ? `${formatBRDate(detail.date)} — ${detail.minutes > 0 ? `${Math.round(detail.minutes)}min de estudo` : "sem sessões"}`
             : `${activeDays} de ${pluralize(cells.length, "dia", "dias")} com estudo`}
         </span>
         <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -268,32 +288,72 @@ export function HeatmapCalendar({
       <div role="region" aria-label="Calendário de atividade (rolagem horizontal)" tabIndex={0} className="overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
         <div className="min-w-max">
           <div className="flex gap-[3px]">
-            <div className="flex flex-col gap-[3px] pr-0.5">
+            <div className="flex flex-col gap-[3px] pr-0.5" aria-hidden>
+              {/* Espaçador da linha dos meses: sem ele os rótulos dos dias da
+                  semana ficavam deslocados uma linha para cima. Altura igual
+                  à da célula tocável (22px no celular, 15px no desktop). */}
+              <span className="h-[22px] sm:h-[15px]" />
               {["Dom", "Seg", "", "Qua", "", "Sex", ""].map((label, r) => (
-                <span key={r} className="h-[13px] text-[11px] leading-[13px] text-muted-foreground">
+                <span key={r} className="h-[22px] text-[11px] leading-[22px] text-muted-foreground sm:h-[15px] sm:leading-[15px]">
                   {label}
                 </span>
               ))}
             </div>
             {grid.map((col, wi) => (
               <div key={wi} className="flex flex-col gap-[3px]">
-                <span className="h-[13px] text-[11px] leading-[13px] text-muted-foreground">
+                <span className="h-[22px] text-[11px] leading-[22px] text-muted-foreground sm:h-[15px] sm:leading-[15px]" aria-hidden>
                   {colLabels[wi] ? (MONTH_NAMES[Number(colLabels[wi].slice(5, 7))] ?? "") : ""}
                 </span>
                 {[0, 1, 2, 3, 4, 5, 6].map((di) => {
                   const d = col[di]
-                  if (!d) return <span key={di} className="h-[13px] w-[13px]" />
+                  if (!d) return <span key={di} className="h-[22px] w-[22px] sm:h-[15px] sm:w-[15px]" aria-hidden />
                   const cell = byDate.get(d)
                   const minutes = cell?.minutes ?? 0
                   const level = cell?.level ?? 0
+                  const label = `${formatBRDate(d)} — ${minutes > 0 ? `${Math.round(minutes)}min de estudo` : "sem estudo"}`
+                  const isSelected = selected?.date === d
                   return (
-                    <div
+                    <button
                       key={d}
-                      className={`h-[13px] w-[13px] rounded-[3px] ${HEAT_LEVELS[level]}`}
+                      type="button"
+                      data-heatmap-date={d}
+                      aria-label={label}
+                      aria-pressed={isSelected}
+                      title={label}
+                      tabIndex={(focusedDate ?? lastDate) === d ? 0 : -1}
+                      className="flex h-[22px] w-[22px] items-center justify-center rounded-[3px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary sm:h-[15px] sm:w-[15px]"
                       onMouseEnter={() => setHover({ date: d, minutes })}
                       onMouseLeave={() => setHover(null)}
-                      title={`${formatBRDate(d)} — ${minutes > 0 ? `${Math.round(minutes)}min` : "sem estudo"}`}
-                    />
+                      onClick={() => {
+                        setSelected({ date: d, minutes })
+                        setFocusedDate(d)
+                      }}
+                      onFocus={() => {
+                        setSelected({ date: d, minutes })
+                        setFocusedDate(d)
+                      }}
+                      onKeyDown={(e) => {
+                        const delta =
+                          e.key === "ArrowDown" ? 1
+                          : e.key === "ArrowUp" ? -1
+                          : e.key === "ArrowRight" ? 7
+                          : e.key === "ArrowLeft" ? -7
+                          : 0
+                        if (delta === 0) return
+                        e.preventDefault()
+                        const idx = cells.findIndex((c) => c.date === d)
+                        const target = cells[idx + delta]
+                        if (!target) return
+                        document
+                          .querySelector<HTMLButtonElement>(`[data-heatmap-date="${target.date}"]`)
+                          ?.focus()
+                      }}
+                    >
+                      <span
+                        aria-hidden
+                        className={`h-[13px] w-[13px] rounded-[3px] ${HEAT_LEVELS[level]} ${isSelected ? "ring-2 ring-primary ring-offset-1 ring-offset-card" : ""}`}
+                      />
+                    </button>
                   )
                 })}
               </div>

@@ -107,6 +107,9 @@ describe("S1.3 auth por caso", () => {
     assert.match(u, /\.eq\("user_id", effectiveUserId\)/)
     const r = fnBody(actions, "getRankingPersonalContextAction")
     assert.match(r, /\.eq\("id", effectiveUserId\)/)
-    assert.match(r, /getStudyHistoryForAnalytics\(supabase, effectiveUserId, 365\)/)
+    // A1: histórico inteiro (0), igual ao Dashboard — com 365 dias o
+    // recorde de sequência do ranking podia ficar menor que o das
+    // outras telas. O isolamento é o mesmo: só o usuário efetivo.
+    assert.match(r, /getStudyHistoryForAnalytics\(supabase, effectiveUserId, 0\)/)
   })
 })

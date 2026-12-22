@@ -14,7 +14,9 @@ import {
   computeStreaksFromDates,
   formatMinutesToHours,
   getRelativeDateLabel,
+  safeMetadataNumber,
 } from "./public-study-profile.utils"
+import { isFutureSession } from "./ranking-period"
 
 export interface PublicStudyDiscipline {
   disciplineId: string
@@ -228,14 +230,28 @@ export async function getPublicStudyProfileAction(
     const recentActivities: PublicStudyRecentActivity[] = []
 
     for (const row of rows) {
-      const minutes = Number(row.active_minutes || row.duration_minutes || 0)
+      // A1: sessão futura não conta no perfil do ranking — nem tempo, nem
+      // questões, nem semana, nem sequência, nem atividades recentes.
+      if (isFutureSession(row.started_at, now)) continue
+      // Cast seguro (A0 item 4): valor inválido vira 0 e cai para a
+      // duração; nunca NaN propagando para totais/disciplinas.
+      const minutes =
+        safeMetadataNumber(row.active_minutes) || safeMetadataNumber(row.duration_minutes)
       const startedAt = row.started_at
       const startDate = startedAt ? new Date(startedAt) : null
 
       if (minutes > 0 && startedAt) {
         totalMinutes += minutes
+      }
+      // A1: dia estudado da sequência = mesma definição de
+      // Dashboard/Estatísticas (computeStudyTimeFromHistory): sessão com
+      // duration_minutes > 0, no dia de São Paulo. Antes valia
+      // active||duration, então um dia só com active_minutes contava aqui
+      // e não nas outras telas (e vice-versa na leitura do histórico).
+      if (safeMetadataNumber(row.duration_minutes) > 0 && startedAt) {
         datesWithStudy.push(startedAt)
-
+      }
+      if (minutes > 0 && startedAt) {
         if (startDate) {
           const startMs = startDate.getTime()
           if (startMs >= thisMondayMs) {
@@ -246,17 +262,27 @@ export async function getPublicStudyProfileAction(
         }
       }
 
-      // Questões (do metadata ou colunas diretas)
-      const qAnswered = Number(row.metadata?.["questions_answered"] || 0)
-      const qCorrect = Number(row.metadata?.["questions_correct"] || 0)
+      // Questões do metadata com cast seguro (A0 item 4): "abc", null,
+      // objeto, NaN ou negativo viram 0 (ignorados) em vez de NaN
+      // contaminando totalQuestions e o agrupamento por disciplina.
+      const qAnswered = safeMetadataNumber(row.metadata?.["questions_answered"])
+      const qCorrect = Math.min(
+        safeMetadataNumber(row.metadata?.["questions_correct"]),
+        qAnswered,
+      )
       if (qAnswered > 0) {
         totalQuestions += qAnswered
-        correctQuestions += Math.min(qCorrect, qAnswered)
+        correctQuestions += qCorrect
       }
 
       // Foco médio: aceita SOMENTE valores numéricos válidos (> 0)
       const rawFocus = row.focus_percentage ?? row.focus_score ?? row.metadata?.["focus_percentage"]
-      if (typeof rawFocus === "number" && rawFocus > 0 && rawFocus <= 100) {
+      if (
+        typeof rawFocus === "number" &&
+        Number.isFinite(rawFocus) &&
+        rawFocus > 0 &&
+        rawFocus <= 100
+      ) {
         validFocusValues.push(rawFocus)
       }
 

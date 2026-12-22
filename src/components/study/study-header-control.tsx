@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   Loader2,
@@ -21,7 +21,10 @@ import {
   HEADER_LOAD_ERROR_REASON,
   HEADER_NO_STEP_REASON,
   HEADER_NO_TARGET_REASON,
+  clearHeaderSelectionOnTargetChange,
+  headerTargetSignature,
   resolveHeaderStudyStart,
+  syncHeaderSelectionWithSession,
 } from "@/features/study-cycle/lib/header-cycle-target"
 import { formatTimerClock } from "@/lib/format-duration"
 import { cn } from "@/lib/utils"
@@ -79,6 +82,46 @@ export function StudyHeaderControl() {
       clearInterval(interval)
     }
   }, [isActive])
+
+  // A2 frente 7: a seleção do topo acompanha a disciplina da sessão
+  // (cronômetro/Pomodoro). Antes a escolha manual era grudenta: trocar a
+  // disciplina na Central e encerrar deixava o topo na anterior.
+  const sessionDisciplineId = session?.disciplineId ?? null
+  const sessionDisciplineName = session?.disciplineName ?? ""
+  useEffect(() => {
+    const synced = syncHeaderSelectionWithSession(
+      { id: selectedId, name: selectedName },
+      isActive
+        ? { isActive, disciplineId: sessionDisciplineId, disciplineName: sessionDisciplineName }
+        : null,
+    )
+    if (synced.id !== selectedId || synced.name !== selectedName) {
+      setSelectedId(synced.id)
+      setSelectedName(synced.name)
+    }
+  }, [isActive, selectedId, selectedName, sessionDisciplineId, sessionDisciplineName])
+
+  // A2 frente 7: trocar o concurso ativo troca o plano no escopo — a
+  // escolha manual do plano anterior não pode seguir como sugestão do
+  // topo. Limpa e volta para a etapa atual do plano vigente. A primeira
+  // carga (targetsLoading) só fixa a assinatura de referência.
+  const targetSignature = headerTargetSignature(planTarget, cycleTarget)
+  const previousTargetSignatureRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (targetsLoading) return
+    const cleared = clearHeaderSelectionOnTargetChange(
+      { id: selectedId, name: selectedName },
+      previousTargetSignatureRef.current,
+      targetSignature,
+    )
+    previousTargetSignatureRef.current = targetSignature
+    if (cleared.id !== selectedId || cleared.name !== selectedName) {
+      setSelectedId(cleared.id)
+      setSelectedName(cleared.name)
+    }
+    // selectedId/selectedName lidos no instante da troca de alvo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetSignature, targetsLoading])
 
   let displayTime = 0
   if (isActive && session) {
@@ -166,8 +209,8 @@ export function StudyHeaderControl() {
         toast.error("Já existe uma sessão ativa. Retome, salve ou encerre antes de iniciar outra.")
         return
       }
-      // A escolha manual vale para esta sessão: depois de salvar, o topo
-      // volta a apontar para a etapa atual do plano/ciclo.
+      // Limpa a escolha manual ao iniciar; a sincronização com a sessão
+      // (A2 frente 7) faz o topo acompanhar a disciplina em estudo.
       setSelectedId(null)
       setSelectedName("")
       toast.success(decision.message)
@@ -274,11 +317,11 @@ export function StudyHeaderControl() {
                   Com largura automática, cada Play/Pause empurrava os ícones
                   ao lado (o botão clicado saía de baixo do cursor), o que
                   gerava cliques no controle errado e a sensação de "piscar". */}
-              <span className="text-[11px] font-medium text-foreground/80 whitespace-nowrap hidden sm:inline-block w-[64px] text-left">
+              <span className="text-[11px] font-medium text-foreground/80 whitespace-nowrap hidden sm:inline-block w-[58px] text-left">
                 {statusLabel}
               </span>
               {displayDiscipline && (
-                <span className="text-[11px] font-medium text-foreground/70 truncate max-w-[140px] hidden md:inline-block">
+                <span title={displayDiscipline} className="text-[11px] font-medium text-foreground/70 truncate max-w-[140px] hidden md:inline-block">
                   • {displayDiscipline}
                 </span>
               )}

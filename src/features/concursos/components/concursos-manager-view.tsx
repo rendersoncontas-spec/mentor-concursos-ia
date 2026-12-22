@@ -20,7 +20,6 @@ import {
   Building2,
   MapPin,
   Link2,
-  X,
   Target,
   Shield,
   Briefcase,
@@ -41,6 +40,14 @@ import {
   type ForeignLanguageChoice,
 } from "@/domain/concursos/concurso-catalog"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { todayKeyInSaoPaulo } from "@/lib/sao-paulo"
 import { pluralize, pluralWord } from "@/lib/plural"
 import { cn } from "@/lib/utils"
@@ -219,8 +226,8 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
     }
   }
 
-  if (!open) return null
-
+  // A4: sem `if (!open) return null` — quem monta/desmonta é o Radix, para
+  // Escape, foco preso e devolução de foco ao fechar funcionarem.
   let submitLabel = "Criar Concurso"
   if (isSaving) {
     submitLabel = "Salvando..."
@@ -229,30 +236,30 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
-    >
-      <div role="dialog" aria-modal="true" className="w-full max-w-xl bg-card rounded-lg shadow-xl border border-border overflow-hidden max-h-[90vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-base font-semibold text-foreground">
-              {initial?.id ? "Editar concurso" : "Novo concurso"}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    // A4: Dialog Radix (mesmo padrão dos outros modais) — foco preso,
+    // Escape fecha e o foco volta ao botão que abriu. A base já traz
+    // w-[calc(100vw-2rem)] e teto em dvh; aqui só alargamos para max-w-xl
+    // e trocamos a rolagem do painel inteiro por rolagem só do miolo do
+    // formulário, para o rodapé de ações ficar sempre visível no celular.
+    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose() }}>
+      <DialogContent
+        className="w-[calc(100vw-2rem)] max-w-xl max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0"
+        onOpenAutoFocus={(event) => {
+          // Foco inicial no Nome (o primeiro focável seria o seletor de ícone).
+          event.preventDefault()
+          document.getElementById("concurso-name-input")?.focus()
+        }}
+      >
+        <DialogHeader className="shrink-0 space-y-0 border-b border-border px-4 py-3 pr-12 text-left">
+          <DialogTitle>{initial?.id ? "Editar concurso" : "Novo concurso"}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Preencha os dados do concurso e salve para confirmar.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} noValidate className="p-4 space-y-4 overflow-y-auto flex-1">
+        {/* Form: miolo rola, rodapé (DialogFooter) fica fixo e visível */}
+        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-col">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {/* Seção 1: Ícone / Logo do Curso ou Concurso */}
           <div className="space-y-3 p-4 rounded-lg border border-border bg-muted/10">
             <div className="flex items-center justify-between">
@@ -349,6 +356,7 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
               <div className="relative">
                 <GraduationCap className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <input
+                  id="concurso-name-input"
                   list="pre-registered-exams"
                   value={name}
                   onChange={e => setName(e.target.value)}
@@ -488,8 +496,11 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
             </div>
           )}
 
-          {/* Actions */}
-          <div className="flex gap-3 pt-2">
+          </div>
+
+          {/* A4: rodapé fora da área que rola — Cancelar/Salvar sempre
+              visíveis no celular, lado a lado para não gastar altura. */}
+          <DialogFooter className="shrink-0 flex-row gap-3 border-t border-border px-4 py-3">
             <button
               type="button"
               onClick={onClose}
@@ -505,10 +516,10 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
               {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               {submitLabel}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -523,22 +534,25 @@ interface DeleteConfirmModalProps {
 }
 
 function DeleteConfirmModal({ open, name, onConfirm, onCancel, isLoading }: DeleteConfirmModalProps) {
-  if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div role="alertdialog" aria-modal="true" className="w-full max-w-sm bg-card rounded-lg shadow-xl border border-border p-4 space-y-4">
-        <div className="flex items-center gap-3">
-          <div>
-            <h3 className="font-semibold text-base text-foreground">Excluir Concurso</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">Esta ação não pode ser desfeita.</p>
-          </div>
-        </div>
+    // A4: mesmo Dialog Radix do formulário (foco preso, Escape fecha).
+    // Enquanto exclui, Escape/clique fora não fecham — igual ao Cancelar
+    // desabilitado de antes.
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => { if (!nextOpen && !isLoading) onCancel() }}
+    >
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-sm max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-4">
+        <DialogHeader className="space-y-1 pr-8 text-left">
+          <DialogTitle>Excluir Concurso</DialogTitle>
+          <DialogDescription>Esta ação não pode ser desfeita.</DialogDescription>
+        </DialogHeader>
         <p className="text-sm text-muted-foreground">
           Tem certeza que deseja excluir o concurso{" "}
           <strong className="text-foreground">{name}</strong>?
           Os planos de estudo relacionados também serão removidos.
         </p>
-        <div className="flex gap-3">
+        <DialogFooter className="flex-row gap-3">
           <button
             onClick={onCancel}
             disabled={isLoading}
@@ -554,9 +568,9 @@ function DeleteConfirmModal({ open, name, onConfirm, onCancel, isLoading }: Dele
             {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
             {isLoading ? "Excluindo..." : "Excluir"}
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

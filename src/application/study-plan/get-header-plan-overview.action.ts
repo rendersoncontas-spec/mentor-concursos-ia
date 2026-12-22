@@ -4,6 +4,7 @@ import { getEffectiveUserId } from "@/application/admin/auth-guard"
 import { getCycleOverviewData } from "@/application/study-plan/study-plan.service"
 import type { CycleOverviewData } from "@/domain/study-plan/study-plan.types"
 import { createClient } from "@/infrastructure/supabase/server"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 
 /**
  * Plano ativo (Planejamento) para o botão "Iniciar estudo" do topo.
@@ -25,10 +26,10 @@ export async function getHeaderPlanOverviewAction(): Promise<{
     const data = await getCycleOverviewData(supabase, userId)
     return { data, error: null }
   } catch (err) {
-    console.error("[getHeaderPlanOverviewAction] Erro:", err)
+    logServerError("getHeaderPlanOverviewAction", err)
     return {
       data: null,
-      error: err instanceof Error ? err.message : "Erro ao carregar o planejamento ativo.",
+      error: safeErrorMessage(err, "Erro ao carregar o planejamento ativo."),
     }
   }
 }

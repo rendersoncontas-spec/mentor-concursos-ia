@@ -69,15 +69,20 @@ export async function createLibraryMaterialAction(
     }
     const material = validation.value
 
-    const { error } = await supabase.from("library_materials").insert({
-      user_id: user.id,
-      title: material.title,
-      discipline_name: material.disciplineName,
-      type: material.type,
-      url: material.url,
-    })
+    // A2 frente 5: insert confirmado pela linha devolvida — sem linha,
+    // nada foi gravado e a UI não pode comemorar sucesso.
+    const { data: inserted, error } = await supabase
+      .from("library_materials")
+      .insert({
+        user_id: user.id,
+        title: material.title,
+        discipline_name: material.disciplineName,
+        type: material.type,
+        url: material.url,
+      })
+      .select("id")
 
-    if (error) {
+    if (error || !inserted || inserted.length === 0) {
       console.error("Erro ao adicionar material na biblioteca:", error)
       return { success: false, error: "Falha ao adicionar material." }
     }
@@ -99,7 +104,13 @@ export async function createLibraryMaterialAction(
 export async function updateLibraryMaterialAction(
   id: string,
   input: LibraryMaterialInput,
-): Promise<{ success: boolean; data?: LibraryMaterialItem; error?: string }> {
+): Promise<{
+  success: boolean
+  data?: LibraryMaterialItem
+  error?: string
+  warning?: string
+  alreadyDeleted?: boolean
+}> {
   try {
     const supabase = await createClient()
     const { data: { user }, error: userError } = await supabase.auth.getUser()
@@ -138,7 +149,15 @@ export async function updateLibraryMaterialAction(
 
     const updatedRow = data?.[0]
     if (!updatedRow) {
-      return { success: false, error: "Material não encontrado." }
+      // A2 frente 5: já excluído (outra aba) não é erro repetível — a UI
+      // fecha o modal, tira a linha obsoleta e avisa, sem prender o usuário
+      // salvando de novo um material que não existe mais.
+      return {
+        success: false,
+        alreadyDeleted: true,
+        warning: "Esse material já não estava mais na biblioteca.",
+        error: "Material não encontrado.",
+      }
     }
 
     return { success: true, data: mapLibraryMaterialRow(updatedRow) }
@@ -148,7 +167,9 @@ export async function updateLibraryMaterialAction(
   }
 }
 
-export async function deleteLibraryMaterialAction(id: string): Promise<{ success: boolean; error?: string }> {
+export async function deleteLibraryMaterialAction(
+  id: string,
+): Promise<{ success: boolean; error?: string; warning?: string; alreadyDeleted?: boolean }> {
   try {
     const supabase = await createClient()
     const { data: { user }, error: userError } = await supabase.auth.getUser()
@@ -157,12 +178,17 @@ export async function deleteLibraryMaterialAction(id: string): Promise<{ success
       return { success: false, error: "Usuário não autenticado." }
     }
 
+    const materialId = typeof id === "string" ? id.trim() : ""
+    if (!materialId) {
+      return { success: false, error: "Material não encontrado." }
+    }
+
     // P2 item 15: confere as linhas removidas — id inexistente/de outro
     // usuário não é sucesso (antes o delete sem match retornava success).
     const { data, error } = await supabase
       .from("library_materials")
       .delete()
-      .eq("id", id)
+      .eq("id", materialId)
       .eq("user_id", user.id)
       .select("id")
 
@@ -172,7 +198,15 @@ export async function deleteLibraryMaterialAction(id: string): Promise<{ success
     }
 
     if (!data || data.length === 0) {
-      return { success: false, error: "Material não encontrado." }
+      // A2 frente 5: já excluído (outra aba/clique repetido) é aviso
+      // honesto, não erro que faça repetir nem sucesso de exclusão nova:
+      // `alreadyDeleted` + `warning` mandam a UI tirar a linha obsoleta e
+      // avisar com toast.info, sem comemorar uma exclusão que não houve.
+      return {
+        success: true,
+        alreadyDeleted: true,
+        warning: "Esse material já não estava mais na biblioteca.",
+      }
     }
 
     return { success: true }

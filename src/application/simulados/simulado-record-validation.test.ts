@@ -200,3 +200,52 @@ describe("G2.12 — mesma chave canônica do catálogo", () => {
     assert.equal(v.subjects.length, 2)
   })
 })
+
+describe("nota ponderada — peso, máxima e corte", () => {
+  const weighted = [
+    { disciplineId: D1, disciplineName: "Português", questionsCount: 20, correctCount: 10, wrongCount: 10, weight: 1.5 },
+    { disciplineId: D2, disciplineName: "Contabilidade", questionsCount: 20, correctCount: 20, wrongCount: 0 },
+  ]
+
+  it("peso decimal é aceito e peso ausente vira 1", () => {
+    const v = ok(base({ subjects: weighted }))
+    assert.equal(v.subjects[0]?.weight, 1.5)
+    assert.equal(v.subjects[1]?.weight, 1)
+  })
+
+  it("peso 0, negativo, acima de 10 ou não finito é recusado com erro claro", () => {
+    for (const weight of [0, -1, 10.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const subjects = [{ ...must(weighted[0]), weight }]
+      assert.match(err(base({ subjects })), /Peso de "Português" inválido/)
+    }
+    // Limite superior é inclusivo.
+    assert.equal(ok(base({ subjects: [{ ...must(weighted[0]), weight: 10 }] })).subjects[0]?.weight, 10)
+  })
+
+  it("máxima e corte decimais são aceitos; ausentes viram null", () => {
+    const v = ok(base({ subjects: weighted, maxScore: 120.5, cutoffScore: 72.25 }))
+    assert.equal(v.maxScore, 120.5)
+    assert.equal(v.cutoffScore, 72.25)
+    const sem = ok(base({ subjects: weighted }))
+    assert.equal(sem.maxScore, null)
+    assert.equal(sem.cutoffScore, null)
+    assert.equal(ok(base({ maxScore: null, cutoffScore: null })).maxScore, null)
+  })
+
+  it("máxima 0, negativa, acima de 10000 ou não finita é recusada", () => {
+    for (const maxScore of [0, -10, 10000.01, Number.NaN]) {
+      assert.match(err(base({ maxScore })), /Nota máxima inválida/)
+    }
+    assert.equal(ok(base({ maxScore: 10000 })).maxScore, 10000)
+  })
+
+  it("corte sem máxima pede a máxima; corte acima da máxima ou negativo é recusado", () => {
+    assert.match(err(base({ cutoffScore: 60 })), /Informe a nota máxima para usar a nota de corte/)
+    assert.match(err(base({ maxScore: null, cutoffScore: 60 })), /Informe a nota máxima/)
+    assert.match(err(base({ maxScore: 100, cutoffScore: 100.01 })), /não pode passar da nota máxima/)
+    assert.match(err(base({ maxScore: 100, cutoffScore: -1 })), /Nota de corte inválida/)
+    // Corte igual à máxima e corte 0 são válidos.
+    assert.equal(ok(base({ maxScore: 100, cutoffScore: 100 })).cutoffScore, 100)
+    assert.equal(ok(base({ maxScore: 100, cutoffScore: 0 })).cutoffScore, 0)
+  })
+})

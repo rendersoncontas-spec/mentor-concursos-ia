@@ -289,7 +289,7 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
     totalQuestions: snapshot?.stats?.totalQuestions ?? 0,
     correctQuestions: snapshot?.stats?.correctQuestions ?? 0,
     wrongQuestions: snapshot?.stats?.wrongQuestions ?? 0,
-    accuracyPercentage: snapshot?.stats?.accuracyPercentage ?? 0,
+    accuracyPercentage: snapshot?.stats?.accuracyPercentage ?? null,
   }
 
   const periodStats =
@@ -394,7 +394,7 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
         <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
-            style={{ width: `${desempenhoUnavailable ? 0 : accuracy}%` }}
+            style={{ width: `${desempenhoUnavailable ? 0 : (accuracy ?? 0)}%` }}
           />
         </div>
       </div>
@@ -474,17 +474,22 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
   // falhou, "0%"/"0 matérias" pareceria um edital vazio, quando na verdade
   // não sabemos o real progresso.
   const disciplinesUnavailable = snapshot?.dataIssues?.disciplines === true
-  const progress = snapshot?.stats?.editalProgress ?? 0
   const completed = snapshot?.stats?.completedTopics ?? 0
   // O percentual é cobertura de TÓPICOS do concurso ativo; o denominador
   // tem de ser o total de tópicos, não o de disciplinas (antes exibia
   // "0 / 1 matéria" ao lado de 50%, misturando as duas contagens).
   const total = completed + (snapshot?.stats?.pendingTopics ?? 0)
-  const progressBadge = disciplinesUnavailable ? "—" : formatPercentPtBr(progress)
-  const progressBadgeLong = disciplinesUnavailable ? "—" : `${formatPercentPtBr(progress)} Concluído`
+  // A1: sem tópicos cadastrados não há base — "—", nunca 0%.
+  const progress = total > 0 ? (snapshot?.stats?.editalProgress ?? null) : null
+  const progressBadge =
+    disciplinesUnavailable || progress === null ? "—" : formatPercentPtBr(progress)
+  const progressBadgeLong =
+    disciplinesUnavailable || progress === null
+      ? "—"
+      : `${formatPercentPtBr(progress)} Concluído`
   const completedLabel = disciplinesUnavailable ? "—" : String(completed)
   const totalLabel = disciplinesUnavailable ? "—" : String(total)
-  const progressBarPct = disciplinesUnavailable ? 0 : progress
+  const progressBarPct = disciplinesUnavailable ? 0 : (progress ?? 0)
 
   if (colSpan === 1) {
     return (
@@ -551,6 +556,15 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
 // 4. WIDGET: Constância nos Estudos
 // ─────────────────────────────────────────────────────────────────────────────
 export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
+  // Fase A4 (toque): tocar num dia do registro diário abre o detalhe do dia
+  // (antes o valor só existia no title/hover dos quadradinhos).
+  const [detailDate, setDetailDate] = React.useState("")
+  const [detailOpen, setDetailOpen] = React.useState(false)
+  const openDay = (date?: string) => {
+    if (!date) return
+    setDetailDate(date)
+    setDetailOpen(true)
+  }
   // Fase I.8: streak/heatmap vêm do histórico de estudo — se a leitura
   // falhou, mostrar "—" em vez de "0 dias seguidos" (uma sequência quebrada
   // que nunca aconteceu).
@@ -599,20 +613,30 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
                 pintava os dias mais antigos da fileira). */}
             {lastSevenDaysActivity(heatmap).map((day, idx) => {
               const studied = day.studied
+              const label = day?.date
+                ? `${day.date.split("-").reverse().join("/")}: ${studied ? `${day.minutes} min de estudo` : "sem estudo"}`
+                : "Dia sem registro"
               return (
-                <div
+                <button
                   key={idx}
-                  className={`w-2.5 h-2.5 rounded-xs transition-all ${
-                    studied ? "bg-primary" : "bg-muted-foreground/20"
-                  }`}
-                  title={
-                    day?.date ? `${day.date}: ${studied ? `${day.minutes} min` : "Sem estudo"}` : ""
-                  }
-                />
+                  type="button"
+                  onClick={() => openDay(day?.date)}
+                  aria-label={label}
+                  title={label}
+                  className="flex h-7 w-5 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-5"
+                >
+                  <span
+                    aria-hidden
+                    className={`w-2.5 h-2.5 rounded-xs transition-all ${
+                      studied ? "bg-primary" : "bg-muted-foreground/20"
+                    }`}
+                  />
+                </button>
               )
             })}
           </div>
         </div>
+        <DayDetailModal open={detailOpen} onOpenChange={setDetailOpen} date={detailDate} />
       </div>
     )
   }
@@ -647,19 +671,31 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
               .slice(-14)
               .map((day: { date?: string; minutes?: number; count?: number }, idx: number) => {
                 const studied = (day.minutes ?? 0) > 0 || (day.count ?? 0) > 0
+                const label = day.date
+                  ? `${day.date.split("-").reverse().join("/")}: ${studied ? `${day.minutes ?? 0} min de estudo` : "sem estudo"}`
+                  : "Dia sem registro"
                 return (
-                  <div
+                  <button
                     key={idx}
-                    className={`w-4 h-4 rounded-md transition-all ${
-                      studied ? "bg-primary" : "bg-muted-foreground/20"
-                    }`}
-                    title={`${day.date}: ${studied ? `${day.minutes} min` : "Sem estudo"}`}
-                  />
+                    type="button"
+                    onClick={() => openDay(day.date)}
+                    aria-label={label}
+                    title={label}
+                    className="flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-6 sm:w-6"
+                  >
+                    <span
+                      aria-hidden
+                      className={`w-4 h-4 rounded-md transition-all ${
+                        studied ? "bg-primary" : "bg-muted-foreground/20"
+                      }`}
+                    />
+                  </button>
                 )
               })}
           </div>
         </div>
       )}
+      <DayDetailModal open={detailOpen} onOpenChange={setDetailOpen} date={detailDate} />
     </div>
   )
 }
@@ -1016,7 +1052,7 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
             onClick={onOpenGoalsModal}
             aria-label="Editar metas semanais"
             title="Editar metas semanais"
-            className="-m-1.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="-m-1.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-10 max-md:w-10"
           >
             <SquarePen className="w-3.5 h-3.5" />
           </button>
@@ -1305,7 +1341,7 @@ export function WidgetUltimasAtividades({ snapshot, colSpan }: DashboardWidgetPr
         <button
           type="button"
           onClick={() => router.push("/dashboard/history")}
-          className="text-xs font-semibold text-primary"
+          className="inline-flex items-center text-xs font-semibold text-primary max-md:min-h-10 max-md:px-2"
         >
           Ver histórico
         </button>
@@ -1636,14 +1672,14 @@ export function WidgetCalendario({ snapshot, colSpan: _colSpan }: DashboardWidge
         <div className="flex items-center gap-0.5">
           <button
             onClick={() => changeMonth(-1)}
-            className="inline-flex h-7 w-7 items-center justify-center hover:bg-muted rounded-md cursor-pointer transition-colors"
+            className="inline-flex h-7 w-7 items-center justify-center hover:bg-muted rounded-md cursor-pointer transition-colors max-md:h-10 max-md:w-10"
             aria-label="Mês anterior"
           >
             <ChevronLeft className="w-3.5 h-3.5 text-muted-foreground" />
           </button>
           <button
             onClick={() => changeMonth(1)}
-            className="inline-flex h-7 w-7 items-center justify-center hover:bg-muted rounded-md cursor-pointer transition-colors"
+            className="inline-flex h-7 w-7 items-center justify-center hover:bg-muted rounded-md cursor-pointer transition-colors max-md:h-10 max-md:w-10"
             aria-label="Próximo mês"
           >
             <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />
@@ -1698,7 +1734,7 @@ export function WidgetCalendario({ snapshot, colSpan: _colSpan }: DashboardWidge
             <button
               key={i}
               onClick={() => handleDayClick(day)}
-              aria-label={`${day} de ${monthName} de ${year}${isToday ? ", hoje" : ""}${mins > 0 ? `, tempo estudado: ${formatDurationMinutes(mins)}` : ""}`}
+              aria-label={`${day} de ${monthName} de ${year}${isToday ? ", hoje" : ""}${mins > 0 ? `, tempo estudado: ${formatDurationMinutes(mins)}` : ", sem estudo registrado. Toque para registrar estudo"}`}
               className={`relative rounded-md font-medium flex flex-col items-center justify-center gap-0.5
                 h-12 p-1
                 cursor-pointer transition-all duration-150

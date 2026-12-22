@@ -14,6 +14,13 @@ import {
   type ForeignLanguageChoice,
 } from "@/domain/concursos/concurso-catalog"
 import { getDayInSaoPaulo, daysBetweenSaoPauloDateKeys } from "@/lib/sao-paulo"
+import {
+  casWriteMainStudySource,
+  isMainStudySourceCorrupted,
+  MAIN_STUDY_SOURCE_CONFLICT_ERROR,
+  MAIN_STUDY_SOURCE_CORRUPTED_ERROR,
+  mutateMainStudySourceCas,
+} from "@/application/edital/main-study-source-cas"
 
 export interface ConcursoData {
   id: string
@@ -62,6 +69,8 @@ interface ConcursoMeta {
   archived?: boolean | undefined
   templateId?: string | null | undefined
   foreignLanguage?: ForeignLanguageChoice | null | undefined
+  /** Tópicos do edital no mesmo JSON — meta nunca apaga nem reescreve. */
+  customEdital?: unknown
 }
 
 // ────────────────────────────────────────────────────────────
@@ -91,6 +100,10 @@ function buildMeta(
   return JSON.stringify(meta)
 }
 
+// SOMENTE leitura/exibição: JSON corrompido vira {} aqui, então este
+// parse NUNCA pode alimentar uma escrita (apagaria meta + customEdital).
+// Toda escrita de main_study_source passa pelo CAS de
+// main-study-source-cas.ts, que bloqueia corrompido e conflito entre abas.
 function parseMeta(raw: string | null): ConcursoMeta {
   if (!raw) return {}
   try {
@@ -325,75 +338,96 @@ export async function updateConcursoAction(
     const { data: { user }, error: userError } = await supabase.auth.getUser()
     if (userError || !user) return { success: false, error: "Não autenticado." }
 
-    // select("*"): a data legada pode estar na coluna exam_date ou só no
-    // meta — sem depender de a coluna existir no schema atual.
-    const { data: existing } = await supabase
-      .from("user_targets")
-      .select("*")
-      .eq("id", id)
-      .eq("user_id", user.id)
-      .single()
+    // A2: meta e customEdital no mesmo JSON — escrita CAS sobre o valor
+    // lido. Conflito com outra aba relê e reaplica só os campos do input
+    // sobre a meta fresca (tópicos e demais campos dela preservados);
+    // JSON corrompido bloqueia sem sobrescrever (antes parseMeta virava
+    // {} e a gravação apagava meta + tópicos).
+    const outcome = await mutateMainStudySourceCas({
+      // select("*"): a data legada pode estar na coluna exam_date ou só no
+      // meta — sem depender de a coluna existir no schema atual.
+      read: async () => {
+        const { data, error } = await supabase
+          .from("user_targets")
+          .select("*")
+          .eq("id", id)
+          .eq("user_id", user.id)
+          .maybeSingle()
+        return { row: data, error }
+      },
+      write: ({ rawRead, nextRaw, extra }) =>
+        casWriteMainStudySource(supabase, { targetId: id, userId: user.id, rawRead, nextRaw, extra }),
+      mutate: ({ row: existing, parsed }) => {
+        const currentMeta = parsed.meta as ConcursoMeta
+        const existingExamDate =
+          currentMeta.examDate || ((existing as { exam_date?: string | null }).exam_date ?? null)
 
-    if (!existing) return { success: false, error: "Concurso não encontrado." }
+        // P2-9: só valida quando a data vem no input. Manter a mesma data que
+        // já passou não trava a edição dos outros campos; trocar para outra
+        // data passada é recusado e nada é gravado. Campo vazio limpa a data.
+        let mergedExamDate = existingExamDate
+        if (input.exam_date !== undefined) {
+          const examDate = validateExamDateInput({
+            examDate: input.exam_date,
+            existingExamDate,
+          })
+          if (!examDate.ok) return { kind: "error" as const, error: examDate.error }
+          mergedExamDate = examDate.examDate
+        }
 
-    const currentMeta = parseMeta(existing.main_study_source as string | null)
-    const existingExamDate =
-      currentMeta.examDate || ((existing as { exam_date?: string | null }).exam_date ?? null)
+        const mergedMeta: ConcursoMeta = {
+          ...currentMeta,
+          examName: input.name?.trim() ?? currentMeta.examName ?? (existing.target_exam as string | null),
+          role: input.role?.trim() ?? currentMeta.role ?? (existing.target_role as string | null),
+          banca: input.banca !== undefined ? input.banca.trim() || null : currentMeta.banca,
+          examDate: mergedExamDate,
+          examTime: input.exam_time !== undefined ? input.exam_time.trim() || null : currentMeta.examTime,
+          examLocation:
+            input.exam_location !== undefined ? input.exam_location.trim() || null : currentMeta.examLocation,
+          examPdfUrl:
+            input.exam_pdf_url !== undefined ? input.exam_pdf_url.trim() || null : currentMeta.examPdfUrl,
+          icon: input.icon !== undefined ? input.icon : currentMeta.icon,
+          archived: currentMeta.archived ?? false,
+          templateId: currentMeta.templateId ?? null,
+          foreignLanguage:
+            input.foreign_language !== undefined && isForeignLanguageChoice(input.foreign_language)
+              ? input.foreign_language
+              : (currentMeta.foreignLanguage ?? null),
+        }
 
-    // P2-9: só valida quando a data vem no input. Manter a mesma data que
-    // já passou não trava a edição dos outros campos; trocar para outra
-    // data passada é recusado e nada é gravado. Campo vazio limpa a data.
-    let mergedExamDate = existingExamDate
-    if (input.exam_date !== undefined) {
-      const examDate = validateExamDateInput({
-        examDate: input.exam_date,
-        existingExamDate,
-      })
-      if (!examDate.ok) return { success: false, error: examDate.error }
-      mergedExamDate = examDate.examDate
+        return {
+          kind: "write" as const,
+          meta: mergedMeta as Record<string, unknown>,
+          extra: {
+            target_exam: input.name?.trim() ?? (existing.target_exam as string),
+            target_role: input.role?.trim() ?? (existing.target_role as string | null),
+          },
+          result: {
+            templateId: currentMeta.templateId ?? null,
+            previousForeignLanguage: currentMeta.foreignLanguage ?? null,
+          },
+        }
+      },
+    })
+    if (outcome.status === "not-found") return { success: false, error: "Concurso não encontrado." }
+    if (outcome.status === "corrupted") {
+      return { success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR }
     }
-
-    const mergedMeta: ConcursoMeta = {
-      ...currentMeta,
-      examName: input.name?.trim() ?? currentMeta.examName ?? (existing.target_exam as string | null),
-      role: input.role?.trim() ?? currentMeta.role ?? (existing.target_role as string | null),
-      banca: input.banca !== undefined ? input.banca.trim() || null : currentMeta.banca,
-      examDate: mergedExamDate,
-      examTime: input.exam_time !== undefined ? input.exam_time.trim() || null : currentMeta.examTime,
-      examLocation:
-        input.exam_location !== undefined ? input.exam_location.trim() || null : currentMeta.examLocation,
-      examPdfUrl:
-        input.exam_pdf_url !== undefined ? input.exam_pdf_url.trim() || null : currentMeta.examPdfUrl,
-      icon: input.icon !== undefined ? input.icon : currentMeta.icon,
-      archived: currentMeta.archived ?? false,
-      templateId: currentMeta.templateId ?? null,
-      foreignLanguage:
-        input.foreign_language !== undefined && isForeignLanguageChoice(input.foreign_language)
-          ? input.foreign_language
-          : (currentMeta.foreignLanguage ?? null),
+    if (outcome.status === "conflict") {
+      return { success: false, error: MAIN_STUDY_SOURCE_CONFLICT_ERROR }
     }
-
-    const { error } = await supabase
-      .from("user_targets")
-      .update({
-        target_exam: input.name?.trim() ?? (existing.target_exam as string),
-        target_role: input.role?.trim() ?? (existing.target_role as string | null),
-        main_study_source: JSON.stringify(mergedMeta),
-      })
-      .eq("id", id)
-      .eq("user_id", user.id)
-
-    if (error) return { success: false, error: "Erro ao atualizar concurso." }
+    if (outcome.status === "rejected") return { success: false, error: outcome.error }
+    if (outcome.status === "error") return { success: false, error: "Erro ao atualizar concurso." }
 
     // P4: trocar Inglês/Espanhol atualiza só o nome exibido do vínculo da
     // Língua Estrangeira neste concurso (uma disciplina só, sem tocar em
     // sessões/progresso nem em outros concursos).
-    const template = getConcursoTemplate(currentMeta.templateId)
+    const template = getConcursoTemplate(outcome.result.templateId)
     if (
       template &&
       input.foreign_language !== undefined &&
       isForeignLanguageChoice(input.foreign_language) &&
-      input.foreign_language !== currentMeta.foreignLanguage
+      input.foreign_language !== outcome.result.previousForeignLanguage
     ) {
       await updateTemplateForeignLanguageDisplay(
         supabase,
@@ -427,6 +461,11 @@ export async function duplicateConcursoAction(id: string): Promise<{ success: bo
 
     if (!original) return { success: false, error: "Concurso não encontrado." }
 
+    // A2: duplicar JSON corrompido criaria uma cópia vazia sem aviso
+    // (parseMeta -> {}), perdendo meta + tópicos na cópia. Bloqueia.
+    if (isMainStudySourceCorrupted(original.main_study_source)) {
+      return { success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR }
+    }
     const meta = parseMeta(original.main_study_source as string | null)
     const newMeta: ConcursoMeta = {
       ...meta,
@@ -489,6 +528,12 @@ export async function setActiveConcursoAction(id: string): Promise<{ success: bo
 
     if (!existing) return { success: false, error: "Concurso não encontrado." }
 
+    // A2: corrompido bloqueia ANTES de desativar qualquer concurso —
+    // ativar gravando {} apagaria meta + customEdital.
+    if (isMainStudySourceCorrupted(existing.main_study_source)) {
+      return { success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR }
+    }
+
     const { data: previousActive } = await supabase
       .from("user_targets")
       .select("id")
@@ -496,9 +541,6 @@ export async function setActiveConcursoAction(id: string): Promise<{ success: bo
       .eq("is_active", true)
       .limit(1)
       .maybeSingle()
-
-    const meta = parseMeta(existing.main_study_source as string | null)
-    const updatedMeta: ConcursoMeta = { ...meta, archived: false }
 
     // 1. Desativar os demais (nunca o selecionado)
     const { error: deactivateError } = await supabase
@@ -508,20 +550,41 @@ export async function setActiveConcursoAction(id: string): Promise<{ success: bo
       .neq("id", id)
     if (deactivateError) return { success: false, error: "Erro ao ativar concurso." }
 
-    // 2. Ativar o selecionado + desarquivar
-    const { error } = await supabase
-      .from("user_targets")
-      .update({ is_active: true, main_study_source: JSON.stringify(updatedMeta) })
-      .eq("id", id)
-      .eq("user_id", user.id)
+    // 2. Ativar o selecionado + desarquivar via CAS: outra aba que gravou
+    // tópicos/meta no meio é preservada (relê e reaplica archived=false).
+    const outcome = await mutateMainStudySourceCas({
+      read: async () => {
+        const { data, error } = await supabase
+          .from("user_targets")
+          .select("main_study_source")
+          .eq("id", id)
+          .eq("user_id", user.id)
+          .maybeSingle()
+        return { row: data, error }
+      },
+      write: ({ rawRead, nextRaw, extra }) =>
+        casWriteMainStudySource(supabase, { targetId: id, userId: user.id, rawRead, nextRaw, extra }),
+      mutate: ({ parsed }) => ({
+        kind: "write" as const,
+        meta: { ...parsed.meta, archived: false },
+        extra: { is_active: true },
+        result: null,
+      }),
+    })
 
-    if (error) {
+    if (outcome.status !== "ok") {
       if (previousActive?.id && previousActive.id !== id) {
         await supabase
           .from("user_targets")
           .update({ is_active: true })
           .eq("id", previousActive.id as string)
           .eq("user_id", user.id)
+      }
+      if (outcome.status === "corrupted") {
+        return { success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR }
+      }
+      if (outcome.status === "conflict") {
+        return { success: false, error: MAIN_STUDY_SOURCE_CONFLICT_ERROR }
       }
       return { success: false, error: "Erro ao ativar concurso. O concurso anterior continua ativo." }
     }
@@ -540,26 +603,41 @@ export async function archiveConcursoAction(id: string): Promise<{ success: bool
     const { data: { user }, error: userError } = await supabase.auth.getUser()
     if (userError || !user) return { success: false, error: "Não autenticado." }
 
-    const { data: existing } = await supabase
-      .from("user_targets")
-      .select("main_study_source, is_active")
-      .eq("id", id)
-      .eq("user_id", user.id)
-      .single()
-
-    if (!existing) return { success: false, error: "Concurso não encontrado." }
-
-    const meta = parseMeta(existing.main_study_source as string | null)
-    const isCurrentlyArchived = Boolean(meta.archived)
-    const updatedMeta: ConcursoMeta = { ...meta, archived: !isCurrentlyArchived }
-
-    const { error } = await supabase
-      .from("user_targets")
-      .update({ is_active: false, main_study_source: JSON.stringify(updatedMeta) })
-      .eq("id", id)
-      .eq("user_id", user.id)
-
-    if (error) return { success: false, error: "Erro ao arquivar concurso." }
+    // A2: arquivar/desarquivar via CAS. A intenção (toggle sobre o valor
+    // da PRIMEIRA leitura) é memorizada: em conflito, reaplica o mesmo
+    // estado final sobre a meta fresca — nunca inverte de novo o que a
+    // outra aba acabou de fazer. Corrompido bloqueia sem sobrescrever.
+    let intendedArchived: boolean | null = null
+    const outcome = await mutateMainStudySourceCas({
+      read: async () => {
+        const { data, error } = await supabase
+          .from("user_targets")
+          .select("main_study_source, is_active")
+          .eq("id", id)
+          .eq("user_id", user.id)
+          .maybeSingle()
+        return { row: data, error }
+      },
+      write: ({ rawRead, nextRaw, extra }) =>
+        casWriteMainStudySource(supabase, { targetId: id, userId: user.id, rawRead, nextRaw, extra }),
+      mutate: ({ parsed }) => {
+        if (intendedArchived === null) intendedArchived = !Boolean(parsed.meta["archived"])
+        return {
+          kind: "write" as const,
+          meta: { ...parsed.meta, archived: intendedArchived },
+          extra: { is_active: false },
+          result: null,
+        }
+      },
+    })
+    if (outcome.status === "not-found") return { success: false, error: "Concurso não encontrado." }
+    if (outcome.status === "corrupted") {
+      return { success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR }
+    }
+    if (outcome.status === "conflict") {
+      return { success: false, error: MAIN_STUDY_SOURCE_CONFLICT_ERROR }
+    }
+    if (outcome.status !== "ok") return { success: false, error: "Erro ao arquivar concurso." }
 
     revalidatePath("/concursos")
     revalidatePath("/dashboard")

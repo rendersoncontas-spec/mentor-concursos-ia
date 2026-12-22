@@ -7,6 +7,7 @@ import type { SimuladoRecordInput } from "@/domain/simulados/types"
 import { FakeReviewDb } from "@/lib/testing/fake-review-db"
 
 import { deleteSimuladoRecord, saveSimuladoRecord } from "./simulado-record-persistence"
+import { readSimuladoRecords } from "./simulado-records.read"
 
 // G2.10 — persistência dos simulados externos com um banco em memória.
 // LIMITAÇÃO: o duplo não aplica RLS nem CHECKs; o isolamento testado aqui é o
@@ -219,5 +220,172 @@ describe("excluir", () => {
     await saveSimuladoRecord(client(d), A, input({ requestId: REQ }), TODAY)
     await deleteSimuladoRecord(client(d), A, REQ)
     assert.equal((await deleteSimuladoRecord(client(d), A, REQ)).error, "Simulado não encontrado.")
+  })
+})
+
+/**
+ * Banco pré-migração 20261222: gravar max_score/cutoff_score falha como no
+ * PostgREST (PGRST204) ou no Postgres (42703), sem gravar nada. O resto
+ * delega ao banco em memória.
+ */
+function withoutScoreColumns(d: FakeReviewDb, code = "PGRST204"): SupabaseClient {
+  const missingColumn = () => {
+    const q: Record<string, unknown> = {}
+    for (const method of ["select", "eq", "is", "single", "maybeSingle"]) q[method] = () => q
+    q["then"] = (onFulfilled?: ((value: unknown) => unknown) | null) =>
+      Promise.resolve({
+        data: null,
+        error: { code, message: "column simulados.max_score does not exist" },
+      }).then(onFulfilled ?? undefined)
+    return q
+  }
+  const real = d as unknown as { from: (table: string) => Record<string, unknown> }
+  return {
+    from(table: string) {
+      const query = real.from(table)
+      if (table !== "simulados") return query
+      return new Proxy(query, {
+        get(target, prop, receiver) {
+          if (prop === "insert" || prop === "update") {
+            return (payload: Record<string, unknown>) =>
+              "max_score" in payload || "cutoff_score" in payload
+                ? missingColumn()
+                : (target[prop] as (p: unknown) => unknown).call(target, payload)
+          }
+          const value = Reflect.get(target, prop, receiver) as unknown
+          return typeof value === "function" ? value.bind(target) : value
+        },
+      })
+    },
+  } as unknown as SupabaseClient
+}
+
+// Português peso 1,5 (10/20) + Contabilidade peso 1 (20/20):
+// ponderada = (10×1,5 + 20) ÷ (20×1,5 + 20) = 35/50 = 70%; nota = 84 de 120.
+const weightedInput = (overrides: Partial<SimuladoRecordInput> = {}): SimuladoRecordInput =>
+  input({
+    maxScore: 120,
+    cutoffScore: 72,
+    subjects: [
+      { disciplineId: PT, disciplineName: "Português", questionsCount: 20, correctCount: 10, wrongCount: 10, weight: 1.5 },
+      { disciplineId: CT, disciplineName: "Contabilidade", questionsCount: 20, correctCount: 20, wrongCount: 0 },
+    ],
+    ...overrides,
+  })
+
+describe("nota ponderada — gravar e ler (round-trip)", () => {
+  it("criar detalhado com peso/máxima/corte → ler devolve tudo e a ponderada", async () => {
+    const d = db()
+    const res = await saveSimuladoRecord(client(d), A, weightedInput({ requestId: REQ }), TODAY)
+    assert.equal(res.error, null)
+    assert.equal(res.warning, undefined)
+    const [sim] = d.table("simulados")
+    assert.equal(sim?.["max_score"], 120)
+    assert.equal(sim?.["cutoff_score"], 72)
+    const weights = Object.fromEntries(d.table("simulado_disciplines").map((r) => [r["discipline_name"], r["weight"]]))
+    assert.deepEqual(weights, { "Língua Portuguesa": 1.5, "Contabilidade Geral": 1 })
+
+    const read = await readSimuladoRecords(client(d), A)
+    assert.equal(read.error, null)
+    const [record] = read.data ?? []
+    assert.equal(record?.maxScore, 120)
+    assert.equal(record?.cutoffScore, 72)
+    assert.equal(record?.accuracy, 75)
+    assert.equal(record?.weightedAccuracy, 70)
+    assert.equal(record?.weightedScore, 84)
+    assert.equal(record?.subjects.find((s) => s.disciplineName === "Língua Portuguesa")?.weight, 1.5)
+    assert.equal(record?.subjects.find((s) => s.disciplineName === "Contabilidade Geral")?.weight, 1)
+  })
+
+  it("editar simulado antigo (sem peso/máxima) preenchendo → ler devolve os valores novos", async () => {
+    const d = db()
+    await saveSimuladoRecord(client(d), A, input({ requestId: REQ }), TODAY)
+    const before = (await readSimuladoRecords(client(d), A)).data?.[0]
+    assert.equal(before?.maxScore, null)
+    assert.equal(before?.cutoffScore, null)
+    assert.equal(before?.weightedScore, null)
+    assert.ok(before?.subjects.every((s) => s.weight === 1), "peso padrão 1 no registro antigo")
+    assert.equal(before?.weightedAccuracy, before?.accuracy)
+
+    const res = await saveSimuladoRecord(client(d), A, weightedInput({ id: REQ }), TODAY)
+    assert.equal(res.error, null)
+    const after = (await readSimuladoRecords(client(d), A)).data?.[0]
+    assert.equal(after?.maxScore, 120)
+    assert.equal(after?.cutoffScore, 72)
+    assert.equal(after?.weightedAccuracy, 70)
+    assert.equal(after?.weightedScore, 84)
+    assert.equal(d.table("simulados").length, 1)
+    assert.equal(d.table("simulado_disciplines").length, 2)
+  })
+
+  it("limpar máxima/corte na edição grava null (não mantém os valores antigos)", async () => {
+    const d = db()
+    await saveSimuladoRecord(client(d), A, weightedInput({ requestId: REQ }), TODAY)
+    const res = await saveSimuladoRecord(
+      client(d),
+      A,
+      weightedInput({ id: REQ, maxScore: null, cutoffScore: null }),
+      TODAY,
+    )
+    assert.equal(res.error, null)
+    assert.equal(d.table("simulados")[0]?.["max_score"], null)
+    const after = (await readSimuladoRecords(client(d), A)).data?.[0]
+    assert.equal(after?.maxScore, null)
+    assert.equal(after?.cutoffScore, null)
+    assert.equal(after?.weightedScore, null)
+  })
+
+  it("sem máxima/corte o payload omite as colunas (salvar não depende da migração)", async () => {
+    const d = db()
+    const res = await saveSimuladoRecord(withoutScoreColumns(d), A, input({ requestId: REQ }), TODAY)
+    assert.equal(res.error, null)
+    assert.equal(res.warning, undefined)
+    assert.equal("max_score" in (d.table("simulados")[0] ?? {}), false)
+    assert.equal("cutoff_score" in (d.table("simulados")[0] ?? {}), false)
+  })
+})
+
+describe("nota ponderada — degradação sem a migração", () => {
+  it("criar com máxima/corte sem as colunas: salva sem elas, com warning, sem duplicar no reenvio", async () => {
+    const d = db()
+    const preMigration = withoutScoreColumns(d) // PGRST204
+    const res = await saveSimuladoRecord(preMigration, A, weightedInput({ requestId: REQ }), TODAY)
+    assert.equal(res.error, null)
+    assert.equal(res.data?.id, REQ)
+    assert.match(res.warning ?? "", /nota máxima\/corte não foram gravados — migração pendente/)
+    assert.equal(d.table("simulados").length, 1)
+    assert.equal("max_score" in (d.table("simulados")[0] ?? {}), false)
+    assert.equal(d.table("simulado_disciplines").length, 2)
+    // O peso grava normalmente (a coluna weight já existe).
+    assert.ok(d.table("simulado_disciplines").some((r) => r["weight"] === 1.5))
+
+    const read = (await readSimuladoRecords(client(d), A)).data?.[0]
+    assert.equal(read?.maxScore, null)
+    assert.equal(read?.weightedAccuracy, 70)
+    assert.equal(read?.weightedScore, null)
+
+    // Reenvio do mesmo formulário: atualiza o mesmo registro, mesmo aviso.
+    const again = await saveSimuladoRecord(preMigration, A, weightedInput({ requestId: REQ }), TODAY)
+    assert.equal(again.error, null)
+    assert.match(again.warning ?? "", /migração pendente/)
+    assert.equal(d.table("simulados").length, 1)
+    assert.equal(d.table("simulado_disciplines").length, 2)
+  })
+
+  it("editar preenchendo máxima/corte sem as colunas (42703): atualiza o resto e avisa", async () => {
+    const d = db()
+    await saveSimuladoRecord(client(d), A, input({ requestId: REQ }), TODAY)
+    const res = await saveSimuladoRecord(
+      withoutScoreColumns(d, "42703"),
+      A,
+      weightedInput({ id: REQ, name: "Simulado 1 (corrigido)" }),
+      TODAY,
+    )
+    assert.equal(res.error, null)
+    assert.match(res.warning ?? "", /migração pendente/)
+    assert.equal(d.table("simulados").length, 1)
+    assert.equal(d.table("simulados")[0]?.["name"], "Simulado 1 (corrigido)")
+    assert.equal(d.table("simulado_disciplines").length, 2, "matérias substituídas, não duplicadas")
+    assert.ok(d.table("simulado_disciplines").some((r) => r["weight"] === 1.5))
   })
 })

@@ -98,6 +98,34 @@ function ItemRow({
   )
 }
 
+/** A4 frente 3: rodapé da janela de uma lista — total visível e caminho
+ * para ver o resto, sem renderizar a fila inteira de uma vez. */
+function ShowMoreFooter({
+  shown,
+  total,
+  label,
+  onShowMore,
+}: {
+  shown: number
+  total: number
+  label: string
+  onShowMore: () => void
+}) {
+  if (total <= shown) return null
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
+      <span className="text-xs text-muted-foreground tabular-nums">
+        Mostrando {shown} de {total} {label}
+      </span>
+      <Button type="button" variant="outline" size="sm" onClick={onShowMore}>
+        Mostrar mais
+      </Button>
+    </div>
+  )
+}
+
+const REVIEW_PAGE_SIZE = 10
+
 export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverview }) {
   const router = useRouter()
   const reviewRef = useReviewActionsRef()
@@ -123,6 +151,16 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
   // G2.1 FASE 2 — filtro de período client-side (apresentação; o cache e os
   // dados canônicos não mudam). Sem persistência em URL nesta fase.
   const [periodFilter, setPeriodFilter] = useState<ReviewPeriodFilter>("todas")
+  // A4 frente 3: janela por seção (fila/próximas/suspensas/arquivadas).
+  const [visibleCounts, setVisibleCounts] = useState({
+    due: REVIEW_PAGE_SIZE,
+    upcoming: REVIEW_PAGE_SIZE,
+    suspended: REVIEW_PAGE_SIZE,
+    archived: REVIEW_PAGE_SIZE,
+  })
+  const showMore = useCallback((section: keyof typeof visibleCounts) => {
+    setVisibleCounts((prev) => ({ ...prev, [section]: prev[section] + REVIEW_PAGE_SIZE }))
+  }, [])
 
   const refresh = useCallback(async () => {
     // P1 item 6: falha ao atualizar não pode deixar a tela presa nem exigir
@@ -165,6 +203,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
           className="rounded-lg border border-border bg-card p-4"
         >
           <EmptyState
+            compact
             title="Não foi possível carregar suas revisões"
             description="A consulta ao servidor falhou, então não temos como dizer quantas revisões você tem. Nada foi perdido: tente novamente em instantes."
             action={
@@ -286,7 +325,14 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
                 variant={active ? "default" : "outline"}
                 size="sm"
                 aria-pressed={active}
-                onClick={() => setPeriodFilter(f.id)}
+                onClick={() => {
+                  setPeriodFilter(f.id)
+                  setVisibleCounts((prev) => ({
+                    ...prev,
+                    due: REVIEW_PAGE_SIZE,
+                    upcoming: REVIEW_PAGE_SIZE,
+                  }))
+                }}
               >
                 {f.label}
               </Button>
@@ -296,6 +342,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
         <div className="rounded-lg border border-border bg-card">
           {visibleDue.length === 0 ? (
             <EmptyState
+              compact
               title={emptyQueueTitle(periodFilter)}
               description={emptyQueueDescription(isFiltered, globallyEmpty, counts.upcoming)}
               action={
@@ -308,7 +355,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
             />
           ) : (
             <ul className="divide-y divide-border">
-              {visibleDue.map((item) => (
+              {visibleDue.slice(0, visibleCounts.due).map((item) => (
                 <ItemRow
                   key={item.id}
                   item={item}
@@ -326,6 +373,12 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
               ))}
             </ul>
           )}
+          <ShowMoreFooter
+            shown={Math.min(visibleCounts.due, visibleDue.length)}
+            total={visibleDue.length}
+            label={pluralWord(visibleDue.length, "item na fila", "itens na fila")}
+            onShowMore={() => showMore("due")}
+          />
         </div>
       </section>
 
@@ -338,26 +391,33 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
           />
           <div className="rounded-lg border border-border bg-card">
             <ul className="divide-y divide-border">
-              {visibleUpcoming.map((item) => (
+              {visibleUpcoming.slice(0, visibleCounts.upcoming).map((item) => (
                 <ItemRow
                   key={item.id}
                   item={item}
                   actions={
+                    // A2: item futuro não abre sessão (era modal vazio "0 de
+                    // 0"): botão desabilitado dizendo quando vence — a data
+                    // já está na linha, o motivo fica no próprio botão.
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={`Revisar ${reviewItemLabel(item)} agora`}
-                      onClick={() => {
-                        setSessionItemId(item.id)
-                        setSessionOpen(true)
-                      }}
+                      disabled
+                      title={`Vence em ${dueLabel(item.dueAt)}`}
+                      aria-label={`${reviewItemLabel(item)} vence em ${dueLabel(item.dueAt)}`}
                     >
-                      Revisar agora
+                      Vence {dueLabel(item.dueAt)}
                     </Button>
                   }
                 />
               ))}
             </ul>
+            <ShowMoreFooter
+              shown={Math.min(visibleCounts.upcoming, visibleUpcoming.length)}
+              total={visibleUpcoming.length}
+              label={pluralWord(visibleUpcoming.length, "revisão próxima", "revisões próximas")}
+              onShowMore={() => showMore("upcoming")}
+            />
           </div>
         </section>
       )}
@@ -367,7 +427,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
           <SectionHeader as="h2" title="Suspensas" description="Fora da fila, com o progresso preservado" />
           <div className="rounded-lg border border-border bg-card">
             <ul className="divide-y divide-border">
-              {suspended.map((item) => (
+              {suspended.slice(0, visibleCounts.suspended).map((item) => (
                 <ItemRow
                   key={item.id}
                   item={item}
@@ -395,6 +455,12 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
                 />
               ))}
             </ul>
+            <ShowMoreFooter
+              shown={Math.min(visibleCounts.suspended, suspended.length)}
+              total={suspended.length}
+              label={pluralWord(suspended.length, "revisão suspensa", "revisões suspensas")}
+              onShowMore={() => showMore("suspended")}
+            />
           </div>
         </section>
       )}
@@ -408,7 +474,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
           />
           <div className="rounded-lg border border-border bg-card">
             <ul className="divide-y divide-border">
-              {archived.map((item) => (
+              {archived.slice(0, visibleCounts.archived).map((item) => (
                 <ItemRow
                   key={item.id}
                   item={item}
@@ -426,13 +492,19 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
                 />
               ))}
             </ul>
+            <ShowMoreFooter
+              shown={Math.min(visibleCounts.archived, archived.length)}
+              total={archived.length}
+              label={pluralWord(archived.length, "revisão arquivada", "revisões arquivadas")}
+              onShowMore={() => showMore("archived")}
+            />
           </div>
         </section>
       )}
 
       {counts.archived > archived.length && (
         <p className="text-xs text-muted-foreground">
-          Mostrando {archived.length} de {counts.archived}{" "}
+          Mostrando {Math.min(visibleCounts.archived, archived.length)} de {counts.archived}{" "}
           {pluralWord(counts.archived, "item arquivado", "itens arquivados")}.
         </p>
       )}

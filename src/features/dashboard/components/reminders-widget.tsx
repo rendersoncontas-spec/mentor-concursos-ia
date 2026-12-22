@@ -140,7 +140,7 @@ export function RemindersWidget({ className, embedded = false }: { className?: s
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   onClick={() => toggleReminder(item.id)}
-                  className="text-primary transition-transform shrink-0"
+                  className="inline-flex items-center justify-center text-primary transition-transform shrink-0 max-md:h-10 max-md:w-10"
                 >
                   {item.completed ? (
                     <CheckCircle2 className="h-4 w-4 text-emerald-500" />

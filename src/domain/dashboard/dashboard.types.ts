@@ -89,7 +89,8 @@ export interface DashboardRawDiscipline {
   correctCount: number
   wrongCount: number
   notebookCount: number
-  accuracyPercentage: number
+  /** Null sem questões (sem base) — a tela mostra "—", nunca 0%. */
+  accuracyPercentage: number | null
 }
 
 /** Contexto consolidado PLANO + CICLO + 30D para o widget Desempenho por Matéria. */
@@ -110,7 +111,8 @@ export interface PeriodPerformanceData {
   totalQuestions: number
   correctQuestions: number
   wrongQuestions: number
-  accuracyPercentage: number
+  /** Null sem questões no período (sem base) — "—", nunca 0%. */
+  accuracyPercentage: number | null
 }
 
 export type PerformanceByPeriod = Record<PerformancePeriod, PeriodPerformanceData>
@@ -153,11 +155,12 @@ export interface DashboardSnapshot {
     totalQuestions?: number
     correctQuestions?: number
     wrongQuestions?: number
-    accuracyPercentage?: number
+    accuracyPercentage?: number | null
     performanceByPeriod?: PerformanceByPeriod
     completedTopics?: number
     pendingTopics?: number
-    editalProgress?: number
+    /** Null sem tópicos cadastrados (sem base) — "—", nunca 0%. */
+    editalProgress?: number | null
   }
   disciplinesStats: DashboardDisciplinesStats
   todayPlanItems: StudyPlanItemWithDetails[]

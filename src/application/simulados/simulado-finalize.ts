@@ -82,7 +82,7 @@ export interface FinalizeSimuladoInput {
 
 export type FinalizeSimuladoOutcome =
   /** Esta requisição finalizou e gravou as tentativas. */
-  | { status: "FINALIZED"; error: null }
+  | { status: "FINALIZED"; error: null; warning?: string }
   /** Outra requisição já finalizou, ou o simulado não estava em andamento: nada gravado. */
   | { status: "ALREADY_CLOSED"; error: null }
   /** A gravação falhou; o simulado voltou para IN_PROGRESS e pode ser finalizado de novo. */
@@ -111,27 +111,75 @@ export async function persistSimuladoFinalization(
   // Zero linhas: outra requisição chegou antes (ou a RLS não deixou mudar).
   if (!Array.isArray(claimed) || claimed.length === 0) return { status: "ALREADY_CLOSED", error: null }
 
-  // Agregação por disciplina — delete + insert, reexecutável.
-  await supabase.from("simulado_disciplines").delete().eq("simulado_id", simuladoId).eq("user_id", userId)
-  if (input.disciplineRows.length > 0) {
-    await supabase.from("simulado_disciplines").insert(input.disciplineRows)
+  const rollbackToInProgress = async (): Promise<boolean> => {
+    const { data: rolledBack, error: rollbackError } = await supabase
+      .from("simulados")
+      .update({ status: "IN_PROGRESS", finished_at: null })
+      .eq("id", simuladoId)
+      .eq("user_id", userId)
+      .eq("status", "FINISHED")
+      .select("id")
+    return !rollbackError && Array.isArray(rolledBack) && rolledBack.length > 0
+  }
+
+  // Agregação por disciplina — delete + insert, reexecutável. A2 frente 5:
+  // conferindo erro e linhas — antes era escrita sem nenhuma checagem e a
+  // finalização retornava sucesso mesmo sem a agregação gravada.
+  const { error: disciplineDeleteError } = await supabase
+    .from("simulado_disciplines")
+    .delete()
+    .eq("simulado_id", simuladoId)
+    .eq("user_id", userId)
+  let disciplineError: unknown = disciplineDeleteError
+  if (!disciplineError && input.disciplineRows.length > 0) {
+    const { data: insertedDisciplines, error: disciplineInsertError } = await supabase
+      .from("simulado_disciplines")
+      .insert(input.disciplineRows)
+      .select("discipline_name")
+    disciplineError =
+      disciplineInsertError ??
+      (!insertedDisciplines || insertedDisciplines.length !== input.disciplineRows.length
+        ? new Error("agregação por disciplina não gravada por completo")
+        : null)
+  }
+  if (disciplineError) {
+    console.error("[SIMULADO] Erro ao gravar agregação por disciplina:", disciplineError)
+    if (await rollbackToInProgress()) {
+      return {
+        status: "FAILED",
+        error: "Não foi possível registrar o resultado por matéria. Tente finalizar novamente.",
+      }
+    }
+    return {
+      status: "FINALIZED",
+      error: null,
+      warning: "Simulado finalizado, mas o resultado por matéria pode estar incompleto.",
+    }
   }
 
   if (input.attempts.length > 0) {
-    const { error: attemptsError } = await supabase.from("question_attempts").insert(input.attempts)
-    if (attemptsError) {
+    const { data: insertedAttempts, error: attemptsError } = await supabase
+      .from("question_attempts")
+      .insert(input.attempts)
+      .select("question_id")
+    const attemptsIncomplete =
+      !attemptsError && (!insertedAttempts || insertedAttempts.length !== input.attempts.length)
+    if (attemptsError || attemptsIncomplete) {
       console.error("[SIMULADO] Erro ao registrar tentativas:", attemptsError)
       // Devolve o simulado ao estado anterior para que a finalização possa
       // ser repetida sem perder as respostas (que continuam em simulado_questions).
-      await supabase
-        .from("simulados")
-        .update({ status: "IN_PROGRESS", finished_at: null })
-        .eq("id", simuladoId)
-        .eq("user_id", userId)
-        .eq("status", "FINISHED")
+      if (await rollbackToInProgress()) {
+        return {
+          status: "FAILED",
+          error: "Não foi possível registrar as respostas do simulado. Tente finalizar novamente.",
+        }
+      }
+      // Nem gravar nem voltar atrás: sucesso parcial honesto (warning),
+      // não erro que faça finalizar de novo e duplicar tentativas.
       return {
-        status: "FAILED",
-        error: "Não foi possível registrar as respostas do simulado. Tente finalizar novamente.",
+        status: "FINALIZED",
+        error: null,
+        warning: "Simulado finalizado, mas nem todas as respostas entraram nas estatísticas.",
       }
     }
   }

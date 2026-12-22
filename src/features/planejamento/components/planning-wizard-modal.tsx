@@ -57,6 +57,10 @@ import {
   planningReason,
   validatePlanningForm,
 } from "@/features/planejamento/lib/planning-form"
+import {
+  buildPlanningWizardOpenState,
+  type PlanningWizardNotice,
+} from "@/features/planejamento/lib/planning-wizard-open-state"
 import { pluralize } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
@@ -71,8 +75,6 @@ export interface PlanningWizardModalProps {
   initialBlocks?: StudyCycleBlock[] | undefined
   onComplete?: () => void
 }
-
-type PrioritizedStudyCycleBlock = StudyCycleBlock & { priorityScore?: number }
 
 const ALL_DISCIPLINES = [
   "Administração Financeira e Orçamentária (AFO)",
@@ -161,7 +163,7 @@ export function PlanningWizardModal({
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1)
   // P1.5: banco é a fonte oficial. weeklySuggested=true → valor exibido é
   // sugestão de produto, não meta configurada pelo usuário.
-  const [weeklySuggested, setWeeklySuggested] = useState(false)
+  const [weeklySuggested, setWeeklySuggested] = useState(true)
   // P1.6.1: falha de geração (ex. sem concurso ativo/disciplinas) fica visível
   // e acionável inline — toast sozinho some em segundos e largava a etapa 4 muda.
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -176,34 +178,16 @@ export function PlanningWizardModal({
   // Step 1 State: Organização
   const [planningMode, setPlanningMode] = useState<"ciclo" | "semanal">("ciclo")
   const [weeklyHoursInput, setWeeklyHoursInput] = useState("25")
-  const [dayConfigMode, setDayConfigMode] = useState<"semana" | "escala">(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(LS_SCALE)
-      if (saved && saved !== "normal") return "escala"
-    }
-    return "semana"
-  })
-  const [escalaTrabalho, setEscalaTrabalho] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(LS_SCALE)
-      if (saved) return saved
-    }
-    return "24x72"
-  })
+  // A2 frente 7: initializers NÃO leem localStorage/preferências — isso
+  // vazava meta/dias/escala do plano atual para o "Criar plano". Cada
+  // abertura aplica buildPlanningWizardOpenState (limpo no create,
+  // reaproveitamento rotulado no Replanejar).
+  const [dayConfigMode, setDayConfigMode] = useState<"semana" | "escala">("semana")
+  const [escalaTrabalho, setEscalaTrabalho] = useState<string>("24x72")
   const [customWorkDays, setCustomWorkDays] = useState(3)
   const [customOffDays, setCustomOffDays] = useState(2)
-  const [firstShiftDay, setFirstShiftDay] = useState<number>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(LS_FIRST_SHIFT)
-      if (saved) return parseInt(saved)
-    }
-    return 2
-  })
+  const [firstShiftDay, setFirstShiftDay] = useState<number>(2)
   const [anchorShiftDate, setAnchorShiftDate] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(LS_SHIFT_ANCHOR_DATE)
-      if (saved) return saved
-    }
     const today = new Date()
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
   })
@@ -215,175 +199,140 @@ export function PlanningWizardModal({
   const [sessionStyle, setSessionStyle] = useState<SessionStyle>("equilibradas")
 
   // Step 2 State: Disciplinas Selecionadas
-  const [selectedDisciplines, setSelectedDisciplines] = useState<string[]>([
-    "Contabilidade Geral",
-    "Direito Administrativo",
-    "Direito Constitucional",
-    "Direito Tributário",
-    "Fluência em Dados",
-    "Língua Portuguesa",
-    "Raciocínio Lógico",
-  ])
+  // Plano novo nasce sem disciplina selecionada (antes vinham 7 fixas,
+  // indistinguíveis de reaproveitamento do plano atual).
+  const [selectedDisciplines, setSelectedDisciplines] = useState<string[]>([])
+  const [openNotice, setOpenNotice] = useState<PlanningWizardNotice | null>(null)
 
   // Step 3 State: Relevância & Conhecimento Sliders
   const [importanceMap, setImportanceMap] = useState<Record<string, number>>({})
   const [knowledgeMap, setKnowledgeMap] = useState<Record<string, number>>({})
 
-  // P3 item 17 (modal Replanejar): cada abertura começa do zero. Antes o
-  // passo atual, o erro de salvamento e a busca sobreviviam ao fechamento —
-  // fechar na etapa 4 (ou com erro) e reabrir caía direto na etapa 4 com o
-  // banner de erro velho. O reset é só na transição fechado -> aberto, para
-  // não apagar o progresso se `initialBlocks` mudar com o modal aberto.
+  // A2 frente 7 (+ P3 item 17): CADA abertura reconstrói o formulário do
+  // zero via buildPlanningWizardOpenState — passo, erro, busca, meta, dias,
+  // horários e disciplinas. Antes só passo/erro/busca resetavam: fechar um
+  // Replanejar (ou um rascunho) e abrir "Criar plano" mantinha disciplinas
+  // e valores do plano atual como se fossem do plano novo, e o prefill de
+  // preferências/localStorage contaminava o create. Agora:
+  // - create: limpo, padrões rotulados no aviso, sem ler preferências;
+  // - edit (Replanejar): parte dos blocos vigentes e só então reaproveita
+  //   dias/escala/duração das preferências salvas (anunciado no aviso);
+  // - cancelar/fechar não escreve nada e o rascunho é descartado, porque
+  //   reabrir reconstrói o estado (nunca carrega rascunho abandonado).
+  // Só na transição fechado -> aberto: mudar `initialBlocks` com o modal
+  // aberto não apaga o que a pessoa está editando.
   const wasOpenRef = useRef(false)
+  const openGenerationRef = useRef(0)
   useEffect(() => {
     if (open && !wasOpenRef.current) {
+      wasOpenRef.current = open
+      const generation = ++openGenerationRef.current
+      const isCurrentOpen = () => openGenerationRef.current === generation
+
+      const openState = buildPlanningWizardOpenState(mode, initialBlocks)
       setCurrentStep(1)
       setSaveError(null)
       setSearchTerm("")
       setShowAutocomplete(false)
-    }
-    wasOpenRef.current = open
-  }, [open])
+      setPlanningMode(openState.planningMode)
+      setWeeklyHoursInput(openState.weeklyHoursInput)
+      setWeeklySuggested(openState.weeklySuggested)
+      setDayConfigMode(openState.dayConfigMode)
+      setEscalaTrabalho(openState.escalaTrabalho)
+      setCustomWorkDays(openState.customWorkDays)
+      setCustomOffDays(openState.customOffDays)
+      setFirstShiftDay(openState.firstShiftDay)
+      setSelectedDays(openState.selectedDays)
+      setMinMinutes(openState.minMinutes)
+      setMaxMinutes(openState.maxMinutes)
+      setSessionStyle(openState.sessionStyle)
+      setSelectedDisciplines(openState.selectedDisciplines)
+      setImportanceMap(openState.importanceMap)
+      setKnowledgeMap(openState.knowledgeMap)
+      setOpenNotice(openState.notice)
+      const today = new Date()
+      setAnchorShiftDate(
+        `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`,
+      )
 
-  // Pre-fill state when modal opens or initialBlocks change
-  useEffect(() => {
-    if (open) {
-      const timer = setTimeout(() => {
-        if (typeof window !== "undefined") {
-          // P1.5: banco primeiro. Servidor resolve banco > legado local > default;
-          // o retorno já indica a fonte (migrateUp executa a lazy migration).
-          getPlanningPreferencesAction({
-            workScale: localStorage.getItem(LS_SCALE),
-            firstShiftDay: localStorage.getItem(LS_FIRST_SHIFT),
-            shiftAnchorDate: localStorage.getItem(LS_SHIFT_ANCHOR_DATE),
-            studyDays: localStorage.getItem(LS_STUDY_DAYS),
-            customScale: localStorage.getItem("mentor_user_custom_scale"),
-          })
-            .then((res) => {
-              if (!res.data) return
-              const prefs = res.data
-              setEscalaTrabalho(prefs.workScale)
-              setFirstShiftDay(prefs.firstShiftDay)
-              if (prefs.shiftAnchorDate) setAnchorShiftDate(prefs.shiftAnchorDate)
-              if (prefs.studyDays.length > 0) {
-                const full: Record<string, string> = {
-                  dom: "Domingo", seg: "Segunda", ter: "Terça", qua: "Quarta",
-                  qui: "Quinta", sex: "Sexta", sab: "Sábado",
-                }
-                setSelectedDays(prefs.studyDays.map((d) => full[d] ?? d))
-              }
-              // Banco vence o local: meta real do usuário tem prioridade.
-              if (prefs.weeklyGoalHours !== null) {
-                setWeeklyHoursInput(
-                  String(Math.min(MAX_WEEKLY_HOURS, Math.max(MIN_WEEKLY_HOURS, prefs.weeklyGoalHours))),
-                )
-                setWeeklySuggested(false)
-              } else {
-                // Sem meta no banco: mantém legado/default e sinaliza sugestão.
-                setWeeklySuggested(true)
-              }
-            })
-            .catch(() => {})
-          const savedHours = localStorage.getItem(LS_WEEKLY_HOURS)
-          const savedMin = localStorage.getItem(LS_MIN_MIN)
-          const savedMax = localStorage.getItem(LS_MAX_MIN)
-          const savedStyle = localStorage.getItem(LS_STYLE)
-
-          // Edição: os dados do plano atual têm prioridade sobre o localStorage
-          // (item 24: não sobrescrever valores existentes por defaults).
-          // Criação: preferências salvas têm prioridade sobre os defaults.
-          if (mode === "edit" && initialBlocks && initialBlocks.length > 0) {
-            const totalMins = initialBlocks.reduce((acc, b) => acc + b.durationMinutes, 0)
-            if (totalMins > 0) setWeeklyHoursInput(Math.round(totalMins / 60).toString())
-          } else if (savedHours && Number.isFinite(Number(savedHours))) {
-            setWeeklyHoursInput(
-              String(Math.min(MAX_WEEKLY_HOURS, Math.max(MIN_WEEKLY_HOURS, Number(savedHours)))),
-            )
-          }
-
-          const min = savedMin ? Number(savedMin) : NaN
-          const max = savedMax ? Number(savedMax) : NaN
-          if (Number.isFinite(min) && min >= 30 && min <= 180)
-            setMinMinutes(Math.round(min / 5) * 5)
-          if (Number.isFinite(max) && max >= 30 && max <= 180)
-            setMaxMinutes(Math.round(max / 5) * 5)
-          if (
-            savedStyle &&
-            (savedStyle === "curtas" ||
-              savedStyle === "equilibradas" ||
-              savedStyle === "longas" ||
-              savedStyle === "personalizado")
-          ) {
-            setSessionStyle(savedStyle as SessionStyle)
-          }
-
-          const savedScale = localStorage.getItem(LS_SCALE)
-          if (savedScale) {
-            if (savedScale.startsWith("custom_")) {
-              setEscalaTrabalho(savedScale)
-              const m = /^custom_(\d+)x(\d+)$/.exec(savedScale)
-              if (m) {
-                setCustomWorkDays(Math.min(14, Math.max(1, parseInt(m[1] ?? "1", 10))))
-                setCustomOffDays(Math.min(14, Math.max(1, parseInt(m[2] ?? "1", 10))))
-              }
-            } else {
-              setEscalaTrabalho(savedScale)
-            }
-          }
-
-          const savedDays = localStorage.getItem(LS_STUDY_DAYS)
-          if (savedDays) {
-            try {
-              const arr = JSON.parse(savedDays) as string[]
-              if (Array.isArray(arr) && arr.length > 0) {
-                setSelectedDays(arr.map((s) => SHORT_TO_FULL[s] || s).filter(Boolean))
-              }
-            } catch {
-              /* ignore */
-            }
-          }
-        }
-
-        if (initialBlocks && initialBlocks.length > 0) {
-          const uniqueNames = Array.from(new Set(initialBlocks.map((b) => b.disciplineName)))
-          setSelectedDisciplines(uniqueNames)
-
-          const impMap: Record<string, number> = {}
-          const knowMap: Record<string, number> = {}
-
-          initialBlocks.forEach((b) => {
-            if (!impMap[b.disciplineName]) {
-              const priorityScore = (b as PrioritizedStudyCycleBlock).priorityScore ?? 3
-              impMap[b.disciplineName] = Math.min(5, Math.max(1, Math.round(priorityScore)))
-              knowMap[b.disciplineName] = 2.5
-            }
-          })
-
-          setImportanceMap(impMap)
-          setKnowledgeMap(knowMap)
-        }
-
-        getDisciplinesForAutocomplete()
+      if (typeof window !== "undefined" && mode === "edit") {
+        // Replanejar: dias/escala/duração reaproveitados das preferências
+        // salvas (banco > legado local). Meta e disciplinas já vieram dos
+        // blocos vigentes e NÃO são sobrescritas aqui. A guarda de geração
+        // impede resposta atrasada de uma abertura anterior (ex.: fechar o
+        // Replanejar e abrir o Criar) de contaminar o formulário novo.
+        getPlanningPreferencesAction({
+          workScale: localStorage.getItem(LS_SCALE),
+          firstShiftDay: localStorage.getItem(LS_FIRST_SHIFT),
+          shiftAnchorDate: localStorage.getItem(LS_SHIFT_ANCHOR_DATE),
+          studyDays: localStorage.getItem(LS_STUDY_DAYS),
+          customScale: localStorage.getItem("mentor_user_custom_scale"),
+        })
           .then((res) => {
-            if (res?.error) {
-              setDisciplinesLoadError(true)
-              return
-            }
-            if (res?.allDisciplines && res.allDisciplines.length > 0) {
-              const dbNames = res.allDisciplines.map((d) => d.name)
-              setAllDbDisciplines(Array.from(new Set([...dbNames, ...ALL_DISCIPLINES])))
-              setDisciplinesLoadError(false)
+            if (!isCurrentOpen() || !res.data) return
+            const prefs = res.data
+            setEscalaTrabalho(prefs.workScale)
+            setDayConfigMode(prefs.workScale !== "normal" ? "escala" : "semana")
+            setFirstShiftDay(prefs.firstShiftDay)
+            if (prefs.shiftAnchorDate) setAnchorShiftDate(prefs.shiftAnchorDate)
+            if (prefs.studyDays.length > 0) {
+              setSelectedDays(prefs.studyDays.map((d) => SHORT_TO_FULL[d] ?? d))
             }
           })
-          .catch(() => {
-            // P1.1: mostra estado discreto de erro; lista local continua válida.
+          .catch(() => {})
+
+        const savedMin = localStorage.getItem(LS_MIN_MIN)
+        const savedMax = localStorage.getItem(LS_MAX_MIN)
+        const savedStyle = localStorage.getItem(LS_STYLE)
+        const min = savedMin ? Number(savedMin) : NaN
+        const max = savedMax ? Number(savedMax) : NaN
+        if (Number.isFinite(min) && min >= 30 && min <= 180)
+          setMinMinutes(Math.round(min / 5) * 5)
+        if (Number.isFinite(max) && max >= 30 && max <= 180)
+          setMaxMinutes(Math.round(max / 5) * 5)
+        if (
+          savedStyle &&
+          (savedStyle === "curtas" ||
+            savedStyle === "equilibradas" ||
+            savedStyle === "longas" ||
+            savedStyle === "personalizado")
+        ) {
+          setSessionStyle(savedStyle as SessionStyle)
+        }
+
+        const savedScale = localStorage.getItem(LS_SCALE)
+        if (savedScale?.startsWith("custom_")) {
+          const m = /^custom_(\d+)x(\d+)$/.exec(savedScale)
+          if (m) {
+            setCustomWorkDays(Math.min(14, Math.max(1, parseInt(m[1] ?? "1", 10))))
+            setCustomOffDays(Math.min(14, Math.max(1, parseInt(m[2] ?? "1", 10))))
+          }
+        }
+      }
+
+      getDisciplinesForAutocomplete()
+        .then((res) => {
+          if (!isCurrentOpen()) return
+          if (res?.error) {
             setDisciplinesLoadError(true)
-          })
-      }, 0)
-      return () => clearTimeout(timer)
+            return
+          }
+          if (res?.allDisciplines && res.allDisciplines.length > 0) {
+            const dbNames = res.allDisciplines.map((d) => d.name)
+            setAllDbDisciplines(Array.from(new Set([...dbNames, ...ALL_DISCIPLINES])))
+            setDisciplinesLoadError(false)
+          }
+        })
+        .catch(() => {
+          // P1.1: mostra estado discreto de erro; lista local continua válida.
+          if (isCurrentOpen()) setDisciplinesLoadError(true)
+        })
+    } else {
+      wasOpenRef.current = open
     }
-    return undefined
-  }, [open, initialBlocks, mode])
+    // mode/initialBlocks são lidos no instante da abertura de propósito.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const weeklyHoursNum = Math.min(
     MAX_WEEKLY_HOURS,
@@ -413,10 +362,8 @@ export function PlanningWizardModal({
 
   const toggleDisciplineSelection = (disc: string) => {
     if (selectedDisciplines.includes(disc)) {
-      if (selectedDisciplines.length <= 1) {
-        toast.error("Selecione ao menos 1 disciplina.")
-        return
-      }
+      // Desmarcar até a última é permitido (plano novo limpo); o avanço
+      // do passo 2 é que exige ao menos 1 disciplina (canProceed).
       setSelectedDisciplines(selectedDisciplines.filter((d) => d !== disc))
     } else {
       setSelectedDisciplines([...selectedDisciplines, disc])
@@ -494,7 +441,12 @@ export function PlanningWizardModal({
   // Validação da duração
   const durationInvalid = minMinutes > maxMinutes
 
-  const canProceed = currentStep === 4 ? !durationInvalid : selectedDisciplines.length > 0
+  // Passo 1 não exige disciplina (plano novo abre sem nenhuma); passos
+  // 2–4 exigem ao menos 1, e o 4 também duração válida.
+  const canProceed =
+    currentStep === 1
+      ? true
+      : selectedDisciplines.length > 0 && (currentStep !== 4 || !durationInvalid)
 
   const handlePrevStep = () => {
     if (currentStep === 2) setCurrentStep(1)
@@ -708,13 +660,27 @@ export function PlanningWizardModal({
                 {modalTitle}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground font-medium mt-0.5">
-                Vamos ajustar sua rotina para criar um cronograma que realmente caiba no seu dia.
+                {mode === "edit"
+                  ? "Ajuste o plano vigente e salve para substituí-lo."
+                  : "Monte um plano novo a partir dos padrões de partida."}
               </DialogDescription>
             </div>
           </div>
 
+          {/* A2 frente 7: aviso do que esta abertura reaproveita (ou não).
+              Compacto de propósito — uma faixa só, sem cartão novo. */}
+          {openNotice && (
+            <p
+              role="note"
+              className="mt-3 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-foreground"
+            >
+              <strong className="font-semibold">{openNotice.title}</strong>{" "}
+              <span className="text-muted-foreground">{openNotice.body}</span>
+            </p>
+          )}
+
           {/* Stepper Desktop (compacto) */}
-          <div className="hidden sm:flex items-center justify-between relative max-w-xl mx-auto mt-4">
+          <div className="hidden sm:flex items-center justify-between relative max-w-xl mx-auto mt-3">
             <div className="absolute top-3.5 left-8 right-8 h-0.5 bg-muted">
               <div
                 className="h-full bg-primary rounded-full transition-all duration-300"
@@ -1186,10 +1152,9 @@ export function PlanningWizardModal({
                           type="date"
                           value={anchorShiftDate}
                           onChange={(e) => {
+                            // Sem persistir ao digitar: cancelar não pode
+                            // alterar preferência nenhuma. O salvar grava.
                             setAnchorShiftDate(e.target.value)
-                            if (typeof window !== "undefined" && e.target.value) {
-                              localStorage.setItem(LS_SHIFT_ANCHOR_DATE, e.target.value)
-                            }
                           }}
                           className="w-auto h-8 text-xs font-semibold tabular-nums bg-card"
                         />
@@ -1210,7 +1175,9 @@ export function PlanningWizardModal({
                     colocar no seu <strong className="text-foreground">planejamento</strong>.
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Você poderá adicionar outras disciplinas a qualquer momento.
+                    {selectedDisciplines.length === 0
+                      ? "Nenhuma disciplina selecionada ainda — escolha ao menos 1 para continuar."
+                      : `${pluralize(selectedDisciplines.length, "disciplina selecionada", "disciplinas selecionadas")}. Você poderá adicionar outras a qualquer momento.`}
                   </p>
                 </div>
 
@@ -1228,7 +1195,7 @@ export function PlanningWizardModal({
                       </p>
                       <button
                         type="button"
-                        className="shrink-0 text-xs font-semibold text-primary hover:underline cursor-pointer"
+                        className="inline-flex shrink-0 items-center text-xs font-semibold text-primary hover:underline cursor-pointer max-md:min-h-10 max-md:px-2"
                         onClick={() => {
                           setDisciplinesLoadError(false)
                           getDisciplinesForAutocomplete()
@@ -1691,7 +1658,7 @@ export function PlanningWizardModal({
               type="button"
               disabled={isSaving}
               onClick={() => void handleSave()}
-              className="shrink-0 text-xs font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
+              className="inline-flex shrink-0 items-center text-xs font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50 max-md:min-h-10 max-md:px-2"
             >
               {isSaving ? "Salvando…" : "Tentar novamente"}
             </button>
@@ -1723,7 +1690,13 @@ export function PlanningWizardModal({
             disabled={!canProceed || isSaving}
             className="cursor-pointer w-full sm:w-auto whitespace-normal"
           >
-            {currentStep === 4 ? (isSaving ? "Salvando…" : "Salvar planejamento") : "Próximo"}
+            {currentStep === 4
+              ? isSaving
+                ? "Salvando…"
+                : mode === "edit"
+                  ? "Substituir plano vigente"
+                  : "Salvar planejamento"
+              : "Próximo"}
           </Button>
         </div>
       </DialogContent>

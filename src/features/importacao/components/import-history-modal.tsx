@@ -289,7 +289,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
 
     for (let i = 0; i < total; i += CHUNK_SIZE) {
       const chunk = importableRecords.slice(i, i + CHUNK_SIZE)
-      const { success, result, error } = await importHistoryChunkAction(
+      const { success, result, error, warning } = await importHistoryChunkAction(
         toCompact(chunk),
         effectiveSubjectMap,
         importId,
@@ -299,6 +299,8 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
         failed = true
         break
       }
+      // Fase A2: sucesso parcial do lote — aviso visível, importação segue.
+      if (warning) toast.warning(warning)
       imported += result.imported
       duplicates += result.duplicates
       errors += result.errors
@@ -386,7 +388,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                   <select
                     value={originSlug}
                     onChange={(e) => setOriginSlug(e.target.value as OriginSource)}
-                    className="w-full h-9 px-3 text-xs border rounded-lg bg-background"
+                    className="w-full h-9 px-3 text-base sm:text-xs border rounded-lg bg-background max-md:min-h-10"
                   >
                     {ORIGIN_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -407,7 +409,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                       onChange={(e) => setCustomOriginName(e.target.value)}
                       maxLength={60}
                       placeholder="Ex.: Gran, TEC Concursos, Qconcursos"
-                      className="w-full h-9 px-3 text-xs border rounded-lg bg-background"
+                      className="w-full h-9 px-3 text-base sm:text-xs border rounded-lg bg-background max-md:min-h-10"
                     />
                   </div>
                 )}
@@ -605,7 +607,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                           <select
                             value=""
                             onChange={(e) => handleColumnChange(column.index, e.target.value)}
-                            className="text-xs h-7 border rounded-md bg-background px-2 max-w-[160px]"
+                            className="text-base sm:text-xs h-7 border rounded-md bg-background px-2 max-w-[160px] max-md:min-h-10"
                           >
                             <option value="">Não reconhecida — atribuir...</option>
                             {IMPORT_FIELDS.filter((f) => !usedElsewhere.has(f)).map((f) => (
@@ -661,7 +663,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                         <select
                           value={value}
                           onChange={(e) => handleSubjectChange(subject.name, e.target.value)}
-                          className="text-xs h-8 border rounded-md bg-background px-2 max-w-[240px]"
+                          className="text-base sm:text-xs h-8 border rounded-md bg-background px-2 max-w-[240px] max-md:min-h-10"
                         >
                           <optgroup label="Ações">
                             <option value="create">Criar nova disciplina</option>

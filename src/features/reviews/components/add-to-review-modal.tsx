@@ -67,7 +67,11 @@ export function AddToReviewModal({
   }, [open, load])
 
   const add = useCallback(
-    async (sourceType: "EDITAL_TOPIC" | "EDITAL_SUBTOPIC", sourceId: string, label: string) => {
+    async (
+      sourceType: "EDITAL_TOPIC" | "EDITAL_SUBTOPIC" | "CUSTOM_TOPIC",
+      sourceId: string,
+      label: string,
+    ) => {
       setAdding(sourceId)
       const res = await reviewRef.current.addTopicToReviewAction({ sourceType, sourceId })
       setAdding(null)
@@ -94,7 +98,7 @@ export function AddToReviewModal({
         <DialogHeader>
           <DialogTitle>Adicionar à revisão</DialogTitle>
           <DialogDescription>
-            Escolha um tópico ou subtópico do edital. Ele entra na fila de hoje como novo.
+            Escolha um tópico do seu edital ou do catálogo. Ele entra na fila de hoje como novo.
           </DialogDescription>
         </DialogHeader>
 
@@ -159,7 +163,7 @@ export function AddToReviewModal({
                 <EmptyState
                   compact
                   title="Nenhum tópico encontrado"
-                  description="Esta disciplina não tem tópicos cadastrados no catálogo do edital."
+                  description="Esta disciplina não tem tópicos no seu edital nem no catálogo."
                 />
               ) : (
                 <ul className="divide-y divide-border">
@@ -171,6 +175,11 @@ export function AddToReviewModal({
                           title={topic.name}
                         >
                           {topic.name}
+                          {topic.origin === "custom" && (
+                            <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                              do seu edital
+                            </span>
+                          )}
                         </p>
                         {topic.inReview ? (
                           <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
@@ -183,7 +192,13 @@ export function AddToReviewModal({
                             size="sm"
                             disabled={adding === topic.id}
                             aria-label={`Adicionar o tópico ${topic.name} à revisão`}
-                            onClick={() => void add("EDITAL_TOPIC", topic.id, topic.name)}
+                            onClick={() =>
+                              void add(
+                                topic.origin === "custom" ? "CUSTOM_TOPIC" : "EDITAL_TOPIC",
+                                topic.id,
+                                topic.name,
+                              )
+                            }
                           >
                             <Plus aria-hidden className="mr-1 h-3.5 w-3.5" />
                             Adicionar

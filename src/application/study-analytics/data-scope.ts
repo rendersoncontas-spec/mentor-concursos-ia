@@ -25,7 +25,14 @@
  *   como se fosse do concurso atual; plano legado sem `target_id` continua
  *   valendo (não dá para saber a qual concurso pertencia).
  * - Ranking: escopo GLOBAL entre usuários, por período.
+ *
+ * A1: dentro de cada escopo, a CONTA é única e mora em `metrics.ts`
+ * (clamp de acertos/erros, attempts + metadata, tempo = duration_minutes,
+ * percentual inteiro ou null sem base → "—"). Tela/serviço não recalcula
+ * com fórmula própria.
  */
+
+export { sessionQuestionTotals } from "./metrics"
 
 export function isUserDisciplineInScope(
   rowTargetId: string | null | undefined,
@@ -44,17 +51,3 @@ export function isPlanInActiveTargetScope(
   return planTargetId === activeTargetId
 }
 
-/** Questões de uma sessão com acertos limitados ao total respondido. */
-export function sessionQuestionTotals(metadata: Record<string, unknown> | null | undefined): {
-  answered: number
-  correct: number
-  wrong: number
-} {
-  const answeredRaw = Number(metadata?.["questions_answered"] ?? 0)
-  const correctRaw = Number(metadata?.["questions_correct"] ?? 0)
-  const answered = Number.isFinite(answeredRaw) ? Math.max(0, answeredRaw) : 0
-  const correct = Number.isFinite(correctRaw)
-    ? Math.min(answered, Math.max(0, correctRaw))
-    : 0
-  return { answered, correct, wrong: answered - correct }
-}

@@ -16,6 +16,7 @@ import type { StudentMentorContext } from "@/domain/mentor/student-mentor-contex
 
 import { buildMentorUserMessage, MENTOR_SYSTEM_PROMPTS } from "./mentor-ai.prompt"
 import { assessMentorResponse, type MentorQualityFlag } from "./mentor-ai-quality"
+import { takeMentorAICall, type MentorAIRateLimitRepository } from "./mentor-ai-rate-limit"
 import {
   buildAllowedRefs,
   parseMentorAIText,
@@ -34,8 +35,11 @@ import { buildMentorLLMInput, type MentorRefMap } from "./mentor-llm-input"
  * estrita → resposta resolvida para a tela. Qualquer falha devolve um
  * status — a tela segue com o Mentor determinístico.
  *
- * Estado (cache, chamadas em andamento, limites, métricas) é da MEMÓRIA DO
- * PROCESSO: vale por instância (limitação documentada em G2.16/G2.17).
+ * Cache, chamadas em andamento e métricas são da MEMÓRIA DO PROCESSO (por
+ * instância). A3: os LIMITES vêm do contador persistente no banco quando a
+ * action injeta o repositório (mentor-ai-rate-limit.ts); sem ele — ou com a
+ * migração ainda não aplicada — vale o contador em memória do store, como
+ * fallback documentado.
  */
 
 export const MENTOR_ANALYSIS_CACHE_TTL_MS = 30 * 60 * 1000
@@ -49,9 +53,9 @@ export interface MentorLLMRuntimeConfig {
   timeoutMs: number
   maxOutputTokens: number
   maxCallsPerHour: number
-  /** G2.17: teto por aluno em 24 h (janela deslizante). */
+  /** G2.17: teto por aluno por dia (persistente: janela do dia; memória: 24 h deslizantes). */
   maxCallsPerDay: number
-  /** G2.17: teto total em 24 h, todos os alunos (por instância) — trava de custo. */
+  /** G2.17/A3: teto total por dia, todos os alunos — trava de custo. Persistente no banco; no fallback em memória vale por instância. */
   maxCallsPerDayGlobal: number
   /** Preço por 1 milhão de tokens, configurado pelo operador. null → custo null. */
   pricing: { inputPerMTok: number; outputPerMTok: number } | null
@@ -59,7 +63,10 @@ export interface MentorLLMRuntimeConfig {
 
 export type MentorCallPermit = { ok: true } | { ok: false; retryAfterSeconds: number; scope: "HOUR" | "DAY" | "GLOBAL" }
 
-/** Estado em memória do processo: cache, chamadas em andamento e limites. */
+/**
+ * Estado em memória do processo: cache, chamadas em andamento e — como
+ * fallback do contador persistente (A3) — os limites por instância.
+ */
 export class MentorAnalysisMemoryStore {
   readonly cache = new Map<string, { at: number; result: Extract<MentorAnalysisResult, { status: "OK" }> }>()
   readonly inflight = new Map<string, Promise<MentorAnalysisResult>>()
@@ -218,6 +225,11 @@ export interface MentorAnalysisDeps {
   provider: MentorLLMProvider | null
   config: MentorLLMRuntimeConfig | null
   store: MentorAnalysisMemoryStore
+  /**
+   * A3: contador persistente dos tetos (injetado pela action). Ausente ou
+   * indisponível (migração não aplicada) → fallback em memória do store.
+   */
+  rateLimitRepository?: MentorAIRateLimitRepository | null
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   log?: (event: MentorLLMLogEvent) => void
@@ -349,14 +361,22 @@ export async function generateMentorAnalysis(
   if (running) return running
   metrics.cacheMisses += 1
 
-  const permit = deps.store.takeCall(userId, now(), config)
-  if (!permit.ok) {
-    metrics.localRateLimited += 1
-    log({ ...base, outcome: "local_rate_limited", durationMs: 0, attempts: 0, outputChars: 0, limitScope: permit.scope })
-    return { status: "RATE_LIMITED", retryAfterSeconds: permit.retryAfterSeconds, scope: permit.scope }
-  }
-
+  // A permissão dos tetos é pedida DENTRO da tarefa em andamento: o
+  // registro em `inflight` abaixo acontece antes de qualquer await, então
+  // duas chamadas simultâneas idênticas continuam sendo uma só ida ao
+  // provedor e um só consumo de cota (dedupe G2.17), mesmo com o contador
+  // persistente assíncrono.
   const task = (async (): Promise<MentorAnalysisResult> => {
+    const permit = await takeMentorAICall({
+      input: { userId, nowMs: now(), limits: config },
+      repository: deps.rateLimitRepository,
+      memory: deps.store,
+    })
+    if (!permit.ok) {
+      metrics.localRateLimited += 1
+      log({ ...base, outcome: "local_rate_limited", durationMs: 0, attempts: 0, outputChars: 0, limitScope: permit.scope })
+      return { status: "RATE_LIMITED", retryAfterSeconds: permit.retryAfterSeconds, scope: permit.scope }
+    }
     const started = now()
     let attempts = 0
     let generation: MentorLLMGeneration = { text: "" }

@@ -2,7 +2,18 @@ import { type SupabaseClient } from "@supabase/supabase-js"
 import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
 
 import { disciplineColorHex } from "@/domain/disciplines/discipline-colors"
-import { sessionQuestionTotals } from "@/application/study-analytics/data-scope"
+import { isDisciplineLinkInScope } from "@/domain/disciplines/discipline-naming"
+import { loadDisciplineIdentity } from "@/application/disciplines/discipline-identity.loader"
+import {
+  combineQuestionTotals,
+  groupByCanonicalDiscipline,
+  sumSessionMinutes,
+} from "@/application/study-analytics/metrics"
+import {
+  canonicalIdOf,
+  EMPTY_DISCIPLINE_IDENTITY,
+  identityDisplayName,
+} from "@/domain/disciplines/discipline-identity"
 import {
   computeTopicCoverage,
   parseMainStudySource,
@@ -181,13 +192,24 @@ export async function getUserDisciplines(
  * G1.1 (G-02) — display efetivo de uma disciplina para o usuário:
  * preferência pessoal (`custom_*`) vence o catálogo global; NULL/"" volta
  * ao global. Centraliza a regra para todas as telas.
+ *
+ * A2: com `scope` informado, a preferência só vale se o vínculo for DO
+ * concurso ativo (`target_id` igual; legado sem `target_id` só sem
+ * concurso ativo — ver discipline-naming). Fora do escopo vale o global:
+ * nome/cor de outro concurso nunca vazam para esta leitura.
  */
 export function resolveUserDisciplineDisplay(
-  userDiscipline: { custom_name?: string | null; custom_color_hex?: string | null } | null | undefined,
+  userDiscipline:
+    | { custom_name?: string | null; custom_color_hex?: string | null; target_id?: string | null }
+    | null
+    | undefined,
   discipline: { name: string; color_hex?: string | null } | null | undefined,
+  scope?: { activeTargetId: string | null },
 ): { name: string; colorHex: string | null } {
-  const customName = (userDiscipline?.custom_name ?? "").trim()
-  const customColor = (userDiscipline?.custom_color_hex ?? "").trim()
+  const inScope =
+    scope === undefined || isDisciplineLinkInScope(userDiscipline?.target_id, scope.activeTargetId)
+  const customName = inScope ? (userDiscipline?.custom_name ?? "").trim() : ""
+  const customColor = inScope ? (userDiscipline?.custom_color_hex ?? "").trim() : ""
   return {
     name: customName !== "" ? customName : (discipline?.name ?? "Disciplina"),
     colorHex: customColor !== "" ? customColor : (discipline?.color_hex ?? null),
@@ -319,6 +341,8 @@ export interface UserEditalDiscipline {
   id: string
   disciplineId: string
   name: string
+  /** Nome pessoal DO VÍNCULO deste concurso (A2); null = vale o global. */
+  customName?: string | null
   area: string | null
   color: string
   colorHex: string | null
@@ -426,7 +450,14 @@ export async function getEditalTopicsForUser(
 
   const disciplines: UserEditalDiscipline[] = userDisciplines.map((ud, idx) => {
     const discId = ud.discipline_id || `disc-${idx}`
-    const display = resolveUserDisciplineDisplay(ud, ud.discipline)
+    // A2: nome/cor só do vínculo do concurso ativo (legado sem target_id
+    // só vale sem concurso ativo); outro concurso não vaza para cá.
+    const display = resolveUserDisciplineDisplay(ud, ud.discipline, {
+      activeTargetId: rawTarget?.id ?? null,
+    })
+    const scopedCustomName = isDisciplineLinkInScope(ud.target_id, rawTarget?.id ?? null)
+      ? (ud.custom_name ?? "").trim() || null
+      : null
     const hasCustom = Object.prototype.hasOwnProperty.call(customEdital, discId)
     const topics = hasCustom
       ? customEdital[discId] ?? []
@@ -435,6 +466,7 @@ export async function getEditalTopicsForUser(
       id: ud.id,
       disciplineId: discId,
       name: display.name,
+      customName: scopedCustomName,
       area: ud.discipline?.area ?? null,
       color: disciplineColorHex(discId, display.colorHex),
       colorHex: display.colorHex,
@@ -487,7 +519,8 @@ export interface DisciplinesPageData {
   totalStats: {
     studyTimeFormatted: string
     totalQuestions: number
-    accuracyPercentage: number
+    /** Null sem questões (sem base) — "—", nunca 0%. */
+    accuracyPercentage: number | null
     disciplinesCount: number
     topicsTotal: number
     topicsConcluded: number
@@ -495,6 +528,8 @@ export interface DisciplinesPageData {
   disciplines: {
     id: string
     disciplineId: string
+    /** Linha do vínculo exibido (alias quando só ele está no concurso). */
+    linkDisciplineId?: string
     name: string
     topicsStudied: number
     topicsTotal: number
@@ -596,82 +631,122 @@ export async function getDisciplinesPageData(
   )
   const history = studyHistoryResult?.data || []
 
-  let grandTotalMinutes = 0
-  let grandTotalQuestions = 0
-  let grandTotalCorrect = 0
+  // A1: alias e canônica são a mesma disciplina também aqui (antes o
+  // histórico gravado no alias sumia do cartão da canônica, e os dois
+  // vínculos viravam dois cartões). Falha na identidade não derruba a
+  // página: cada id vira a própria identidade, como no Dashboard.
+  // A2: custom_name da identidade só do vínculo do concurso ativo (ou do
+  // legado sem target_id, sem concurso ativo) — renomear em outro
+  // concurso não muda o cartão daqui. Histórico continua global (A1).
+  const identityResult = await loadDisciplineIdentity(
+    supabase,
+    userId,
+    [
+      ...userDisciplines.map((ud) => ud.disciplineId),
+      ...attempts.map((a) => a.discipline_id).filter((id): id is string => !!id),
+      ...history.map((h) => h.discipline_id).filter((id): id is string => !!id),
+    ],
+    { targetId: rawTarget?.id ?? null },
+  )
+  if (identityResult.error) {
+    console.error("[DISCIPLINAS] Identidade indisponível:", identityResult.error)
+  }
+  const identity = identityResult.error ? EMPTY_DISCIPLINE_IDENTITY : identityResult.data
+  const attemptsByDiscipline = groupByCanonicalDiscipline(
+    attempts.map((a) => ({ ...a, disciplineId: a.discipline_id })),
+    identity,
+  )
+  const historyByDiscipline = groupByCanonicalDiscipline(
+    history.map((h) => ({ ...h, disciplineId: h.discipline_id })),
+    identity,
+  )
+
+  // Um cartão por identidade: vínculo da canônica manda (status/cor/nome);
+  // tópicos dos vínculos fundidos entram uma vez (união por id), porque o
+  // progresso de tópicos continua sendo o do concurso ativo (P0).
+  const cardsByRoot = new Map<string, typeof userDisciplines>()
+  for (const ud of userDisciplines) {
+    const root = canonicalIdOf(identity, ud.disciplineId)
+    const list = cardsByRoot.get(root)
+    if (list) list.push(ud)
+    else cardsByRoot.set(root, [ud])
+  }
+
   let grandTotalTopics = 0
   let grandTotalTopicsStudied = 0
 
-  const disciplineCards = userDisciplines.map((ud) => {
-    const discId = ud.disciplineId
-    const discName = ud.name
-
-    const discAttempts = attempts.filter((a) => a.discipline_id === discId)
-    let correctCount = discAttempts.filter((a) => a.correct).length
-    let totalCount = discAttempts.length
-
-    // P0-1: tempo do card usa a mesma regra do total do Dashboard
-    // (sessões com duration_minutes > 0, concluídas ou não).
-    const discHistory = history.filter((h) => h.discipline_id === discId)
-    discHistory.forEach((h) => {
-      const totals = sessionQuestionTotals(h.metadata)
-      totalCount += totals.answered
-      correctCount += totals.correct
-    })
-
-    const totalMinutes = discHistory.reduce(
-      (acc, h) => acc + Math.max(0, Number(h.duration_minutes) || 0),
-      0,
+  const disciplineCards = [...cardsByRoot.entries()].flatMap(([discId, members]) => {
+    const ud = members.find((m) => m.disciplineId === discId) ?? members[0]
+    if (!ud) return []
+    const discAttempts = attemptsByDiscipline.get(discId) ?? []
+    // P0-1/A1: histórico global da disciplina, concluída ou não; tempo e
+    // questões pela conta única (metrics.ts).
+    const discHistory = historyByDiscipline.get(discId) ?? []
+    const totals = combineQuestionTotals(
+      discAttempts,
+      discHistory.map((h) => h.metadata),
     )
+    const totalMinutes = sumSessionMinutes(discHistory)
 
-    // P0: tópicos e conclusão vêm da fonte única (customEdital/edital importado
-    // + edital_topic_progress), nunca de mastery_level.
-    const topics = topicsByDiscipline.get(discId) ?? []
-    const topicsTotal = coverageByDiscipline.get(discId)?.topicsTotal ?? topics.length
-    const topicsStudied = coverageByDiscipline.get(discId)?.topicsCompleted ?? 0
+    const topicsById = new Map<string, { id: string; title: string }>()
+    let topicsStudied = 0
+    for (const member of members) {
+      for (const topic of topicsByDiscipline.get(member.disciplineId) ?? []) {
+        if (!topicsById.has(topic.id)) topicsById.set(topic.id, { id: topic.id, title: topic.title })
+      }
+      topicsStudied += coverageByDiscipline.get(member.disciplineId)?.topicsCompleted ?? 0
+    }
+    const topics = [...topicsById.values()]
+    const topicsTotal =
+      members.length === 1
+        ? (coverageByDiscipline.get(ud.disciplineId)?.topicsTotal ?? topics.length)
+        : topics.length
+    topicsStudied = Math.min(topicsTotal, topicsStudied)
 
     grandTotalTopics += topicsTotal
     grandTotalTopicsStudied += topicsStudied
 
-    return {
+    // Nome do cartão: custom_name escopado do vínculo da canônica; se só o
+    // alias está vinculado neste concurso, o custom dele (renomear o alias
+    // não pode sumir); senão o nome da identidade/global.
+    const scopedCustom =
+      members.find((m) => m.disciplineId === discId && m.customName)?.customName ??
+      members.find((m) => m.customName)?.customName ??
+      null
+
+    return [{
       id: ud.id,
       disciplineId: discId,
-      name: discName,
+      linkDisciplineId: ud.disciplineId,
+      name: scopedCustom ?? identityDisplayName(identity, discId, ud.name),
       topicsStudied,
       topicsTotal,
-      topics: topics.map((t) => ({ id: t.id, title: t.title })),
-      questionsSolved: totalCount,
-      accuracy: totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : null,
+      topics,
+      questionsSolved: totals.answered,
+      accuracy: totals.accuracyPercentage,
       totalMinutes,
       color: ud.color,
       colorHex: ud.colorHex,
       status: ud.status,
       area: ud.area || null,
-    }
+    }]
   })
 
   // P0-1: os totais do topo são do USUÁRIO (mesmo escopo de Dashboard,
   // Histórico e Estatísticas), não só das disciplinas do concurso ativo:
   // sessões sem disciplina ou de outro concurso também contam no total.
   // Os cards continuam escopados por disciplina do concurso ativo.
-  grandTotalMinutes = history.reduce(
-    (acc, h) => acc + Math.max(0, Number(h.duration_minutes) || 0),
-    0,
+  const grandTotalMinutes = sumSessionMinutes(history)
+  const grandTotals = combineQuestionTotals(
+    attempts,
+    history.map((h) => h.metadata),
   )
-  grandTotalQuestions = attempts.length
-  grandTotalCorrect = attempts.filter((a) => a.correct).length
-  for (const h of history) {
-    const totals = sessionQuestionTotals(h.metadata)
-    grandTotalQuestions += totals.answered
-    grandTotalCorrect += totals.correct
-  }
 
   const totalH = Math.floor(grandTotalMinutes / 60)
   const totalM = grandTotalMinutes % 60
   const studyTimeFormatted =
     grandTotalMinutes > 0 ? `${totalH}h${totalM.toString().padStart(2, "0")}min` : "0h00min"
-  const accuracyPercentage =
-    grandTotalQuestions > 0 ? Math.round((grandTotalCorrect / grandTotalQuestions) * 100) : 0
+  const accuracyPercentage = grandTotals.accuracyPercentage
 
   return {
     target: {
@@ -683,9 +758,9 @@ export async function getDisciplinesPageData(
     },
     totalStats: {
       studyTimeFormatted,
-      totalQuestions: grandTotalQuestions,
+      totalQuestions: grandTotals.answered,
       accuracyPercentage,
-      disciplinesCount: userDisciplines.length,
+      disciplinesCount: disciplineCards.length,
       topicsTotal: grandTotalTopics,
       topicsConcluded: grandTotalTopicsStudied,
     },

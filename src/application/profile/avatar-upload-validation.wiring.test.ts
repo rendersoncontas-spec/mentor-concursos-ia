@@ -19,7 +19,7 @@ describe("Fase G2.6.1 — uploadAvatarAction está conectado à validação de m
   )
 
   it("importa validateAvatarUpload e extensionForAvatarMime de ./avatar-validation", () => {
-    assert.match(content, /import\s*\{\s*extensionForAvatarMime,\s*validateAvatarUpload\s*\}\s*from\s*"\.\/avatar-validation"/)
+    assert.match(content, /import \{ extensionForAvatarMime, parseAvatarDataUrl, validateAvatarUpload \} from "\.\/avatar-validation"/)
   })
 
   it("o bucket/path do Supabase Storage (avatars/<user.id>/avatar.<ext>) não foi alterado", () => {

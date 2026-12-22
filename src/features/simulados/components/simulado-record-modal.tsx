@@ -17,6 +17,8 @@ import {
   accuracyOf,
   aggregateSubjects,
   computeNetScore,
+  computeWeightedResult,
+  hasWeightedSubjects,
   netAccuracyOf,
   SIMULADO_SOURCES,
   wrongsOf,
@@ -49,6 +51,8 @@ interface SubjectRow {
   questionsCount: number
   correctCount: number
   blankCount: number
+  /** Peso digitado como texto ("1", "1,5") — preserva a vírgula enquanto digita. */
+  weightText: string
 }
 
 interface Props {
@@ -87,6 +91,30 @@ function secondsToDuration(total: number | null): string {
 }
 
 /**
+ * Decimal pt-BR digitado ("1,5", "72,5", "10.000,5") → número.
+ * Vazio = null (não informado); texto inválido = NaN (a validação avisa).
+ */
+function parsePtBrDecimal(text: string): number | null {
+  const t = text.trim().replace(/\s+/g, "")
+  if (!t) return null
+  // Milhar pt-BR primeiro: "10.000" é dez mil, não 10; "1.5" continua 1,5.
+  if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(t)) return Number(t.replace(/\./g, "").replace(",", "."))
+  if (!/^-?\d+(?:[.,]\d+)?$/.test(t)) return Number.NaN
+  const normalized = t.replace(",", ".")
+  return Number(normalized)
+}
+
+/** Número → texto pt-BR para exibição (72.5 → "72,5"; 100 → "100"). */
+function formatPtBrDecimal(value: number, minimumFractionDigits = 0, maximumFractionDigits = 2): string {
+  return value.toLocaleString("pt-BR", { minimumFractionDigits, maximumFractionDigits })
+}
+
+/** Número gravado → texto do campo, já com vírgula (1.5 → "1,5"). */
+function formatInputDecimal(value: number): string {
+  return value.toLocaleString("pt-BR", { maximumFractionDigits: 4 })
+}
+
+/**
  * G2.10: id do registro gerado ao abrir o formulário de um NOVO simulado. Se o
  * envio falhar por rede depois de o servidor já ter salvo, o reenvio usa o
  * mesmo id e atualiza o mesmo registro em vez de criar um segundo.
@@ -114,6 +142,9 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
   const [scoringRule, setScoringRule] = useState<"PERCENTUAL" | "CEBRASPE" | "PENALIZACAO" | "PERSONALIZADO">("PERCENTUAL")
   const [penaltyScore, setPenaltyScore] = useState("")
   const [penaltyPerWrong, setPenaltyPerWrong] = useState("1")
+  // Nota máxima / de corte opcionais, como texto pt-BR (vazio = não informado).
+  const [maxScoreText, setMaxScoreText] = useState("")
+  const [cutoffScoreText, setCutoffScoreText] = useState("")
   const [examBoard, setExamBoard] = useState<string>("CEBRASPE")
   const [examBoardCustom, setExamBoardCustom] = useState("")
 
@@ -145,8 +176,12 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
       setTimeText(secondsToDuration(editing.timeSpentSeconds))
       setNotes(editing.notes || "")
       setScoringRule(editing.scoringRule)
-      setPenaltyScore(editing.penaltyScore !== null ? String(editing.penaltyScore) : "")
+      setPenaltyScore(editing.penaltyScore !== null ? formatInputDecimal(editing.penaltyScore) : "")
       setPenaltyPerWrong(editing.penaltyPerWrong !== null && editing.penaltyPerWrong !== undefined ? String(editing.penaltyPerWrong) : "1")
+      const editingMaxScore = editing.maxScore ?? ""
+      setMaxScoreText(editingMaxScore === "" ? "" : formatInputDecimal(editingMaxScore))
+      const editingCutoffScore = editing.cutoffScore ?? ""
+      setCutoffScoreText(editingCutoffScore === "" ? "" : formatInputDecimal(editingCutoffScore))
       setEntryMode(editing.subjects.length > 0 ? "DETALHADO" : "GERAL")
       setTotalQuestions(editing.totalQuestions)
       setTotalCorrect(editing.totalCorrect)
@@ -159,6 +194,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
           questionsCount: s.questionsCount,
           correctCount: s.correctCount,
           blankCount: s.blankCount,
+          weightText: formatInputDecimal(s.weight ?? 1),
         }))
       )
     } else {
@@ -174,6 +210,8 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
       setScoringRule("PERCENTUAL")
       setPenaltyScore("")
       setPenaltyPerWrong("1")
+      setMaxScoreText("")
+      setCutoffScoreText("")
       setEntryMode("GERAL")
       setTotalQuestions(0)
       setTotalCorrect(0)
@@ -244,6 +282,91 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
     return { ...base, netScore, netAccuracy }
   }, [entryMode, subjects, totalQuestions, totalCorrect, totalBlank, scoringRule, penaltyPerWrong])
 
+  // ▸ NOTA PONDERADA / MÁXIMA / CORTE (ao vivo, mesma conta do servidor) ---
+  const maxScore = parsePtBrDecimal(maxScoreText)
+  const cutoffScore = parsePtBrDecimal(cutoffScoreText)
+  const validMaxScore =
+    maxScore !== null && Number.isFinite(maxScore) && maxScore > 0 && maxScore <= 10000 ? maxScore : null
+  const validCutoffScore =
+    cutoffScore !== null &&
+    Number.isFinite(cutoffScore) &&
+    cutoffScore >= 0 &&
+    validMaxScore !== null &&
+    cutoffScore <= validMaxScore
+      ? cutoffScore
+      : null
+
+  const weightedSubjects = useMemo(
+    () =>
+      entryMode === "DETALHADO"
+        ? subjects.map((s) => ({
+            disciplineId: s.disciplineId,
+            disciplineName: s.disciplineName,
+            questionsCount: s.questionsCount,
+            correctCount: s.correctCount,
+            wrongCount: Math.max(0, s.questionsCount - s.correctCount - s.blankCount),
+            blankCount: s.blankCount,
+            accuracy: accuracyOf(s.correctCount, s.questionsCount),
+            weight: parsePtBrDecimal(s.weightText) ?? Number.NaN,
+          }))
+        : [],
+    [entryMode, subjects]
+  )
+  const hasWeightDifferentFromOne = hasWeightedSubjects(weightedSubjects)
+  const weightedResult = computeWeightedResult({
+    subjects: weightedSubjects,
+    scoringRule,
+    penaltyPerWrong: Number(penaltyPerWrong) || 1,
+    accuracy: computed.accuracy,
+    totalCorrect: computed.totalCorrect,
+    totalQuestions: computed.totalQuestions,
+    maxScore: validMaxScore,
+    cutoffScore: validCutoffScore,
+  })
+  const showWeighted =
+    computed.totalQuestions > 0 &&
+    (hasWeightDifferentFromOne || validMaxScore !== null) &&
+    weightedResult.weightedAccuracy !== null
+  const cutoffDifference =
+    validCutoffScore !== null && weightedResult.weightedScore !== null
+      ? Math.round((weightedResult.weightedScore - validCutoffScore) * 100) / 100
+      : null
+  let cutoffDifferenceText: string | null = null
+  if (cutoffDifference !== null && validCutoffScore !== null) {
+    if (cutoffDifference > 0) {
+      cutoffDifferenceText = `acima do corte por ${formatPtBrDecimal(cutoffDifference, 1)} (corte ${formatPtBrDecimal(validCutoffScore)})`
+    } else if (cutoffDifference < 0) {
+      cutoffDifferenceText = `${pluralWord(Math.abs(cutoffDifference), "falta", "faltam")} ${formatPtBrDecimal(Math.abs(cutoffDifference), 1)} para o corte (corte ${formatPtBrDecimal(validCutoffScore)})`
+    } else {
+      cutoffDifferenceText = `exatamente no corte (corte ${formatPtBrDecimal(validCutoffScore)})`
+    }
+  }
+
+  // Validação espelhando o servidor: peso > 0 e ≤ 10; máxima > 0 e ≤ 10.000;
+  // corte exige máxima e não passa dela.
+  let maxCutoffError: string | null = null
+  if (maxScore !== null && (!Number.isFinite(maxScore) || maxScore <= 0 || maxScore > 10000)) {
+    maxCutoffError = "Informe uma nota máxima válida, maior que 0 e no máximo 10.000."
+  } else if (cutoffScore !== null && maxScore === null) {
+    maxCutoffError = "Informe a nota máxima para usar a nota de corte."
+  } else if (cutoffScore !== null && !Number.isFinite(cutoffScore)) {
+    maxCutoffError = "Informe uma nota de corte válida."
+  } else if (cutoffScore !== null && cutoffScore < 0) {
+    maxCutoffError = "A nota de corte não pode ser negativa."
+  } else if (cutoffScore !== null && validMaxScore !== null && cutoffScore > validMaxScore) {
+    maxCutoffError = `A nota de corte não pode ser maior que a nota máxima (${formatPtBrDecimal(validMaxScore)}).`
+  }
+  const invalidWeightSubject =
+    entryMode === "DETALHADO"
+      ? subjects.find((s) => {
+          const weight = parsePtBrDecimal(s.weightText)
+          return weight === null || !Number.isFinite(weight) || weight <= 0 || weight > 10
+        })
+      : undefined
+  const weightedError: string | null = invalidWeightSubject
+    ? `O peso de "${invalidWeightSubject.disciplineName}" deve ser maior que 0 e no máximo 10. Use 1 para o peso padrão.`
+    : maxCutoffError
+
   // IDs de disciplinas já adicionadas (evita duplicação no seletor)
   const excludedDisciplineIds = useMemo(
     () => subjects.map((s) => s.disciplineId).filter((id): id is string => id !== null),
@@ -267,6 +390,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
           questionsCount: 0,
           correctCount: 0,
           blankCount: 0,
+          weightText: "1",
         },
       ])
     },
@@ -294,6 +418,11 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
     }
     if (simuladoDate > todayKeyInSaoPaulo()) {
       toast.error("A data do simulado não pode estar no futuro.")
+      return
+    }
+
+    if (weightedError) {
+      toast.error(weightedError)
       return
     }
 
@@ -364,9 +493,11 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
         scoringRule,
         penaltyPerWrong: scoringRule === "CEBRASPE" ? Number(penaltyPerWrong) || 1 : null,
         penaltyScore:
-          (scoringRule === "PENALIZACAO" || scoringRule === "PERSONALIZADO") && penaltyScore.trim() !== ""
-            ? Number(penaltyScore)
+          scoringRule === "PENALIZACAO" || scoringRule === "PERSONALIZADO"
+            ? parsePtBrDecimal(penaltyScore)
             : null,
+        maxScore,
+        cutoffScore,
         subjects:
           useMode === "DETALHADO"
             ? subjects.map((s) => ({
@@ -376,6 +507,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                 correctCount: s.correctCount,
                 wrongCount: Math.max(0, s.questionsCount - s.correctCount - s.blankCount),
                 blankCount: s.blankCount,
+                weight: parsePtBrDecimal(s.weightText) ?? 1,
               }))
             : [],
       }
@@ -384,7 +516,11 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
         toast.error(res.error ?? "Erro ao salvar simulado.")
         return
       }
-      toast.success(editing ? "Simulado atualizado!" : "Simulado registrado com sucesso!")
+      if (res.warning) {
+        toast.warning(res.warning)
+      } else {
+        toast.success(editing ? "Simulado atualizado!" : "Simulado registrado com sucesso!")
+      }
       onOpenChange(false)
       onSaved()
     } catch {
@@ -683,11 +819,12 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    <div className="type-label hidden sm:grid grid-cols-[1fr_repeat(3,90px)_40px] gap-2 px-2">
+                    <div className="type-label hidden sm:grid sm:grid-cols-[minmax(0,1fr)_repeat(3,72px)_64px_40px] lg:grid-cols-[minmax(0,1fr)_repeat(3,90px)_70px_40px] gap-2 px-2">
                       <span>Matéria</span>
                       <span className="text-center">Questões</span>
                       <span className="text-center">Acertos</span>
                       <span className="text-center">Brancos</span>
+                      <span className="text-center">Peso</span>
                       <span />
                     </div>
                     <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
@@ -697,9 +834,9 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                         return (
                           <div
                             key={s.key}
-                            className="grid grid-cols-2 sm:grid-cols-[1fr_repeat(3,90px)_40px] gap-2 items-center p-2 rounded-lg border bg-card/60"
+                            className="grid grid-cols-4 sm:grid-cols-[minmax(0,1fr)_repeat(3,72px)_64px_40px] lg:grid-cols-[minmax(0,1fr)_repeat(3,90px)_70px_40px] gap-2 items-center p-2 rounded-lg border bg-card/60"
                           >
-                            <div className="col-span-2 sm:col-span-1 min-w-0 flex items-center gap-2">
+                            <div className="order-1 sm:order-none col-span-3 sm:col-span-1 min-w-0 flex items-center gap-2">
                               <span className="text-xs font-semibold truncate" title={s.disciplineName}>{s.disciplineName}</span>
                               {!s.disciplineId && (
                                 <span className="text-[11px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full shrink-0">
@@ -717,7 +854,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                               onChange={(e) =>
                                 updateSubject(s.key, { questionsCount: Number(e.target.value) || 0 })
                               }
-                              className="h-8 text-xs tabular-nums text-center"
+                              className="order-3 sm:order-none h-10 sm:h-8 text-xs tabular-nums text-center"
                               placeholder="Qtd"
                               aria-label={`Questões — ${s.disciplineName}`}
                             />
@@ -728,7 +865,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                               onChange={(e) =>
                                 updateSubject(s.key, { correctCount: Number(e.target.value) || 0 })
                               }
-                              className="h-8 text-xs tabular-nums text-center"
+                              className="order-3 sm:order-none h-10 sm:h-8 text-xs tabular-nums text-center"
                               placeholder="Acert"
                               aria-label={`Acertos — ${s.disciplineName}`}
                             />
@@ -739,15 +876,31 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                               onChange={(e) =>
                                 updateSubject(s.key, { blankCount: Number(e.target.value) || 0 })
                               }
-                              className="h-8 text-xs tabular-nums text-center"
+                              className="order-3 sm:order-none h-10 sm:h-8 text-xs tabular-nums text-center"
                               placeholder="Bran"
                               aria-label={`Em branco — ${s.disciplineName}`}
+                            />
+                            <Input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              value={s.weightText}
+                              onChange={(e) =>
+                                updateSubject(s.key, {
+                                  weightText: e.target.value.replace(/[^0-9.,]/g, ""),
+                                })
+                              }
+                              className="order-4 sm:order-none h-10 sm:h-8 text-xs tabular-nums text-center"
+                              placeholder="Peso"
+                              aria-label={`Peso — ${s.disciplineName}`}
+                              aria-invalid={invalidWeightSubject?.key === s.key}
+                              title="Peso da matéria na nota ponderada (1 é o padrão; ex.: 1,5 ou 2)"
                             />
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8 text-rose-500 hover:text-rose-600"
+                              className="order-2 sm:order-none justify-self-end h-10 w-10 sm:h-8 sm:w-8 text-rose-500 hover:text-rose-600"
                               onClick={() => removeSubject(s.key)}
                               title="Remover matéria"
                               aria-label="Remover matéria"
@@ -777,6 +930,27 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                   ) : (
                     <span className="text-xs text-muted-foreground italic font-medium block mt-1 max-w-xs">
                       Adicione os resultados das matérias para calcular seu desempenho.
+                    </span>
+                  )}
+                  {showWeighted && weightedResult.weightedAccuracy !== null && (
+                    <span className="block mt-1 space-y-0.5">
+                      <span className="block text-sm font-semibold tabular-nums text-foreground">
+                        {validMaxScore !== null && weightedResult.weightedScore !== null
+                          ? `Nota ponderada: ${formatPtBrDecimal(weightedResult.weightedScore)} de ${formatPtBrDecimal(validMaxScore)}`
+                          : `Aproveitamento ponderado: ${formatPtBrDecimal(weightedResult.weightedAccuracy, 1, 1)}%`}
+                      </span>
+                      {cutoffDifference !== null && validCutoffScore !== null && (
+                        <span
+                          className={cn(
+                            "block text-xs font-semibold tabular-nums",
+                            cutoffDifference >= 0
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          )}
+                        >
+                          {cutoffDifferenceText}
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>
@@ -888,18 +1062,65 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                   </Label>
                   <Input
                     id="sim-penalty"
-                    type="number"
-                    min={0}
-                    max={100}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     value={penaltyScore}
-                    onChange={(e) => setPenaltyScore(e.target.value)}
+                    onChange={(e) => setPenaltyScore(e.target.value.replace(/[^0-9.,]/g, ""))}
                     placeholder="Ex: 72,5"
-                    className="mt-1 tabular-nums max-w-[200px]"
+                    className="mt-1 h-10 sm:h-9 tabular-nums max-w-[200px]"
                   />
                   <p className="text-xs text-muted-foreground mt-1">
                     O percentual bruto de acertos ({computed.accuracy === null ? "—" : `${Math.round(computed.accuracy)}%`}) continua salvo.
                   </p>
                 </div>
+              )}
+
+              {/* Nota máxima / de corte (opcionais, mesma escala da prova) */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="sim-max-score" className="text-xs font-semibold">
+                    Nota máxima (opcional)
+                  </Label>
+                  <Input
+                    id="sim-max-score"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={maxScoreText}
+                    onChange={(e) => setMaxScoreText(e.target.value.replace(/[^0-9.,]/g, ""))}
+                    placeholder="Ex: 100"
+                    className="mt-1 h-10 sm:h-9 tabular-nums"
+                    aria-invalid={maxCutoffError !== null && maxScore !== null}
+                    aria-describedby={maxCutoffError ? "sim-max-cutoff-error" : "sim-max-cutoff-hint"}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="sim-cutoff-score" className="text-xs font-semibold">
+                    Nota de corte (opcional)
+                  </Label>
+                  <Input
+                    id="sim-cutoff-score"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={cutoffScoreText}
+                    onChange={(e) => setCutoffScoreText(e.target.value.replace(/[^0-9.,]/g, ""))}
+                    placeholder="Ex: 70"
+                    className="mt-1 h-10 sm:h-9 tabular-nums"
+                    aria-invalid={maxCutoffError !== null && cutoffScore !== null}
+                    aria-describedby={maxCutoffError ? "sim-max-cutoff-error" : "sim-max-cutoff-hint"}
+                  />
+                </div>
+              </div>
+              {maxCutoffError ? (
+                <p id="sim-max-cutoff-error" role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                  {maxCutoffError}
+                </p>
+              ) : (
+                <p id="sim-max-cutoff-hint" className="text-xs text-muted-foreground">
+                  Deixe vazio se não souber. Com a máxima, a nota ponderada aparece na escala da prova; o corte usa a mesma escala.
+                </p>
               )}
             </div>
           </div>

@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react"
 import { useForm } from "react-hook-form"
 
-import { useRouter } from "next/navigation"
 import Link from "next/link"
 
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -23,10 +22,10 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { type RegisterInput, registerSchema } from "@/domain/auth/auth.schemas"
+import { REGISTER_MESSAGE } from "@/domain/auth/login-errors"
 import { GoogleAuthButton } from "@/features/auth/components/google-auth-button"
 
 export function RegisterForm() {
-  const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [isSuccess, setIsSuccess] = useState(false)
   const [registeredEmail, setRegisteredEmail] = useState("")
@@ -46,16 +45,12 @@ export function RegisterForm() {
       const response = await registerAction(values)
 
       if (!response.success) {
-        if (response.code === "ALREADY_REGISTERED") {
-          toast.error(response.error, {
-            action: {
-              label: "Fazer Login",
-              onClick: () => router.push("/login")
-            }
-          })
-        } else {
-          toast.error(response.error)
-        }
+        // Erro já vem mapeado em português do servidor (login-errors.ts);
+        // e-mail já cadastrado NÃO cai aqui — recebe a mesma tela de
+        // sucesso de um cadastro novo (anti-enumeração, A3).
+        toast.error(
+          response.error ?? "Não foi possível concluir o cadastro agora. Tente novamente.",
+        )
         return
       }
 
@@ -68,9 +63,12 @@ export function RegisterForm() {
     startTransition(async () => {
       const response = await resendConfirmationAction(registeredEmail)
       if (response.success) {
-        toast.success("E-mail de confirmação reenviado!")
+        // Condicional de propósito: não confirma conta pendente (A3).
+        toast.success(
+          "Se houver uma confirmação pendente para esse e-mail, o link será reenviado.",
+        )
       } else {
-        toast.error(response.error)
+        toast.error(response.error ?? "Não foi possível reenviar agora. Tente novamente.")
       }
     })
   }
@@ -82,8 +80,10 @@ export function RegisterForm() {
           <MailCheck className="h-10 w-10 text-primary" />
         </div>
         <h3 className="text-xl font-semibold">Verifique seu E-mail</h3>
-        <p className="text-sm text-muted-foreground">
-          Enviamos um link de confirmação para <br/>
+        {/* Mensagem condicional (REGISTER_MESSAGE): a mesma tela serve para
+            cadastro novo e e-mail já cadastrado, sem revelar qual é o caso. */}
+        <p role="status" className="text-sm text-muted-foreground">
+          {REGISTER_MESSAGE} <br/>
           <span className="font-semibold text-foreground">{registeredEmail}</span>
         </p>
         <div className="pt-4 flex flex-col w-full gap-2">
@@ -107,7 +107,9 @@ export function RegisterForm() {
   return (
     <>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full animate-fade-in">
+        {/* noValidate: a bolha nativa de type=email bloquearia o envio antes
+            da mensagem de erro em português ligada ao campo. */}
+        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 w-full animate-fade-in">
         <FormField
           control={form.control}
           name="name"
@@ -128,7 +130,16 @@ export function RegisterForm() {
             <FormItem>
               <FormLabel>E-mail</FormLabel>
               <FormControl>
-                <Input placeholder="seu@email.com" type="email" disabled={isPending} {...field} />
+                <Input
+                  placeholder="seu@email.com"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={isPending}
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>

@@ -21,8 +21,9 @@ export default async function MentorPage() {
   // G2.15: aluno resolvido no servidor; nenhum parâmetro do cliente.
   // G2.17: piloto — análise/chat por IA só para alunos da allowlist (sessão
   // resolvida no servidor). Item 8 (P1): quando a IA não está configurada ou
-  // não foi liberada, o chat mostra a mensagem honesta (com os nomes das
-  // variáveis que faltam) em vez de sumir sem explicação. Nenhum segredo,
+  // não foi liberada, o chat mostra a mensagem genérica "IA não configurada"
+  // em vez de sumir sem explicação. A3: nomes de variáveis que faltam são
+  // diagnóstico interno, só para piloto/admin autenticado. Nenhum segredo,
   // modelo ou endpoint chega ao navegador; nenhuma chamada ao LLM no render.
   const [result, aiState] = await Promise.all([getStudentMentorContextAction(), getMentorAIStateForSessionUser()])
 

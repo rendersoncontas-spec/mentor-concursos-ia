@@ -94,6 +94,7 @@ export function ManageImportsModal({
       return
     }
     toast.success("Importação excluída com sucesso.")
+    if (res.warning) toast.warning(res.warning)
     setConfirmingDeleteId(null)
     onChanged?.()
     void loadImports()
@@ -108,6 +109,7 @@ export function ManageImportsModal({
       return
     }
     toast.success("Todos os dados importados foram excluídos.")
+    if (res.warning) toast.warning(res.warning)
     setConfirmAllStep(0)
     onChanged?.()
     void loadImports()

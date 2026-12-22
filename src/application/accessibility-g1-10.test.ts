@@ -1,6 +1,6 @@
 // ============================================================================
 // G1.10 — UX, ACESSIBILIDADE E CONSISTÊNCIA INTERATIVA.
-// Estrutural (sem browser/E2E): travas dos contratos corrigidos.
+// Estrutural (sem browser/E2E): travas dos contratos corrigidos. (A2.)
 // ============================================================================
 
 import assert from "node:assert/strict"
@@ -27,9 +27,17 @@ describe("G-49 — reorder com rollback em falha", () => {
   })
 
   it("2. handleSaveLayout tem o mesmo rollback", () => {
-    const fn = body.slice(body.indexOf("const handleSaveLayout"))
+    const start = body.indexOf("const handleSaveLayout")
+    const fn = body.slice(start, body.indexOf("const handleRestoreDefault", start))
+    // A2: redimensionar/ocultar salva só o diff; em falha, o rollback
+    // desfaz só os widgets alterados sobre o layout corrente (vizinho
+    // mexido enquanto salvava não é desfeito junto) e o cache local
+    // acompanha o estado revertido. Erro continua explícito.
     assert.match(fn, /const previous = layout/)
-    assert.match(fn, /setLayout\(previous\)/)
+    assert.match(fn, /saveDashboardWidgetChangesAction\(changes\)/)
+    assert.match(fn, /rollbackWidgetLayoutChanges\(current, previous, changes\)/)
+    assert.match(fn, /persistLocal\(rolled\)/)
+    assert.match(fn, /toast\.error\(/)
   })
 
   it("3. falha continua com erro explícito (sem sucesso fingido)", () => {

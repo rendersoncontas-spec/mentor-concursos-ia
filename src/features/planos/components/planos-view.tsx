@@ -67,10 +67,26 @@ function planTypeLabel(type: PlanType | null): string {
   return "Plano"
 }
 
-function statusBadge(status: PlanStatus) {
+/**
+ * A1 — base da aderência escrita na tela: semana corrente, realizado ÷
+ * carga planejada do plano, podendo passar de 100% (ver
+ * plan-card-scope.ts). Sem isto, "122%" aqui e "% da meta semanal" em
+ * Estatísticas pareciam números brigando.
+ */
+function adherenceBasisText(plan: PlanCardData): string {
+  return `${formatMinutes(plan.weeklyStudiedMinutes)} estudadas nesta semana de ${formatMinutes(plan.weeklyTargetMinutes)} planejadas no plano`
+}
+
+function statusBadge(status: PlanStatus, plan?: PlanCardData) {
   switch (status) {
     case "ACTIVE":
-      return <Badge variant="success">Ativo</Badge>
+      // A1: plano ativo de outro concurso continua "ativo", mas o selo
+      // diz que ele não é o plano vigente do concurso atual.
+      return (
+        <Badge variant={plan?.isOtherTarget ? "warning" : "success"}>
+          {plan?.isOtherTarget ? "Ativo em outro concurso" : "Ativo"}
+        </Badge>
+      )
     case "PAUSED":
       return <Badge variant="warning">Pausado</Badge>
     case "ARCHIVED":
@@ -92,6 +108,10 @@ export function PlanosView() {
   const [catalogTopics, setCatalogTopics] = useState<CatalogTopicWithSubTopics[]>([])
   const [disciplineStats, setDisciplineStats] = useState<DisciplineDetailStats | null>(null)
   const viewingDisciplineRef = useRef<PlanDisciplineSummary | null>(null)
+  // A4 frente 3: listas com janela (outros planos e disciplinas do
+  // modal), total visível e expansão sob demanda.
+  const [visibleOtherPlanCount, setVisibleOtherPlanCount] = useState(10)
+  const [modalWindow, setModalWindow] = useState<{ planId: string; count: number } | null>(null)
 
   const openDiscipline = async (disc: PlanDisciplineSummary) => {
     viewingDisciplineRef.current = disc
@@ -133,7 +153,14 @@ export function PlanosView() {
   }, [loadPlans])
 
   const activePlan = plans.find((p) => p.active || p.status === "ACTIVE")
+  // A1 — plano vigente DO CONCURSO ATUAL: o ativo só é "o plano atual" se
+  // pertencer ao concurso ativo (legado sem vínculo vale). Ativo de outro
+  // concurso é mostrado identificado, nunca como o atual.
+  const currentPlan =
+    activePlan && activePlan.belongsToActiveTarget ? activePlan : undefined
   const otherPlans = plans.filter((p) => p.id !== activePlan?.id)
+  const visibleModalDisciplineCount =
+    modalWindow && selectedPlan && modalWindow.planId === selectedPlan.id ? modalWindow.count : 10
 
   const handleTogglePause = async (plan: PlanCardData, e?: React.MouseEvent) => {
     if (e) e.stopPropagation()
@@ -218,26 +245,39 @@ export function PlanosView() {
   return (
     // Fase 3 estética (frente E): sem pb próprio — o respiro inferior é só o do <main>.
     <div className="space-y-5">
-      {/* RESUMO — faixa única de métricas (antes: 4 cards iguais) */}
+      {/* RESUMO — faixa única de métricas (antes: 4 cards iguais).
+          A4 frente 3: carregando, a faixa é skeleton na mesma grade
+          (antes mostrava "Nenhum/0h" e saltava ao chegar o plano). */}
+      {isLoading ? (
+        <MetricStrip aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-1.5">
+              <Skeleton className="h-3 w-24 max-w-full rounded-md" />
+              <Skeleton className="h-5 w-16 rounded-md" />
+            </div>
+          ))}
+        </MetricStrip>
+      ) : (
       <MetricStrip>
-        <Metric label="Plano ativo" value={<span className="block truncate" title={activePlan?.name || undefined}>{activePlan?.name || "Nenhum"}</span>} size="sm" />
+        <Metric label="Plano do concurso atual" value={<span className="block truncate" title={currentPlan?.name || undefined}>{currentPlan?.name || "Nenhum"}</span>} size="sm" />
         <Metric
           label="Carga semanal"
-          value={activePlan ? formatMinutes(activePlan.totalMinutes) : "0h"}
+          value={currentPlan ? formatMinutes(currentPlan.totalMinutes) : "0h"}
           size="sm"
           tone="primary"
         />
-        <Metric label="Disciplinas" value={activePlan?.disciplinesCount || 0} size="sm" />
+        <Metric label="Disciplinas" value={currentPlan?.disciplinesCount || 0} size="sm" />
         <Metric
-          label="Aderência real"
+          label="Aderência nesta semana"
           value={
-            activePlan?.adherencePercentage !== null && activePlan?.adherencePercentage !== undefined
-              ? formatPercent(activePlan.adherencePercentage)
+            currentPlan?.adherencePercentage !== null && currentPlan?.adherencePercentage !== undefined
+              ? formatPercent(currentPlan.adherencePercentage)
               : "—"
           }
           size="sm"
         />
       </MetricStrip>
+      )}
 
       {isLoading && (
         <div className="space-y-5" aria-busy="true" role="status">
@@ -306,19 +346,30 @@ export function PlanosView() {
           {activePlan ? (
             <section aria-labelledby="plano-atual" className="space-y-2.5">
               <h2 id="plano-atual" className="type-h3 text-foreground">
-                Plano atual
+                {currentPlan ? "Plano atual" : "Plano ativo de outro concurso"}
               </h2>
+              {!currentPlan && (
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
+                  O concurso atual ainda não tem um plano ativo. O plano abaixo está ativo
+                  para {activePlan.targetLabel} e não é o plano vigente do concurso atual.
+                </p>
+              )}
 
               <div className="grid rounded-lg border border-border bg-card lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
                 <div className="min-w-0 space-y-5 p-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="type-h2 text-foreground">{activePlan.name}</h3>
-                      {statusBadge(activePlan.status)}
+                      {statusBadge(activePlan.status, activePlan)}
                     </div>
+                    <p className="text-xs text-muted-foreground">
+                      Concurso: {activePlan.targetLabel}
+                    </p>
                     <p className="prose-width text-[13px] leading-relaxed text-muted-foreground">
                       {activePlan.description ||
-                        `Este é seu plano de estudo principal focado em ${activePlan.planType === "CICLO_ROTATIVO" ? "rodar as matérias de forma contínua" : "cumprir uma agenda semanal fixa"}.`}
+                        (currentPlan
+                          ? `Este é seu plano de estudo principal focado em ${activePlan.planType === "CICLO_ROTATIVO" ? "rodar as matérias de forma contínua" : "cumprir uma agenda semanal fixa"}.`
+                          : `Plano de ${activePlan.targetLabel}, focado em ${activePlan.planType === "CICLO_ROTATIVO" ? "rodar as matérias de forma contínua" : "cumprir uma agenda semanal fixa"}. Crie um plano no Planejamento para o concurso atual.`)}
                     </p>
                   </div>
 
@@ -345,15 +396,21 @@ export function PlanosView() {
 
                   <div className="max-w-xl space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">Aderência ao plano</span>
+                      <span className="text-muted-foreground">Aderência nesta semana</span>
                       <span className="font-medium tabular-nums text-foreground">
-                        {/* Fase H: sem blocos planejados não há aderência ("—"). */}
+                        {/* Fase H: sem blocos planejados não há aderência ("—").
+                            A1: percentual sem teto (pode passar de 100%); só a
+                            barra visual satura. */}
                         {activePlan.adherencePercentage === null
                           ? "—"
                           : formatPercent(activePlan.adherencePercentage)}
                       </span>
                     </div>
-                    <Progress value={activePlan.adherencePercentage ?? 0} />
+                    <Progress value={Math.min(100, activePlan.adherencePercentage ?? 0)} />
+                    <p className="text-xs text-muted-foreground">
+                      {adherenceBasisText(activePlan)} — passar da carga planejada passa de
+                      100%.
+                    </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -439,6 +496,7 @@ export function PlanosView() {
           ) : (
             <div className="rounded-lg border border-border bg-card">
               <EmptyState
+                compact
                 icon={Target}
                 title="Ainda não há um plano ativo"
                 description="Monte um plano no Planejamento para organizar a distribuição dos seus estudos."
@@ -452,7 +510,10 @@ export function PlanosView() {
           )}
 
           {/* OUTROS PLANOS — lista em linhas com ações sempre visíveis (antes:
-              cards com ações que só apareciam no hover, sem acesso por teclado). */}
+              cards com ações que só apareciam no hover, sem acesso por teclado).
+              A4 frente 3: sem nenhum plano, a seção some — o vazio acima já
+              diz tudo, sem um segundo vazio empilhado embaixo. */}
+          {plans.length > 0 && (
           <section aria-labelledby="outros-planos" className="space-y-2.5">
             <div className="flex items-end justify-between gap-3">
               <h2 id="outros-planos" className="type-h3 text-foreground">
@@ -466,7 +527,7 @@ export function PlanosView() {
             </div>
 
             {otherPlans.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-[13px] text-muted-foreground">
+              <p className="rounded-lg border border-dashed border-border px-4 py-3 text-center text-[13px] text-muted-foreground">
                 Nenhum plano anterior encontrado.
               </p>
             ) : (
@@ -481,7 +542,7 @@ export function PlanosView() {
                   <span className="text-right">Ações</span>
                 </div>
                 <ul className="divide-y divide-border">
-                  {otherPlans.map((plan) => (
+                  {otherPlans.slice(0, visibleOtherPlanCount).map((plan) => (
                     <li
                       key={plan.id}
                       className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/30 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_110px_100px_90px_110px_120px]"
@@ -495,6 +556,10 @@ export function PlanosView() {
                         >
                           {plan.name}
                         </button>
+                        <p className="truncate text-xs text-muted-foreground" title={plan.targetLabel}>
+                          {plan.targetLabel}
+                          {plan.isOtherTarget ? " · outro concurso" : ""}
+                        </p>
                         <p className="text-xs text-muted-foreground md:hidden">
                           {planTypeLabel(plan.planType)} · {formatMinutes(plan.totalMinutes)} ·{" "}
                           {pluralize(plan.disciplinesCount, "matéria", "matérias")}
@@ -503,7 +568,7 @@ export function PlanosView() {
                       <span className="hidden truncate text-xs text-muted-foreground md:block" title={planTypeLabel(plan.planType)}>
                         {planTypeLabel(plan.planType)}
                       </span>
-                      <span className="hidden md:block">{statusBadge(plan.status)}</span>
+                      <span className="hidden md:block">{statusBadge(plan.status, plan)}</span>
                       <span className="hidden text-right text-xs tabular-nums text-foreground md:block">
                         {formatMinutes(plan.totalMinutes)}
                       </span>
@@ -547,9 +612,26 @@ export function PlanosView() {
                     </li>
                   ))}
                 </ul>
+                {otherPlans.length > visibleOtherPlanCount && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      Mostrando {Math.min(visibleOtherPlanCount, otherPlans.length)} de{" "}
+                      {pluralize(otherPlans.length, "plano", "planos")}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setVisibleOtherPlanCount((count) => count + 10)}
+                    >
+                      Mostrar mais planos
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </section>
+          )}
         </div>
       )}
 
@@ -559,15 +641,17 @@ export function PlanosView() {
           {selectedPlan && (
             <div className="flex flex-col">
               {/* DIALOG HEADER */}
-              <div className="space-y-4 bg-slate-900 p-4 text-white">
+              <div className="space-y-4 bg-slate-900 p-4 sm:p-6 text-white">
                 <div className="flex flex-wrap items-center justify-between gap-3 pr-8 sm:pr-0">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-3">
                       <h2 className="text-2xl font-semibold tracking-tight">{selectedPlan.name}</h2>
-                      {statusBadge(selectedPlan.status)}
+                      {statusBadge(selectedPlan.status, selectedPlan)}
                     </div>
                     <p className="text-xs text-slate-400 font-medium">
-                      {planTypeLabel(selectedPlan.planType)} · Versão {selectedPlan.version}
+                      {planTypeLabel(selectedPlan.planType)} · Versão {selectedPlan.version} ·{" "}
+                      {selectedPlan.targetLabel}
+                      {selectedPlan.isOtherTarget ? " (outro concurso)" : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -603,19 +687,20 @@ export function PlanosView() {
                   </div>
                   <div className="space-y-1">
                     <span className="type-label">
-                      Aderência
+                      Aderência nesta semana
                     </span>
                     <p className="font-semibold text-lg text-emerald-400">
                       {selectedPlan.adherencePercentage === null
                         ? "—"
                         : formatPercent(selectedPlan.adherencePercentage)}
                     </p>
+                    <p className="text-xs text-slate-400">{adherenceBasisText(selectedPlan)}</p>
                   </div>
                 </div>
               </div>
 
               {/* DIALOG CONTENT */}
-              <div className="space-y-5 bg-background p-4">
+              <div className="space-y-5 bg-background p-4 sm:p-6">
                 {/* ACTIONS BAR */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-4">
                   <div className="flex flex-wrap items-center gap-2">
@@ -648,12 +733,15 @@ export function PlanosView() {
                   <div className="flex items-center gap-2">
                     <Target className="h-4 w-4 text-primary" />
                     <span className="text-[13px] font-semibold">
-                      Disciplinas do Plano
+                      Disciplinas do Plano{" "}
+                      <span className="font-normal text-muted-foreground tabular-nums">
+                        ({pluralize(selectedPlan.disciplines.length, "disciplina", "disciplinas")})
+                      </span>
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {selectedPlan.disciplines.map((d) => (
+                    {selectedPlan.disciplines.slice(0, visibleModalDisciplineCount).map((d) => (
                       <div
                         key={d.id}
                         onClick={() => openDiscipline(d)}
@@ -676,6 +764,28 @@ export function PlanosView() {
                       </div>
                     ))}
                   </div>
+                  {selectedPlan.disciplines.length > visibleModalDisciplineCount && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        Mostrando{" "}
+                        {Math.min(visibleModalDisciplineCount, selectedPlan.disciplines.length)} de{" "}
+                        {pluralize(selectedPlan.disciplines.length, "disciplina", "disciplinas")}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setModalWindow({
+                            planId: selectedPlan.id,
+                            count: visibleModalDisciplineCount + 10,
+                          })
+                        }
+                      >
+                        Mostrar mais disciplinas
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 {/* HISTÓRICO DE VERSÕES */}

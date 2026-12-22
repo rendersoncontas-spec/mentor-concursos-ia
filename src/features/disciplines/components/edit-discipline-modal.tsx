@@ -16,6 +16,7 @@ import {
   disciplineColorHex,
 } from "@/domain/disciplines/discipline-colors"
 import { canonicalDisciplineKey } from "@/domain/disciplines/discipline-naming"
+import { RemoveDisciplineDialog } from "@/features/disciplines/components/remove-discipline-dialog"
 
 const COLOR_OPTIONS = DISCIPLINE_COLOR_PALETTE.map((hex) => ({ value: hex, name: hex }))
 
@@ -32,6 +33,15 @@ export interface EditDisciplineModalProps {
   disciplineColor?: string
   /** Id da disciplina GLOBAL (para persistir a cor no banco). */
   disciplineId?: string | null
+  /**
+   * A2: linha do vínculo exibido (alias quando só ele está no concurso),
+   * para o rename escopado. Sem ela, usa `disciplineId`.
+   */
+  appearanceDisciplineId?: string | null
+  /** A2: concurso do vínculo (null = sem concurso ativo/legado). */
+  targetId?: string | null
+  /** Nome do concurso, para o diálogo de exclusão. */
+  targetName?: string | null
   /** Cor persistida no banco (null = Automática). */
   storedColorHex?: string | null
   badgeText?: string
@@ -48,6 +58,9 @@ export function EditDisciplineModal({
   disciplineName,
   disciplineColor: _disciplineColor,
   disciplineId,
+  appearanceDisciplineId,
+  targetId,
+  targetName,
   storedColorHex = null,
   badgeText,
   initialTopics,
@@ -65,6 +78,8 @@ export function EditDisciplineModal({
 
   // G1.10: trava de reentrância — duplo clique não dispara dois saves.
   const [isSaving, setIsSaving] = useState(false)
+  // A2: remover pede confirmação (diálogo), nunca é clique direto.
+  const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -103,10 +118,16 @@ export function EditDisciplineModal({
     setIsSaving(true)
     try {
       if (disciplineId) {
-        const res = await updateDisciplineAppearanceAction(disciplineId, {
-          name: name.trim(),
-          colorHex,
-        })
+        // A2: rename/cor só no vínculo deste concurso (targetId informado
+        // quando a tela conhece o escopo; senão o servidor usa o ativo).
+        const res = await updateDisciplineAppearanceAction(
+          appearanceDisciplineId ?? disciplineId,
+          {
+            name: name.trim(),
+            colorHex,
+            ...(targetId !== undefined ? { targetId } : {}),
+          },
+        )
         if (!res.success) {
           toast.error(res.error || "Erro ao salvar disciplina.")
           return
@@ -151,12 +172,19 @@ export function EditDisciplineModal({
   }
 
   const handleRemoveDiscipline = () => {
+    setIsRemoveConfirmOpen(true)
+  }
+
+  const confirmRemoveDiscipline = () => {
+    setIsRemoveConfirmOpen(false)
     if (onRemove) {
+      // Quem chamou executa e só mostra sucesso após o servidor confirmar.
       onRemove()
+      onOpenChange(false)
     } else {
-      toast.success(`Disciplina "${name}" removida.`)
+      // Sem executor, nada foi removido de verdade: não fingir sucesso.
+      toast.error("Remoção indisponível nesta tela. Nada foi excluído.")
     }
-    onOpenChange(false)
   }
 
   const handleAddTopic = () => {
@@ -205,6 +233,7 @@ export function EditDisciplineModal({
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <div className="space-y-5">
@@ -419,5 +448,14 @@ export function EditDisciplineModal({
         </div>
       </DialogContent>
     </Dialog>
+    <RemoveDisciplineDialog
+      open={isRemoveConfirmOpen}
+      disciplineName={disciplineName || name}
+      {...(targetName !== undefined ? { targetName } : {})}
+      topicsTotal={topics.length}
+      onCancel={() => setIsRemoveConfirmOpen(false)}
+      onConfirm={confirmRemoveDiscipline}
+    />
+    </>
   )
 }

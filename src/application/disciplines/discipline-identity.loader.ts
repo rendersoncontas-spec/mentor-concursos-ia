@@ -76,6 +76,14 @@ export async function loadDisciplineIdentity(
   supabase: SupabaseClient,
   userId: string,
   disciplineIds: Iterable<string>,
+  options?: {
+    /**
+     * A2: concurso ativo do `custom_name` (inclusive `null` = sem concurso
+     * ativo, só o legado sem `target_id` vale). Omitido = leitura global
+     * antiga, para telas de histórico sem contexto de concurso.
+     */
+    targetId?: string | null
+  },
 ): Promise<{ data: DisciplineIdentitySnapshot; error: string | null }> {
   const ids = [...new Set([...disciplineIds].filter((id) => typeof id === "string" && id.length > 0))].sort()
   if (ids.length === 0) return { data: EMPTY_DISCIPLINE_IDENTITY, error: null }
@@ -96,13 +104,15 @@ export async function loadDisciplineIdentity(
     catalog.push(...roots.rows)
   }
 
-  // Preferência pessoal do PRÓPRIO usuário (nunca de outro): custom_name.
+  // Preferência pessoal do PRÓPRIO usuário (nunca de outro): custom_name,
+  // com o concurso do vínculo para o escopo A2 (o filtro em si é puro, em
+  // buildDisciplineIdentity — aqui só se lê a coluna).
   const personal: PersonalDisciplineName[] = []
   const allIds = [...new Set(catalog.map((r) => r.id))].sort()
   for (const batch of chunks(allIds, ID_BATCH)) {
     const res = await supabase
       .from("user_disciplines")
-      .select("discipline_id, custom_name")
+      .select("discipline_id, custom_name, target_id")
       .eq("user_id", userId)
       .in("discipline_id", batch)
       .order("created_at", { ascending: true })
@@ -117,9 +127,13 @@ export async function loadDisciplineIdentity(
       personal.push({
         disciplineId: String(r["discipline_id"]),
         customName: typeof r["custom_name"] === "string" ? (r["custom_name"] as string) : null,
+        targetId: typeof r["target_id"] === "string" ? (r["target_id"] as string) : null,
       })
     }
   }
 
-  return { data: buildDisciplineIdentity({ catalog, personal }), error: null }
+  return {
+    data: buildDisciplineIdentity({ catalog, personal, targetId: options?.targetId }),
+    error: null,
+  }
 }

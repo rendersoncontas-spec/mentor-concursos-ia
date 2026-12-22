@@ -16,6 +16,9 @@ import type {
   SimuladoScoringRule,
   SimuladoSubjectAnalysis,
   SimuladoComparisonResult,
+  SimuladoSubjectWeightedContribution,
+  SimuladoWeightedPanelStats,
+  SimuladoWeightedResult,
 } from "@/domain/simulados/types"
 import { CEBRASPE_DEFAULT_PENALTY } from "@/domain/simulados/types"
 
@@ -115,6 +118,8 @@ export function computeSubjects(
             penaltyPerWrong: opts?.penaltyPerWrong,
           })
         : null
+    const normalizedWeight =
+      s.weight !== undefined && Number.isFinite(s.weight) && s.weight > 0 ? s.weight : 1
     return {
       disciplineId: s.disciplineId ?? null,
       disciplineName: s.disciplineName.trim(),
@@ -124,6 +129,11 @@ export function computeSubjects(
       blankCount: blank,
       accuracy: accuracyOf(s.correctCount, s.questionsCount),
       netScore,
+      // Peso só entra quando informado: sem peso, a forma antiga não muda
+      // (deepEqual existentes) e o cálculo trata ausente como 1. Peso
+      // inválido (não finito ou <= 0) é normalizado para 1 — mesma regra
+      // de subjectWeightOf.
+      ...(s.weight !== undefined ? { weight: normalizedWeight } : {}),
     }
   })
 }
@@ -197,6 +207,263 @@ export function sortRecordsChronologically<T extends Pick<SimuladoRecord, "simul
 /** Mais recente primeiro (lista/histórico), com o mesmo desempate. */
 export function sortRecordsRecentFirst<T extends Pick<SimuladoRecord, "simuladoDate" | "createdAt" | "id">>(records: T[]): T[] {
   return [...records].sort((a, b) => compareRecordsChronologically(b, a))
+}
+
+// ============================================================================
+// NOTA PONDERADA / MÁXIMA / CORTE (cálculo puro)
+//
+// weightedAccuracy = Σ(acertos×peso) ÷ Σ(questões×peso) × 100 (1 casa, como
+// accuracyOf; brancos ficam no denominador, como na nota simples). Peso
+// ausente vale 1 — com todos os pesos 1, a ponderada é EXATAMENTE a simples.
+// CEBRASPE: Σ((acertos − erros×penalidade)×peso) ÷ Σ(questões×peso) × 100.
+// O resultado pode ficar NEGATIVO e aqui NÃO há piso 0: piso é decisão de
+// exibição (netAccuracyOf/effectiveAccuracy já fazem isso onde a tela pede).
+// PENALIZACAO/PERSONALIZADO: a ponderada é o percentual ponderado bruto —
+// penaltyScore continua sendo o percentual final informado manualmente.
+// Sem matérias detalhadas, a ponderada do registro é a própria `accuracy`.
+// ============================================================================
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Matéria mínima para o cálculo ponderado (input ou linha computada). */
+export interface WeightedSubjectInput {
+  questionsCount: number
+  correctCount: number
+  wrongCount: number
+  weight?: number | undefined
+  /** Somas exatas da cópia fundida de canonicalizeSimuladoRecords (ver types.ts). */
+  weightedPoints?: number | undefined
+  weightedMaxPoints?: number | undefined
+}
+
+export interface WeightedScoringOptions {
+  scoringRule?: SimuladoScoringRule | undefined
+  penaltyPerWrong?: number | null | undefined
+}
+
+/** Peso efetivo: ausente, não finito ou <= 0 vale 1 (peso 0 não exclui matéria). */
+export function subjectWeightOf(subject: { weight?: number | undefined }): number {
+  const w = subject.weight
+  return w !== undefined && Number.isFinite(w) && w > 0 ? w : 1
+}
+
+/** true quando alguma matéria tem peso ≠ 1 (a tela só mostra a ponderada então). */
+export function hasWeightedSubjects(subjects: WeightedSubjectInput[]): boolean {
+  return subjects.some((s) => subjectWeightOf(s) !== 1 || s.weightedPoints !== undefined)
+}
+
+function subjectWeightedTotals(
+  subject: WeightedSubjectInput,
+  opts?: WeightedScoringOptions,
+): { weightedPoints: number; weightedMaxPoints: number } {
+  // Cópia fundida (alias+canônica com pesos diferentes): as somas exatas
+  // viajam na linha e vencem qualquer peso único derivado.
+  if (
+    subject.weightedPoints !== undefined &&
+    subject.weightedMaxPoints !== undefined &&
+    Number.isFinite(subject.weightedPoints) &&
+    Number.isFinite(subject.weightedMaxPoints)
+  ) {
+    return { weightedPoints: subject.weightedPoints, weightedMaxPoints: subject.weightedMaxPoints }
+  }
+  const weight = subjectWeightOf(subject)
+  const questions = Math.max(0, Number.isFinite(subject.questionsCount) ? subject.questionsCount : 0)
+  const correct = Math.max(0, Number.isFinite(subject.correctCount) ? subject.correctCount : 0)
+  const wrong = Math.max(0, Number.isFinite(subject.wrongCount) ? subject.wrongCount : 0)
+  const net =
+    opts?.scoringRule === "CEBRASPE"
+      ? correct - wrong * (opts.penaltyPerWrong ?? CEBRASPE_DEFAULT_PENALTY)
+      : correct
+  return { weightedPoints: net * weight, weightedMaxPoints: questions * weight }
+}
+
+/** Somas ponderadas de uma lista de matérias (pontos obtidos e máximos). */
+export function weightedTotalsOfSubjects(
+  subjects: WeightedSubjectInput[],
+  opts?: WeightedScoringOptions,
+): { weightedPoints: number; weightedMaxPoints: number } {
+  return subjects.reduce(
+    (acc, s) => {
+      const t = subjectWeightedTotals(s, opts)
+      return {
+        weightedPoints: acc.weightedPoints + t.weightedPoints,
+        weightedMaxPoints: acc.weightedMaxPoints + t.weightedMaxPoints,
+      }
+    },
+    { weightedPoints: 0, weightedMaxPoints: 0 },
+  )
+}
+
+/**
+ * Aproveitamento ponderado (%) das matérias detalhadas; null sem matérias ou
+ * sem denominador. Se o detalhamento for parcial, o denominador é a soma das
+ * matérias informadas — é sobre elas que a ponderada existe.
+ */
+export function weightedAccuracyOfSubjects(
+  subjects: WeightedSubjectInput[],
+  opts?: WeightedScoringOptions,
+): number | null {
+  if (subjects.length === 0) return null
+  const { weightedPoints, weightedMaxPoints } = weightedTotalsOfSubjects(subjects, opts)
+  if (weightedMaxPoints <= 0) return null
+  return round1((weightedPoints / weightedMaxPoints) * 100)
+}
+
+/** Registro mínimo para a ponderada (aceita o SimuladoRecord completo). */
+export type WeightedRecordInput = Pick<
+  SimuladoRecord,
+  "subjects" | "scoringRule" | "penaltyPerWrong" | "accuracy" | "totalCorrect" | "totalQuestions"
+> &
+  Partial<Pick<SimuladoRecord, "maxScore" | "cutoffScore" | "weightedAccuracy" | "weightedScore">>
+
+/**
+ * Aproveitamento ponderado (%) de um simulado. Com matérias detalhadas,
+ * calcula delas (fonte da verdade — peso editado reflete na hora). Sem
+ * matérias: usa o weightedAccuracy gravado, se houver; senão é igual à
+ * nota simples (`accuracy`).
+ */
+export function weightedAccuracyOfRecord(record: WeightedRecordInput): number | null {
+  if (record.subjects.length > 0) {
+    const computed = weightedAccuracyOfSubjects(record.subjects, {
+      scoringRule: record.scoringRule,
+      penaltyPerWrong: record.penaltyPerWrong,
+    })
+    if (computed !== null) return computed
+  }
+  if (record.weightedAccuracy !== null && record.weightedAccuracy !== undefined && Number.isFinite(record.weightedAccuracy)) {
+    return round1(record.weightedAccuracy)
+  }
+  return record.accuracy ?? accuracyOf(record.totalCorrect, record.totalQuestions)
+}
+
+/** Nota na escala da prova: weightedAccuracy/100 × maxScore (2 casas, sem piso). Null sem máxima válida. */
+export function weightedScoreOf(
+  weightedAccuracy: number | null,
+  maxScore: number | null | undefined,
+): number | null {
+  if (weightedAccuracy === null || !Number.isFinite(weightedAccuracy)) return null
+  if (maxScore === null || maxScore === undefined || !Number.isFinite(maxScore) || maxScore <= 0) return null
+  return round2((weightedAccuracy / 100) * maxScore)
+}
+
+/** Corte em % da máxima: cutoffScore/maxScore×100 (1 casa). Null sem máxima válida ou sem corte. */
+export function cutoffAccuracyOf(
+  cutoffScore: number | null | undefined,
+  maxScore: number | null | undefined,
+): number | null {
+  if (cutoffScore === null || cutoffScore === undefined || !Number.isFinite(cutoffScore) || cutoffScore < 0) return null
+  if (maxScore === null || maxScore === undefined || !Number.isFinite(maxScore) || maxScore <= 0) return null
+  return round1((cutoffScore / maxScore) * 100)
+}
+
+/**
+ * Resultado ponderado completo de um simulado: percentual, nota na escala
+ * (null sem máxima — salvo weightedScore gravado quando a máxima não veio
+ * carregada) e corte em % (null sem máxima ou sem corte).
+ */
+export function computeWeightedResult(record: WeightedRecordInput): SimuladoWeightedResult {
+  const weightedAccuracy = weightedAccuracyOfRecord(record)
+  const fromMax = weightedScoreOf(weightedAccuracy, record.maxScore)
+  const stored =
+    record.weightedScore !== null && record.weightedScore !== undefined && Number.isFinite(record.weightedScore)
+      ? round2(record.weightedScore)
+      : null
+  return {
+    weightedAccuracy,
+    weightedScore: fromMax ?? (record.maxScore === null || record.maxScore === undefined ? stored : null),
+    cutoffAccuracy: cutoffAccuracyOf(record.cutoffScore, record.maxScore),
+  }
+}
+
+/**
+ * Contribuição ponderada por matéria, na ordem informada: pontos obtidos,
+ * pontos máximos e % do máximo ponderado total do simulado. Para a tela
+ * mostrar quando houver peso ≠ 1 (hasWeightedSubjects). Pontos com 2 casas;
+ * percentual com 1 casa, calculado das somas brutas (CEBRASPE pode negativar).
+ */
+export function buildSubjectWeightedContributions(
+  subjects: (WeightedSubjectInput & { disciplineId?: string | null; disciplineName: string })[],
+  opts?: WeightedScoringOptions,
+): SimuladoSubjectWeightedContribution[] {
+  const totals = subjects.map((s) => subjectWeightedTotals(s, opts))
+  const maxTotal = totals.reduce((acc, t) => acc + t.weightedMaxPoints, 0)
+  return subjects.map((s, i) => {
+    const t = totals[i] as { weightedPoints: number; weightedMaxPoints: number }
+    return {
+      disciplineId: s.disciplineId ?? null,
+      disciplineName: s.disciplineName,
+      weight: subjectWeightOf(s),
+      weightedPoints: round2(t.weightedPoints),
+      weightedMaxPoints: round2(t.weightedMaxPoints),
+      percentOfWeightedMax: maxTotal > 0 ? round1((t.weightedPoints / maxTotal) * 100) : null,
+    }
+  })
+}
+
+function weightedTotalsOfRecord(
+  record: WeightedRecordInput,
+): { weightedPoints: number; weightedMaxPoints: number } | null {
+  if (record.subjects.length > 0) {
+    const totals = weightedTotalsOfSubjects(record.subjects, {
+      scoringRule: record.scoringRule,
+      penaltyPerWrong: record.penaltyPerWrong,
+    })
+    if (totals.weightedMaxPoints > 0) return totals
+  }
+  if (record.totalQuestions <= 0) return null
+  // Sem detalhamento, o simulado entra na média ponderada pelo seu percentual
+  // (gravado ou simples) sobre o total de questões — peso 1 implícito.
+  const percent = weightedAccuracyOfRecord(record)
+  if (percent === null) return null
+  return { weightedPoints: (percent / 100) * record.totalQuestions, weightedMaxPoints: record.totalQuestions }
+}
+
+/**
+ * Estatísticas ponderadas do painel — objeto separado para não alterar
+ * computePanelStats nem seus deepEqual. Mesma ordem cronológica estável e
+ * mesma regra de tendência; média ponderada pelo tamanho de cada simulado
+ * (Σ pontos ponderados ÷ Σ máximos ponderados). Sem piso 0 (CEBRASPE).
+ */
+export function computeWeightedPanelStats(input: SimuladoRecord[]): SimuladoWeightedPanelStats {
+  const records = sortRecordsChronologically(input)
+  const values = records
+    .map((r) => weightedAccuracyOfRecord(r))
+    .filter((a): a is number => a !== null)
+
+  const averageOf = (list: SimuladoRecord[]): number | null => {
+    let points = 0
+    let maxPoints = 0
+    for (const r of list) {
+      const t = weightedTotalsOfRecord(r)
+      if (!t) continue
+      points += t.weightedPoints
+      maxPoints += t.weightedMaxPoints
+    }
+    return maxPoints > 0 ? round1((points / maxPoints) * 100) : null
+  }
+
+  const averageWeightedAccuracy = averageOf(records)
+  const last5AverageWeightedAccuracy = averageOf(records.slice(-5))
+  const lastRecord = records[records.length - 1]
+  const trend = trendOfSeries(values)
+
+  return {
+    totalSimulados: records.length,
+    averageWeightedAccuracy,
+    bestWeightedAccuracy: values.length > 0 ? Math.max(...values) : null,
+    worstWeightedAccuracy: values.length > 0 ? Math.min(...values) : null,
+    lastWeightedAccuracy: lastRecord ? weightedAccuracyOfRecord(lastRecord) : null,
+    last5AverageWeightedAccuracy,
+    firstWeightedAccuracy: values.length > 0 ? (values[0] as number) : null,
+    firstToLastWeightedPp:
+      values.length >= 2 ? round1((values[values.length - 1] as number) - (values[0] as number)) : null,
+    evolutionWeightedPp:
+      values.length >= 2 && last5AverageWeightedAccuracy !== null && averageWeightedAccuracy !== null
+        ? round1(last5AverageWeightedAccuracy - averageWeightedAccuracy)
+        : null,
+    weightedTrend: trend,
+    weightedTrendMessage: trend === null ? null : TREND_MESSAGES[trend],
+  }
 }
 
 /**
@@ -281,7 +548,11 @@ export function computePanelStats(input: SimuladoRecord[]): SimuladoPanelStats {
   }
 }
 
-/** Pontos do gráfico de evolução (ordenados por data asc). */
+/**
+ * Pontos do gráfico de evolução (ordenados por data asc). Cada ponto traz a
+ * ponderada do simulado (sem matérias, igual à simples) e o corte em % da
+ * máxima (null sem máxima/corte) para a linha de corte do gráfico.
+ */
 export function buildEvolutionPoints(records: SimuladoRecord[]): SimuladoEvolutionPoint[] {
   return sortRecordsChronologically(records)
     .filter((r) => r.accuracy !== null)
@@ -290,6 +561,8 @@ export function buildEvolutionPoints(records: SimuladoRecord[]): SimuladoEvoluti
       name: r.name,
       date: r.simuladoDate,
       accuracy: r.accuracy,
+      weightedAccuracy: weightedAccuracyOfRecord(r),
+      cutoffAccuracy: cutoffAccuracyOf(r.cutoffScore, r.maxScore),
     }))
 }
 

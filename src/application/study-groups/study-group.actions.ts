@@ -43,7 +43,7 @@ function mapGroupRow(row: StudyGroupRow): StudyGroup {
 }
 
 type ActionResult<T extends object = object> =
-  | ({ success: true } & T)
+  | ({ success: true; warning?: string; alreadyDeleted?: boolean } & T)
   | { success: false; error: string }
 
 export async function createStudyGroupAction(
@@ -151,15 +151,27 @@ export async function leaveStudyGroupAction(input: { groupId: string }): Promise
       }
     }
 
-    const { error } = await supabase
+    // A2 frente 5: confere a linha removida — quem não era membro (ou já
+    // tinha saído) não recebe "saiu do grupo" como sucesso novo.
+    const { data: removed, error } = await supabase
       .from("study_group_members")
       .delete()
       .eq("group_id", groupId)
       .eq("user_id", user.id)
+      .select("user_id")
 
     if (error) {
       console.error("Erro ao sair do grupo de estudos:", error)
       return { success: false, error: "Não foi possível sair do grupo agora." }
+    }
+
+    if (!removed || removed.length === 0) {
+      revalidatePath("/ranking")
+      return {
+        success: true,
+        alreadyDeleted: true,
+        warning: "Você já não estava neste grupo.",
+      }
     }
 
     revalidatePath("/ranking")
@@ -227,11 +239,25 @@ export async function deleteStudyGroupAction(input: { groupId: string }): Promis
       return { success: false, error: "Só o dono pode apagar o grupo." }
     }
 
-    const { error } = await supabase.from("study_groups").delete().eq("id", groupId)
+    const { data: removed, error } = await supabase
+      .from("study_groups")
+      .delete()
+      .eq("id", groupId)
+      .eq("owner_id", user.id)
+      .select("id")
 
     if (error) {
       console.error("Erro ao apagar grupo de estudos:", error)
       return { success: false, error: "Não foi possível apagar o grupo agora." }
+    }
+
+    if (!removed || removed.length === 0) {
+      revalidatePath("/ranking")
+      return {
+        success: true,
+        alreadyDeleted: true,
+        warning: "Esse grupo já não estava mais aqui.",
+      }
     }
 
     revalidatePath("/ranking")

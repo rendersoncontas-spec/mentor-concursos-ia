@@ -42,22 +42,28 @@ export function isReviewGrade(value: unknown): value is ReviewGrade {
 }
 
 /**
- * Origem do conteúdo revisado (D1/D5 + P1 item 6): `sourceId` aponta para
- * topics/subtopics, ou para disciplines quando só a disciplina é conhecida
- * (geração automática a partir de erros — ver auto-review.ts). A adição
- * MANUAL continua só de tópico/subtópico: `isReviewSourceType` é o validador
- * da action manual e NÃO aceita DISCIPLINE vindo do cliente.
+ * Origem do conteúdo revisado (D1/D5 + P1 item 6 + A2): `sourceId` aponta
+ * para topics/subtopics, para disciplines quando só a disciplina é conhecida
+ * (geração automática a partir de erros — ver auto-review.ts) ou para um
+ * tópico do customEdital do concurso ativo (CUSTOM_TOPIC, id do JSON em
+ * user_targets.main_study_source — tópico criado/importado pelo aluno, que
+ * não existe no catálogo global). A adição MANUAL aceita tópico, subtópico
+ * e tópico do aluno: `isReviewSourceType` é o validador da action manual e
+ * NÃO aceita DISCIPLINE vindo do cliente.
  */
-export type ReviewSourceType = "EDITAL_TOPIC" | "EDITAL_SUBTOPIC" | "DISCIPLINE"
+export type ReviewSourceType = "EDITAL_TOPIC" | "EDITAL_SUBTOPIC" | "DISCIPLINE" | "CUSTOM_TOPIC"
 
 export const REVIEW_SOURCE_LABEL: Record<ReviewSourceType, string> = {
   EDITAL_TOPIC: "Tópico",
   EDITAL_SUBTOPIC: "Subtópico",
   DISCIPLINE: "Disciplina",
+  CUSTOM_TOPIC: "Tópico",
 }
 
-export function isReviewSourceType(value: unknown): value is "EDITAL_TOPIC" | "EDITAL_SUBTOPIC" {
-  return value === "EDITAL_TOPIC" || value === "EDITAL_SUBTOPIC"
+export function isReviewSourceType(
+  value: unknown,
+): value is "EDITAL_TOPIC" | "EDITAL_SUBTOPIC" | "CUSTOM_TOPIC" {
+  return value === "EDITAL_TOPIC" || value === "EDITAL_SUBTOPIC" || value === "CUSTOM_TOPIC"
 }
 
 /**

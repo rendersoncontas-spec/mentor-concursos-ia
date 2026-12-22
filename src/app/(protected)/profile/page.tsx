@@ -1,9 +1,18 @@
+import type { Metadata } from "next"
+
 import { UserRound } from "lucide-react"
 
 import { PageHeader } from "@/components/ui/page-header"
 import { LogoutButton } from "@/features/auth/components/logout-button"
 import { getEffectiveSessionUser } from "@/application/admin/auth-guard"
 import { createClient } from "@/infrastructure/supabase/server"
+
+// A4: sem metadata a aba caía no padrão "NomeIA"; com título próprio o
+// template do layout raiz monta "Perfil | NomeIA", como nas outras telas.
+export const metadata: Metadata = {
+  title: "Perfil",
+  description: "Dados da sua conta no NomeIA.",
+}
 
 export default async function ProfilePage() {
   const supabase = await createClient()

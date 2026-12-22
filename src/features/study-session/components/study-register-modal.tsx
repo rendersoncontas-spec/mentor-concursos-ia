@@ -477,7 +477,6 @@ export function StudyRegisterModal({
   const clockSeconds = timerConfig ? (remaining !== null ? remaining : timerConfig.focusSeconds) : activeSeconds
   const breakSeconds = session?.isActive ? breakSecondsAt(session, Date.now()) : 0
   const completedCycles = session?.completedCycles ?? 0
-  const isBreak = phase === "SHORT_BREAK"
   const clockLabel = clockLabelFor(phase, timerConfig?.label ?? null, completedCycles, session?.pausedFromPhase)
 
   const handleMinimize = () => {
@@ -544,6 +543,8 @@ export function StudyRegisterModal({
     let wasPending = false
     // Item 11 P2: resumo do que foi registrado, para a confirmação.
     let savedSummary: SavedSessionSummary | null = null
+    // Fase A2: sucesso parcial (gravado, falha posterior) — aviso sem bloquear.
+    let savedWarning: string | null = null
     try {
       if (isEditMode && sessionToEdit) {
         // Modo EDIÇÃO: atualizar sessão existente
@@ -606,6 +607,7 @@ export function StudyRegisterModal({
         }
 
         toast.success("Sessão atualizada com sucesso!")
+        if (res.warning) toast.warning(res.warning)
         registerTopicInCatalog(data.topic_name, data.discipline_id)
         if (res.data) {
           // Fase F.2: a resposta desta Server Action (que chamou revalidatePath)
@@ -656,6 +658,7 @@ export function StudyRegisterModal({
             return
           }
 
+          savedWarning = res.warning ?? null
           savedSummary =
             res.summary ??
             buildSavedSessionSummary({
@@ -720,6 +723,7 @@ export function StudyRegisterModal({
             return
           }
 
+          savedWarning = res.warning ?? res.cycleSyncError ?? null
           savedSummary = buildSavedSessionSummary({
             disciplineName: data.discipline_name,
             durationSeconds:
@@ -761,6 +765,8 @@ export function StudyRegisterModal({
           onOpenChange(false)
           window.dispatchEvent(new CustomEvent("close-study-session-modal"))
         }
+        // Fase A2: aviso de sucesso parcial, sem bloquear o fluxo de sucesso.
+        if (savedWarning) toast.warning(savedWarning)
         // Fase F.2: salvamento confirmado no servidor → saveStudySessionAction
         // já chamou revalidatePath() e a resposta da Server Action já trouxe a
         // página atual re-renderizada; um router.refresh() aqui repetiria toda

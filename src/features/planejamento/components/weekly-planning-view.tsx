@@ -407,7 +407,7 @@ export function WeeklyPlanningView({
                   toast.success("Data de referência do plantão atualizada!")
                 }
               }}
-              className="bg-card border rounded-lg px-2.5 py-1 text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer tabular-nums"
+              className="bg-card border rounded-lg px-2.5 py-1 text-base sm:text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer tabular-nums max-md:min-h-10"
             />
           </div>
         </div>
@@ -525,7 +525,7 @@ export function WeeklyPlanningView({
                                     <button
                                       type="button"
                                       onClick={(e) => toggleEventCompleted(evt.id, e)}
-                                      className={`shrink-0 text-xs ${isDone ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400 hover:text-emerald-700 dark:hover:text-emerald-400"}`}
+                                      className={`inline-flex shrink-0 items-center text-xs max-md:min-h-10 max-md:px-2 ${isDone ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400 hover:text-emerald-700 dark:hover:text-emerald-400"}`}
                                       title={
                                         isDone
                                           ? "Concluído (Clique para alternar)"

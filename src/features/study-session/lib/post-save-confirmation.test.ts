@@ -166,7 +166,15 @@ describe("item 11 P2: provider devolve o resumo nos dois desfechos", () => {
     assert.ok(source.includes("buildSavedSessionSummary({"))
     assert.ok(source.includes("pending: res.pending === true"))
     assert.ok(source.includes("return { success: true, pending: true as const, summary }"))
-    assert.ok(source.includes("summary,\n        }"), "retorno online também leva summary")
+    // A2: o retorno online ganhou o campo warning (sucesso parcial) depois
+    // do summary — a confirmação pós-salvamento continua levando o
+    // summary do snapshot nos dois desfechos.
+    assert.ok(
+      source.includes(
+        "summary,\n          warning: res.warning ?? res.cycleSyncError ?? null,",
+      ),
+      "retorno online também leva summary",
+    )
   })
 
   it("erro continua sem limpar a sessão (só limpa depois do sucesso)", () => {

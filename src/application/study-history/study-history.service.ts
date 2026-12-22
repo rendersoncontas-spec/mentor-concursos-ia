@@ -2,6 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import type { StudyHistory, StudyHistoryInsert } from "@/domain/study-history/study-history.types"
 import { fetchAllPagesInParallel, type PageResult } from "@/lib/parallel-pagination"
+import { loadDisciplineIdentity } from "@/application/disciplines/discipline-identity.loader"
+import { sessionMinutes, sumSessionMinutes } from "@/application/study-analytics/metrics"
+import {
+  canonicalIdOf,
+  EMPTY_DISCIPLINE_IDENTITY,
+  identityDisplayName,
+} from "@/domain/disciplines/discipline-identity"
 
 import {
   HISTORY_LIST_SELECT,
@@ -41,6 +48,8 @@ export async function createStudySession(
     .single()
 
   if (error) throw new Error("Erro ao iniciar sessão: " + error.message)
+  // Sucesso só com linha afetada conferida (Fase A2).
+  if (!session) throw new Error("Erro ao iniciar sessão: nenhum registro retornado.")
   return session
 }
 
@@ -97,6 +106,12 @@ export async function finishStudySession(
     .select()
     .single()
 
+  // UPDATE sem linha afetada (sessão sumiu/é de outro usuário entre a busca
+  // e a escrita) nunca é sucesso falso (Fase A2): .single() devolve
+  // PGRST116 nesse caso e a mensagem precisa dizer o que aconteceu.
+  if (updateError?.code === "PGRST116" || (!updateError && !updated)) {
+    throw new Error("Sessão não encontrada ou você não tem permissão para finalizá-la.")
+  }
   if (updateError) throw new Error("Erro ao finalizar sessão: " + updateError.message)
   return updated
 }
@@ -152,6 +167,11 @@ export async function updateStudySession(
     .select("*, disciplines ( id, name, area )")
     .single()
 
+  // UPDATE sem linha afetada (sessão inexistente ou de outro usuário)
+  // nunca é sucesso falso (Fase A2): .single() devolve PGRST116 nesse caso.
+  if (error?.code === "PGRST116" || (!error && !updated)) {
+    throw new Error("Sessão não encontrada ou você não tem permissão para atualizá-la.")
+  }
   if (error) throw new Error("Erro ao atualizar sessão: " + error.message)
   return updated
 }
@@ -293,7 +313,14 @@ export async function getUserHistoryList(supabase: SupabaseClient, userId: strin
     { perfLabel: "study_history.historico_lista" },
   )
   if (error) throw new Error("Erro ao buscar histórico completo: " + error.message)
-  return packHistoryList(data)
+  // A1: alias e canônica são uma disciplina só na lista/filtro.
+  const identityResult = await loadDisciplineIdentity(
+    supabase,
+    userId,
+    data.map((row) => row.discipline_id).filter((id): id is string => !!id),
+  )
+  const identity = identityResult.error ? EMPTY_DISCIPLINE_IDENTITY : identityResult.data
+  return packHistoryList(data, identity)
 }
 
 /**
@@ -339,7 +366,7 @@ export async function getTotalStudyMinutes(
       { column: "duration_minutes", op: "not.is", value: null },
     ],
   )
-  return rows.reduce((acc, row) => acc + (Number(row.duration_minutes) || 0), 0)
+  return sumSessionMinutes(rows)
 }
 
 /**
@@ -372,7 +399,7 @@ export async function getRecentActivities(supabase: SupabaseClient, userId: stri
     return {
       id: item.id,
       discipline_name: disc?.name || "Estudo Livre",
-      duration_minutes: item.duration_minutes || 0,
+      duration_minutes: sessionMinutes(item.duration_minutes),
       study_source: item.study_source || "FREE",
       started_at: item.started_at,
       completed: item.completed ?? false,
@@ -391,7 +418,7 @@ export async function getMonthlyHistory(
   userId: string,
   year: number,
   month: number, // 1 a 12
-) {
+): Promise<MonthlyHistoryRow[]> {
   // Construir as datas de início e fim do mês usando offset -03:00 (Brasília padrão)
   const paddedMonth = String(month).padStart(2, "0")
   const startStr = `${year}-${paddedMonth}-01T00:00:00.000-03:00`
@@ -430,5 +457,27 @@ export async function getMonthlyHistory(
     offset += pageSize
   }
 
-  return allSessions
+  // A1: o filtro do calendário usa o id canônico da lista; sessão gravada
+  // no alias precisa casar com ele (nome exibido também é o da canônica).
+  // A edição busca a linha completa à parte, então nada aqui altera o banco.
+  const identityResult = await loadDisciplineIdentity(
+    supabase,
+    userId,
+    allSessions.map((row) => row.discipline_id).filter((id): id is string => !!id),
+  )
+  const identity = identityResult.error ? EMPTY_DISCIPLINE_IDENTITY : identityResult.data
+  return allSessions.map((row) => {
+    if (!row.discipline_id) return row
+    const root = canonicalIdOf(identity, row.discipline_id)
+    if (root === row.discipline_id) return row
+    return {
+      ...row,
+      discipline_id: root,
+      // Sem disciplina na linha, normaliza para null (nunca undefined:
+      // a tela distingue "sem disciplina" de campo ausente).
+      disciplines: row.disciplines
+        ? { ...row.disciplines, id: root, name: identityDisplayName(identity, root, row.disciplines.name ?? root) }
+        : null,
+    }
+  })
 }

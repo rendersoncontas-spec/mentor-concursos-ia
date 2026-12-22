@@ -22,6 +22,7 @@ import {
   updateUserRoleAdminAction,
 } from "@/application/admin/admin.actions"
 import type { UserRole } from "@/application/admin/auth-guard"
+import { CatalogModeration } from "@/features/admin/components/catalog-moderation"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/ui/page-header"
 import {
@@ -183,7 +184,7 @@ export function AdminDashboardView({
           </>
         }
       />
-    <div className="flex-1 page-container py-5 space-y-5">
+    <div className="flex-1 page-container py-3 space-y-3">
       {/* Barra de Filtros e Busca */}
       <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
         <div className="relative w-full sm:w-80">
@@ -210,7 +211,7 @@ export function AdminDashboardView({
               setRoleFilter(e.target.value)
               setPage(1)
             }}
-            className="h-9 px-3 text-xs bg-card border border-input rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            className="h-9 px-3 text-base sm:text-xs bg-card border border-input rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer max-md:min-h-10"
           >
             <option value="all">Todos os papéis ({totalUsers})</option>
             <option value="user">Apenas Estudantes</option>
@@ -342,6 +343,9 @@ export function AdminDashboardView({
           </div>
         )}
       </div>
+
+      {/* A3: moderação do catálogo global (equipe, fora de suporte) */}
+      <CatalogModeration />
 
       {/* Modal: Confirmar Entrada em Modo de Suporte */}
       <Dialog open={targetForSupport !== null} onOpenChange={(open) => !open && setTargetForSupport(null)}>

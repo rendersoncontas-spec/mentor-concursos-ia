@@ -26,6 +26,10 @@ export const RECORD_LIMITS = {
   /** Um simulado de até 24 h; acima disso é erro de digitação. */
   maxDurationSeconds: 24 * 60 * 60,
   minDate: "2000-01-01",
+  /** Peso da matéria na nota ponderada: (0, 10], decimal aceito (ex.: 1,5). */
+  maxSubjectWeight: 10,
+  /** Nota máxima da prova: (0, 10000], decimal aceito. */
+  maxExamScore: 10000,
 } as const
 
 export interface NormalizedSubject {
@@ -35,6 +39,8 @@ export interface NormalizedSubject {
   correctCount: number
   wrongCount: number
   blankCount: number
+  /** Peso na nota ponderada; a normalização sempre preenche (ausente = 1). */
+  weight?: number
 }
 
 export interface NormalizedSimuladoRecord {
@@ -55,6 +61,10 @@ export interface NormalizedSimuladoRecord {
   scoringRule: SimuladoScoringRule
   penaltyPerWrong: number | null
   penaltyScore: number | null
+  /** Nota máxima da prova; a normalização sempre preenche (null = não informada). */
+  maxScore?: number | null
+  /** Nota de corte (exige maxScore); null = sem corte informado. */
+  cutoffScore?: number | null
   subjects: NormalizedSubject[]
 }
 
@@ -78,6 +88,20 @@ function nonNegativeInt(value: unknown): number | null {
   const n = Number(value)
   if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) return null
   return n
+}
+
+/**
+ * Decimal informado (peso, nota máxima, corte): ausente (null/undefined)
+ * é `present: false`; presente precisa ser número finito — texto vazio e
+ * booleano não viram 0/1 em silêncio.
+ */
+function decimalInput(value: unknown): { present: false } | { present: true; value: number | null } {
+  if (value === null || value === undefined) return { present: false }
+  if (typeof value === "boolean" || (typeof value === "string" && value.trim() === "")) {
+    return { present: true, value: null }
+  }
+  const n = Number(value)
+  return { present: true, value: Number.isFinite(n) ? n : null }
 }
 
 /** Data real no calendário, no formato YYYY-MM-DD. */
@@ -130,6 +154,16 @@ function validateSubjects(raw: SimuladoRecordInput["subjects"]): { ok: true; sub
     if (correct + blank > questions) {
       return { ok: false, error: `"${name}": acertos + brancos não podem passar do total de questões.` }
     }
+    // Peso ausente vale 1; informado precisa ser finito, > 0 e até 10
+    // (decimal aceito, ex.: 1,5). Peso 0 não exclui a matéria: é erro.
+    const weightInput = decimalInput(s?.weight)
+    const weight = weightInput.present ? weightInput.value : 1
+    if (weight === null || weight <= 0 || weight > RECORD_LIMITS.maxSubjectWeight) {
+      return {
+        ok: false,
+        error: `Peso de "${name}" inválido: informe um número maior que 0 e até ${RECORD_LIMITS.maxSubjectWeight} (ex.: 1,5).`,
+      }
+    }
     subjects.push({
       disciplineId,
       disciplineName: name,
@@ -137,6 +171,7 @@ function validateSubjects(raw: SimuladoRecordInput["subjects"]): { ok: true; sub
       correctCount: correct,
       blankCount: blank,
       wrongCount: questions - correct - blank,
+      weight,
     })
   }
   return { ok: true, subjects }
@@ -223,6 +258,29 @@ export function normalizeSimuladoRecordInput(input: SimuladoRecordInput | null |
     penaltyScore = p
   }
 
+  // ── Nota máxima e nota de corte ─────────────────────────────────────────
+  const maxInput = decimalInput(input.maxScore)
+  const maxScore = maxInput.present ? maxInput.value : null
+  if (maxInput.present && (maxScore === null || maxScore <= 0 || maxScore > RECORD_LIMITS.maxExamScore)) {
+    return {
+      ok: false,
+      error: `Nota máxima inválida: informe um número maior que 0 e até ${RECORD_LIMITS.maxExamScore}.`,
+    }
+  }
+  const cutoffInput = decimalInput(input.cutoffScore)
+  const cutoffScore = cutoffInput.present ? cutoffInput.value : null
+  if (cutoffInput.present) {
+    if (maxScore === null) {
+      return { ok: false, error: "Informe a nota máxima para usar a nota de corte." }
+    }
+    if (cutoffScore === null || cutoffScore < 0) {
+      return { ok: false, error: "Nota de corte inválida: deve ficar entre 0 e a nota máxima." }
+    }
+    if (cutoffScore > maxScore) {
+      return { ok: false, error: "A nota de corte não pode passar da nota máxima." }
+    }
+  }
+
   return {
     ok: true,
     value: {
@@ -243,6 +301,8 @@ export function normalizeSimuladoRecordInput(input: SimuladoRecordInput | null |
       scoringRule,
       penaltyPerWrong,
       penaltyScore,
+      maxScore,
+      cutoffScore,
       subjects,
     },
   }

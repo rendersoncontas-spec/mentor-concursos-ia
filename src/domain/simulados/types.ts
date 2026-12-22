@@ -278,6 +278,10 @@ export interface SimuladoRecordInput {
   penaltyPerWrong?: number | null | undefined
   /** Percentual final informado manualmente (PENALIZACAO/PERSONALIZADO). */
   penaltyScore?: number | null | undefined
+  /** Nota máxima da prova (ex.: 120 pontos). Null/ausente = sem máxima informada. */
+  maxScore?: number | null
+  /** Nota de corte (mesma escala de maxScore). Null/ausente = sem corte informado. */
+  cutoffScore?: number | null
   subjects: SimuladoRecordSubjectInput[]
   exam_board: string // Banca examinadora (ex: CEBRASPE, FCC, FGV, VUNESP, FUMARC, FUNDEP, IBFC, Instituto AOCP, CETAP, Consulplan, Outra)
   exam_board_custom?: string | null // Banca personalizada quando "Outra" for selecionada
@@ -291,6 +295,8 @@ export interface SimuladoRecordSubjectInput {
   correctCount: number
   wrongCount: number
   blankCount?: number
+  /** Peso da matéria na nota ponderada (ex.: 1, 1.5, 2). Ausente = 1 nos cálculos. */
+  weight?: number
 }
 
 /** Linha de registro de simulado completa (com valores computados). */
@@ -320,6 +326,20 @@ export interface SimuladoRecord {
   /** Penalização por erro (CEBRASPE). Null quando não aplicável. */
   penaltyPerWrong?: number | null
   penaltyScore: number | null
+  /** Nota máxima da prova. Null/ausente = sem máxima informada. */
+  maxScore?: number | null
+  /** Nota de corte (mesma escala de maxScore). Null/ausente = sem corte informado. */
+  cutoffScore?: number | null
+  /**
+   * Aproveitamento ponderado (%) — Σ(acertos×peso) ÷ Σ(questões×peso) × 100
+   * (CEBRASPE: acertos líquidos por matéria). Sem matérias detalhadas, igual
+   * a `accuracy`. Calculado por `weightedAccuracyOfRecord`; o campo pode vir
+   * gravado ou ser derivado na leitura — com matérias presentes, o cálculo
+   * a partir delas é a fonte da verdade.
+   */
+  weightedAccuracy?: number | null
+  /** Nota ponderada na escala da prova: weightedAccuracy/100 × maxScore. Null sem máxima. */
+  weightedScore?: number | null
   subjects: SimuladoRecordSubject[]
   createdAt: string
   updatedAt: string
@@ -335,6 +355,17 @@ export interface SimuladoRecordSubject {
   accuracy: number | null
   /** Pontuação líquida por matéria (quando regra CEBRASPE). */
   netScore?: number | null
+  /** Peso da matéria na nota ponderada. Ausente = 1 nos cálculos. */
+  weight?: number
+  /**
+   * Somas ponderadas exatas (pontos obtidos / pontos máximos) — SOMENTE na
+   * cópia de análise de `canonicalizeSimuladoRecords`, quando alias e
+   * canônica com pesos diferentes são fundidas numa linha só: nenhum peso
+   * único reproduz as duas somas, então elas viajam explícitas e o cálculo
+   * ponderado as prefere. Não persistir; registro gravado não traz estes campos.
+   */
+  weightedPoints?: number
+  weightedMaxPoints?: number
 }
 
 /** Estatísticas gerais do painel de simulados. */
@@ -363,6 +394,55 @@ export interface SimuladoEvolutionPoint {
   name: string
   date: string
   accuracy: number | null
+  /** Aproveitamento ponderado (%) do simulado; sem matérias, igual a `accuracy`. */
+  weightedAccuracy: number | null
+  /** Corte em % da máxima (cutoffScore/maxScore×100). Null sem máxima ou sem corte. */
+  cutoffAccuracy: number | null
+}
+
+/**
+ * Estatísticas ponderadas do painel — objeto SEPARADO de SimuladoPanelStats
+ * (computeWeightedPanelStats), para a nota simples e seus testes não mudarem.
+ * Média = Σ pontos ponderados ÷ Σ máximos ponderados de todos os simulados
+ * (ponderada pelo tamanho, como a média simples). CEBRASPE pode gerar valor
+ * negativo: sem piso 0 aqui — piso é decisão de exibição.
+ */
+export interface SimuladoWeightedPanelStats {
+  totalSimulados: number
+  averageWeightedAccuracy: number | null
+  bestWeightedAccuracy: number | null
+  worstWeightedAccuracy: number | null
+  lastWeightedAccuracy: number | null
+  last5AverageWeightedAccuracy: number | null
+  firstWeightedAccuracy: number | null
+  firstToLastWeightedPp: number | null
+  evolutionWeightedPp: number | null
+  /** null com menos de MIN_TREND_POINTS simulados — nunca se inventa tendência. */
+  weightedTrend: "UP" | "STABLE" | "DOWN" | null
+  weightedTrendMessage: string | null
+}
+
+/** Contribuição ponderada de uma matéria dentro de um simulado. */
+export interface SimuladoSubjectWeightedContribution {
+  disciplineId: string | null
+  disciplineName: string
+  /** Peso efetivo usado (ausente/inválido vira 1). */
+  weight: number
+  /** Pontos ponderados obtidos: acertos×peso (CEBRASPE: líquido×peso, pode ser negativo). */
+  weightedPoints: number
+  /** Pontos ponderados máximos da matéria: questões×peso. */
+  weightedMaxPoints: number
+  /** weightedPoints ÷ Σ weightedMaxPoints do simulado × 100 (1 casa). Null sem denominador. */
+  percentOfWeightedMax: number | null
+}
+
+/** Resultado ponderado de um simulado (percentual, nota na escala e corte em %). */
+export interface SimuladoWeightedResult {
+  weightedAccuracy: number | null
+  /** weightedAccuracy/100 × maxScore (2 casas). Null sem máxima. */
+  weightedScore: number | null
+  /** cutoffScore/maxScore×100 (1 casa). Null sem máxima ou sem corte. */
+  cutoffAccuracy: number | null
 }
 
 /** Análise por matéria agregada entre simulados. */

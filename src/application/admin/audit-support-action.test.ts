@@ -13,8 +13,9 @@ import { auditSupportAction } from "./admin-audit"
  *
  * Este teste verifica o comportamento real (não apenas o texto do arquivo)
  * do mecanismo de auditoria em si: o shape do registro gravado em
- * audit_logs e a garantia de que uma falha na auditoria nunca propaga e
- * quebra a ação principal. A nova forma de chamar isso automaticamente — via
+ * audit_logs e, desde a A0 item 3, a garantia de que uma falha na
+ * auditoria PROPAGA e bloqueia a ação principal (sem trilha, sem
+ * suporte). A nova forma de chamar isso automaticamente — via
  * getEffectiveUserId(supabase, auditContext) — é coberta por
  * effective-user-mutation-audit.wiring.test.ts (verificação estática de que
  * cada mutação relevante passa o contexto certo).
@@ -82,11 +83,11 @@ describe("Fase G2.6.1 — auditSupportAction grava o registro correto em audit_l
     assert.deepEqual(keys.sort(), ["resource", "result", "supportSessionId"])
   })
 
-  it("uma falha ao gravar a auditoria nunca propaga (a ação principal nunca pode quebrar por causa disto)", async () => {
+  it("A0 item 3: uma falha ao gravar a auditoria propaga e bloqueia (sem trilha, sem suporte)", async () => {
     const supabase = fakeSupabase(() => {
       throw new Error("audit_logs indisponível")
     })
-    await assert.doesNotReject(
+    await assert.rejects(
       auditSupportAction(supabase as never, {
         supportSessionId: "sess-3",
         moderatorId: "mod-3",

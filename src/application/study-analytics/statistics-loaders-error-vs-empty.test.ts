@@ -203,7 +203,11 @@ describe("Fase I.8 — loadWeekStartDay distingue \"nunca configurou\" (0 real) 
 
   it("a action expõe weekStartDay direto (sem ?? 0 escondendo uma falha de leitura)", () => {
     const actionBody = src.slice(src.indexOf("export async function getStatisticsCenterAction"))
-    assert.match(actionBody, /weekStartDay,\n\s*\}/)
+    // A1: o payload ganhou os campos de truncamento depois de
+    // weekStartDay — ele continua exposto direto (null = falha de
+    // leitura), nunca com ?? 0 escondendo a falha.
+    assert.match(actionBody, /weekStartDay,\n\s*sessionsTruncated:/)
+    assert.doesNotMatch(actionBody, /weekStartDay \?\? 0/)
   })
 })
 

@@ -31,16 +31,21 @@ describe("data-scope (P0-1: escopo único dos números)", () => {
   it("questões da sessão: acertos nunca passam das respondidas e erros nunca são negativos", () => {
     assert.deepEqual(
       sessionQuestionTotals({ questions_answered: 10, questions_correct: 8 }),
-      { answered: 10, correct: 8, wrong: 2 },
+      { answered: 10, correct: 8, wrong: 2, accuracyPercentage: 80 },
     )
     assert.deepEqual(
       sessionQuestionTotals({ questions_answered: 10, questions_correct: 12 }),
-      { answered: 10, correct: 10, wrong: 0 },
+      { answered: 10, correct: 10, wrong: 0, accuracyPercentage: 100 },
     )
-    assert.deepEqual(sessionQuestionTotals(null), { answered: 0, correct: 0, wrong: 0 })
+    assert.deepEqual(sessionQuestionTotals(null), {
+      answered: 0,
+      correct: 0,
+      wrong: 0,
+      accuracyPercentage: null,
+    })
     assert.deepEqual(
       sessionQuestionTotals({ questions_answered: "abc", questions_correct: -3 }),
-      { answered: 0, correct: 0, wrong: 0 },
+      { answered: 0, correct: 0, wrong: 0, accuracyPercentage: null },
     )
   })
 })

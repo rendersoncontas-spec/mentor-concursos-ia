@@ -57,7 +57,11 @@ describe("A1.1-C/D/E endSupport exige dono; idempotente autenticado", () => {
 
   it("D/E: autenticado encerra a PRÓPRIA sessão; sem sessão continua ok", () => {
     const body = fnBody("endSupportSessionAction")
-    assert.match(body, /\.eq\("moderator_id", operator\.id\)/)
+    // A0 item 3: o encerramento no banco (sem depender do cookie) vive em
+    // endOwnActiveSupportSessions (auth-guard), sempre filtrado pelo
+    // próprio operador; a action só o chama com o operador autenticado.
+    assert.match(body, /endOwnActiveSupportSessions\(supabase, operator\.id\)/)
+    assert.match(authGuard, /\.eq\("moderator_id", moderatorId\)/)
     assert.match(body, /return \{ ok: true, error: null \}/)
   })
 })

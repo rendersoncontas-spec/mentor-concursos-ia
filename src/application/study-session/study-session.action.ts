@@ -317,20 +317,39 @@ export async function saveStudySessionAction(data: Record<string, unknown>) {
     // revisão: quem agenda os itens respondidos é o FSRS. Best-effort —
     // ensureAutoReview nunca lança nem desfaz o estudo já gravado.
     if (result.success && !result.idempotentReplay && studySource !== "REVIEW") {
-      const totals = sessionQuestionTotals(metadata)
-      await ensureAutoReview(supabase, user.id, {
-        disciplineId: String(disciplineId),
-        topicName: typeof metadata["topic_name"] === "string" ? metadata["topic_name"] : null,
-        wrongCount: totals.wrong,
-        studied: activeMinutesFinal > 0 || totals.answered > 0,
-        // Fim real da sessão (manual retroativa conta da data estudada).
-        nowIso:
-          finishedAtISO ??
-          (typeof insertPayload["finished_at"] === "string"
-            ? insertPayload["finished_at"]
-            : new Date().toISOString()),
-      })
-      revalidatePath("/dashboard/reviews")
+      // Fase A2: a sessão já está gravada — falha da revisão automática (ou
+      // da revalidação dela) é aviso visível, nunca erro que faça repetir o
+      // salvamento e duplicar a sessão. A chamada em si não muda.
+      try {
+        const totals = sessionQuestionTotals(metadata)
+        await ensureAutoReview(supabase, user.id, {
+          disciplineId: String(disciplineId),
+          topicName: typeof metadata["topic_name"] === "string" ? metadata["topic_name"] : null,
+          wrongCount: totals.wrong,
+          // A2 (frente Revisões): sessão salva é estudo, mesmo com duração
+          // arredondada para 0 min (sessão curta pelo plano/cronômetro) —
+          // antes ela sumia sem gerar revisão.
+          studied: true,
+          // Fim real da sessão (manual retroativa conta da data estudada).
+          nowIso:
+            finishedAtISO ??
+            (typeof insertPayload["finished_at"] === "string"
+              ? insertPayload["finished_at"]
+              : new Date().toISOString()),
+        })
+        revalidatePath("/dashboard/reviews")
+      } catch (autoReviewError) {
+        Sentry.captureException(
+          autoReviewError instanceof Error ? autoReviewError : new Error(String(autoReviewError)),
+          { extra: { feature: "study-session", step: "auto_review" } },
+        )
+        const autoReviewWarning =
+          "Estudo salvo, mas a revisão automática não foi agendada."
+        return {
+          ...result,
+          warning: result.warning ? `${result.warning} ${autoReviewWarning}` : autoReviewWarning,
+        }
+      }
     }
     return result
   } catch (err: unknown) {

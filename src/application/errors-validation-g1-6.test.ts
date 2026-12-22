@@ -128,7 +128,26 @@ describe("G-36 — idempotência com identidade exata", () => {
 describe("G-42–45 — erro nunca é vazio nem overwrite", () => {
   it("11. meta corrompida do edital vira erro, não overwrite (wiring)", () => {
     const body = src("src/application/edital/edital.action.ts")
-    assert.equal((body.match(/Dados do concurso inválidos/g) ?? []).length, 2, "save + remove")
+    // A2 (CAS): a mensagem unificada mora em main-study-source-cas.ts e os
+    // três caminhos que escrevem a meta (saveCustomTopics,
+    // saveDisciplineTopics e removeCustomTopic) tratam "corrupted" como
+    // erro explícito — o JSON corrompido nunca é sobrescrito.
+    assert.equal(
+      (body.match(/outcome\.status === "corrupted"/g) ?? []).length,
+      3,
+      "save + save ativo + remove",
+    )
+    assert.equal(
+      (body.match(/return \{ success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR \}/g) ?? [])
+        .length,
+      3,
+    )
+    const cas = src("src/application/edital/main-study-source-cas.ts")
+    assert.match(
+      cas,
+      /MAIN_STUDY_SOURCE_CORRUPTED_ERROR =\s*\n\s*"Os dados do concurso estão corrompidos\. Nada foi salvo/,
+    )
+    assert.match(cas, /if \(!parsed\.valid\) return \{ status: "corrupted" \}/)
     assert.doesNotMatch(body, /catch \{\s*meta = \{\}/)
   })
 

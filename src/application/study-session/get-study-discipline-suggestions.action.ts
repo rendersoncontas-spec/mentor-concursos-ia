@@ -8,6 +8,7 @@ import { buildCycleOverview } from "@/application/study-cycle/cycle-progress.ser
 import { fetchAllCycleSessions } from "@/application/study-cycle/cycle-sessions.reader"
 import { fetchActivePlanDisciplines } from "@/application/study-session/get-disciplines.action"
 import { createClient } from "@/infrastructure/supabase/server"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 import type {
   StudyCycle,
   StudyCycleItemWithDetails,
@@ -55,8 +56,8 @@ async function fetchActiveCycleDisciplines(
     .maybeSingle()
 
   if (error) {
-    console.error("[fetchActiveCycleDisciplines] Erro ao buscar ciclo ativo:", error.message)
-    throw new Error(`Erro ao buscar ciclo ativo: ${error.message}`)
+    logServerError("fetchActiveCycleDisciplines.cycle", error)
+    throw new Error("Erro ao buscar ciclo ativo.")
   }
   if (!cycle) return []
 
@@ -67,8 +68,8 @@ async function fetchActiveCycleDisciplines(
     .order("order", { ascending: true })
 
   if (itemsError) {
-    console.error("[fetchActiveCycleDisciplines] Erro ao buscar itens do ciclo:", itemsError.message)
-    throw new Error(`Erro ao buscar itens do ciclo: ${itemsError.message}`)
+    logServerError("fetchActiveCycleDisciplines.items", itemsError)
+    throw new Error("Erro ao buscar itens do ciclo.")
   }
   if (!items || items.length === 0) return []
 
@@ -83,8 +84,8 @@ async function fetchActiveCycleDisciplines(
   ])
 
   if (skipsError) {
-    console.error("[fetchActiveCycleDisciplines] Erro ao buscar pulos do ciclo:", skipsError.message)
-    throw new Error(`Erro ao buscar pulos do ciclo: ${skipsError.message}`)
+    logServerError("fetchActiveCycleDisciplines.skips", skipsError)
+    throw new Error("Erro ao buscar pulos do ciclo.")
   }
 
   const typedCycle = cycle as unknown as StudyCycle
@@ -156,8 +157,8 @@ async function fetchRecentHistoryDisciplines(
     .limit(200)
 
   if (error) {
-    console.error("[fetchRecentHistoryDisciplines] Erro ao buscar histórico:", error.message)
-    throw new Error(`Erro ao buscar histórico de estudos: ${error.message}`)
+    logServerError("fetchRecentHistoryDisciplines", error)
+    throw new Error("Erro ao buscar histórico de estudos.")
   }
   if (!history || history.length === 0) return []
 
@@ -231,11 +232,11 @@ export async function fetchStudyDisciplineSuggestions(
     // PRIORIDADE 4: Nenhuma sugestão
     return { source: "NONE", suggestions: [], error: null }
   } catch (error) {
-    console.error("[fetchStudyDisciplineSuggestions] Exceção:", error)
-    Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
+    logServerError("fetchStudyDisciplineSuggestions", error)
+    Sentry.captureException(error instanceof Error ? error : new Error("Erro ao carregar sugestões de disciplinas."), {
       tags: { feature: "study-discipline-suggestions" },
     })
-    throw error instanceof Error ? error : new Error(String(error))
+    throw new Error(safeErrorMessage(error, "Erro ao carregar sugestões de disciplinas."))
   }
 }
 
@@ -249,14 +250,14 @@ export async function getStudyDisciplineSuggestions(): Promise<DisciplineSuggest
     if (!effectiveUserId) return { source: "NONE", suggestions: [], error: null }
     return await fetchStudyDisciplineSuggestions(supabase, effectiveUserId)
   } catch (error) {
-    console.error("[getStudyDisciplineSuggestions] Exceção:", error)
-    Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
+    logServerError("getStudyDisciplineSuggestions", error)
+    Sentry.captureException(error instanceof Error ? error : new Error("Erro ao carregar sugestões de disciplinas."), {
       tags: { feature: "study-discipline-suggestions" },
     })
     return {
       source: "NONE",
       suggestions: [],
-      error: error instanceof Error ? error.message : "Erro ao carregar sugestões de disciplinas.",
+      error: safeErrorMessage(error, "Erro ao carregar sugestões de disciplinas."),
     }
   }
 }

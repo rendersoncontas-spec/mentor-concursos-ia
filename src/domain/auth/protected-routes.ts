@@ -15,23 +15,28 @@
  * nova rota em src/app/(protected)/, adicione o prefixo aqui tambem -
  * o teste protected-routes.test.ts falha propositalmente se um caminho
  * conhecido do app nao estiver coberto.
+ *
+ * A4: removidos os prefixos fantasma /estudos, /comunidade e /notas -
+ * nao correspondiam a nenhuma pagina real de src/app/(protected)/ nem a
+ * redirect legado (src/config/legacy-routes.ts), entao so faziam o proxy
+ * mandar para /login um caminho que nem existe. /revisoes e /historico
+ * FICAM: sao redirects legados da P3 para /dashboard/reviews e
+ * /dashboard/history, e o prefixo mantem esses caminhos antigos atras
+ * de login mesmo se o redirect um dia sair.
  */
 export const PROTECTED_ROUTE_PREFIXES = [
   "/dashboard",
   "/profile",
   "/planejamento",
   "/onboarding",
-  "/estudos",
   "/revisoes",
   "/historico",
   "/estatisticas",
   "/concursos",
   "/simulados",
   "/biblioteca",
-  "/comunidade",
   "/ranking",
   "/conquistas",
-  "/notas",
   "/planos",
   "/admin",
   "/assinatura",

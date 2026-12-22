@@ -314,7 +314,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
               onChange={(e) => {
                 if (isScheduleMode(e.target.value)) handleSelectScale(e.target.value)
               }}
-              className="bg-transparent text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              className="bg-transparent text-base sm:text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer max-md:min-h-10"
             >
               <option value="24x72">Escala 24x72 (Plantão 24h)</option>
               <option value="12x36">Escala 12x36 (Plantão 12h)</option>
@@ -391,7 +391,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                   toast.success("Data de referência do plantão atualizada!")
                 }
               }}
-              className="bg-card border rounded-lg px-2.5 py-1 text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer tabular-nums"
+              className="bg-card border rounded-lg px-2.5 py-1 text-base sm:text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer tabular-nums max-md:min-h-10"
             />
           </div>
         </div>

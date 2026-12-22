@@ -8,6 +8,10 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import {
+  parseMainStudySource,
+  type EditalTopicItem,
+} from "@/application/edital/edital-topics"
 import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
 
 import type {
@@ -148,19 +152,71 @@ export interface EditalSource {
   parentTitle: string | null
 }
 
+export interface ActiveCustomEdital {
+  targetId: string
+  /** Tópicos do aluno por discipline_id (customEdital do concurso ativo). */
+  customEdital: Record<string, EditalTopicItem[]>
+}
+
+/**
+ * A2 — customEdital do concurso ATIVO do aluno (fonte única: edital-topics.ts,
+ * mesmo parsing de Disciplinas/Edital). `null` = sem concurso ativo ou leitura
+ * falhou: quem chama cai para o catálogo global/disciplina, nunca inventa
+ * tópico. Só lê o target do próprio usuário (filtro user_id + RLS).
+ */
+export async function loadActiveCustomEdital(
+  supabase: Supabase,
+  userId: string,
+): Promise<ActiveCustomEdital | null> {
+  const { data, error } = await supabase
+    .from("user_targets")
+    .select("id, main_study_source")
+    .eq("user_id", userId)
+    .eq("is_active", true)
+    .limit(1)
+    .maybeSingle()
+  if (error || !data) return null
+  const row = data as Record<string, unknown>
+  const targetId = text(row["id"])
+  if (!targetId) return null
+  return { targetId, customEdital: parseMainStudySource(row["main_study_source"]).customEdital }
+}
+
+/** Tópico do aluno pelo id, em qualquer disciplina do customEdital ativo. */
+export function findCustomTopic(
+  customEdital: Record<string, EditalTopicItem[]>,
+  sourceId: string,
+): { disciplineId: string; topic: EditalTopicItem } | null {
+  for (const [disciplineId, topics] of Object.entries(customEdital)) {
+    const topic = topics.find((t) => t.id === sourceId)
+    if (topic) return { disciplineId, topic }
+  }
+  return null
+}
+
 /**
  * Valida a origem contra a hierarquia REAL e devolve a disciplina dona do
  * conteúdo (nunca se confia na disciplina enviada pelo cliente):
  *   EDITAL_TOPIC     → topics.id     → topics.discipline_id
  *   EDITAL_SUBTOPIC  → subtopics.id  → subtopics.topic_id → topics.discipline_id
- * Um tópico personalizado de outro usuário não é visível (RLS de `topics`),
- * então a consulta simplesmente não o encontra.
+ *   CUSTOM_TOPIC     → id no customEdital do concurso ativo do próprio aluno
+ * Um tópico de outro usuário não é visível (RLS de `topics` / filtro
+ * user_id do customEdital), então a consulta simplesmente não o encontra.
  */
 export async function resolveEditalSource(
   supabase: Supabase,
   sourceType: Exclude<ReviewSourceType, "DISCIPLINE">,
   sourceId: string,
+  userId?: string,
 ): Promise<EditalSource | null> {
+  if (sourceType === "CUSTOM_TOPIC") {
+    if (!userId) return null
+    const active = await loadActiveCustomEdital(supabase, userId)
+    if (!active) return null
+    const found = findCustomTopic(active.customEdital, sourceId)
+    if (!found) return null
+    return { disciplineId: found.disciplineId, title: found.topic.title, parentTitle: null }
+  }
   if (sourceType === "EDITAL_TOPIC") {
     const { data } = await supabase
       .from("topics")
@@ -511,7 +567,11 @@ export interface ResolvedNames {
   disciplineNames: Map<string, string>
 }
 
-export async function resolveNames(supabase: Supabase, items: ReviewItem[]): Promise<ResolvedNames> {
+export async function resolveNames(
+  supabase: Supabase,
+  items: ReviewItem[],
+  userId?: string,
+): Promise<ResolvedNames> {
   const titleBySource = new Map<string, { title: string; parentTitle: string | null }>()
   const disciplineNames = new Map<string, string>()
   if (items.length === 0) return { titleBySource, disciplineNames }
@@ -565,6 +625,23 @@ export async function resolveNames(supabase: Supabase, items: ReviewItem[]): Pro
     if (name) titleBySource.set(item.sourceId, { title: name, parentTitle: null })
   }
 
+  // A2: item de tópico do aluno (CUSTOM_TOPIC) mostra o título do customEdital
+  // do concurso ativo. Sem userId ou sem o tópico lá (removido do edital do
+  // aluno), fica sem título resolvido e a UI diz "conteúdo removido" —
+  // nunca um título inventado.
+  const customItems = items.filter((i) => i.sourceType === "CUSTOM_TOPIC")
+  if (customItems.length > 0 && userId) {
+    const active = await loadActiveCustomEdital(supabase, userId)
+    if (active) {
+      for (const item of customItems) {
+        const found = findCustomTopic(active.customEdital, item.sourceId)
+        if (found) {
+          titleBySource.set(item.sourceId, { title: found.topic.title, parentTitle: null })
+        }
+      }
+    }
+  }
+
   return { titleBySource, disciplineNames }
 }
 
@@ -598,19 +675,15 @@ export interface InsertEventInput {
   clientOperationId: string | null
 }
 
-/** Insere o evento. `duplicate` = a mesma operação já havia sido registrada. */
-export async function insertEvent(
-  supabase: Supabase,
-  input: InsertEventInput,
-): Promise<{ duplicate: boolean; error: string | null }> {
-  const { event } = input
-  const { error } = await supabase.from("review_history").insert({
-    user_id: input.userId,
-    review_item_id: input.itemId,
-    session_id: input.sessionId,
+/** Colunas do evento (sem dono/item/sessão/operação, que quem grava acrescenta). */
+function eventColumns(
+  event: ReviewScheduleEvent,
+  durationSeconds: number,
+): Record<string, unknown> {
+  return {
     review_date: event.reviewedAt,
     grade: event.grade,
-    duration_seconds: Math.max(0, Math.round(input.durationSeconds)),
+    duration_seconds: Math.max(0, Math.round(durationSeconds)),
     elapsed_days: event.elapsedDays,
     scheduled_days: event.scheduledDays,
     state_before: event.stateBefore,
@@ -622,6 +695,19 @@ export async function insertEvent(
     due_before: event.dueBefore,
     due_after: event.dueAfter,
     early: event.early,
+  }
+}
+
+/** Insere o evento. `duplicate` = a mesma operação já havia sido registrada. */
+export async function insertEvent(
+  supabase: Supabase,
+  input: InsertEventInput,
+): Promise<{ duplicate: boolean; error: string | null }> {
+  const { error } = await supabase.from("review_history").insert({
+    user_id: input.userId,
+    review_item_id: input.itemId,
+    session_id: input.sessionId,
+    ...eventColumns(input.event, input.durationSeconds),
     client_operation_id: input.clientOperationId,
   })
   if (error) {
@@ -629,6 +715,119 @@ export async function insertEvent(
     return { duplicate, error: duplicate ? null : (error as { message?: string }).message ?? "Erro desconhecido" }
   }
   return { duplicate: false, error: null }
+}
+
+// ─── Resposta atômica (A0 item 2: FSRS idempotente) ─────────────────────────
+//
+// O caminho correto é a RPC `apply_review_answer` (migration
+// 20261222_a0_review_answer_atomic.sql): memória + evento + contador da
+// sessão numa transação só, com trava por (user_id, client_operation_id) e
+// CAS por review_count. Retry com a mesma operação devolve `duplicate` sem
+// avançar o FSRS de novo — inclusive se a primeira tentativa caiu no meio,
+// porque ou a transação inteira comitou ou nada comitou.
+//
+// Enquanto a migration não for aplicada, a RPC não existe: o PostgREST
+// responde PGRST202 (função fora do schema cache) e o serviço cai para o
+// caminho legado com compensação (review.service.ts). Qualquer OUTRO erro
+// da RPC NÃO vira fallback: a transação foi desfeita (ou o resultado é
+// ambíguo) e repetir a mesma operação é seguro pela trava de idempotência.
+
+/** Nome da RPC transacional criada pela migration da A0 item 2. */
+export const REVIEW_ANSWER_RPC = "apply_review_answer"
+
+export interface ApplyReviewAnswerInput {
+  userId: string
+  itemId: string
+  sessionId: string
+  /** review_count lido antes do agendamento: o CAS da transação. */
+  expectedReps: number
+  memory: ReviewMemory
+  event: ReviewScheduleEvent
+  durationSeconds: number
+  clientOperationId: string
+  nowIso: string
+}
+
+export type ApplyReviewAnswerStatus =
+  | "applied"
+  | "duplicate"
+  | "conflict"
+  | "unavailable"
+  | "error"
+
+export interface ApplyReviewAnswerResult {
+  status: ApplyReviewAnswerStatus
+  error: string | null
+}
+
+/**
+ * `true` só quando a RPC ainda não existe no banco (migration pendente ou
+ * schema cache desatualizado). É o único erro que autoriza o fallback
+ * legado — erro de validação/RLS/transação nunca é mascarado por ele.
+ */
+export function isReviewAnswerRpcUnavailable(error: unknown): boolean {
+  const err = error as { code?: unknown; message?: unknown }
+  if (err?.code === "PGRST202" || err?.code === "42883") return true
+  const message = typeof err?.message === "string" ? err.message.toLowerCase() : ""
+  return (
+    message.includes(REVIEW_ANSWER_RPC) &&
+    (message.includes("schema cache") ||
+      message.includes("could not find") ||
+      message.includes("does not exist"))
+  )
+}
+
+/**
+ * Grava memória + evento na mesma transação (RPC). `unavailable` = migration
+ * ainda não aplicada; quem chama decide o fallback. Nunca lança.
+ */
+export async function applyReviewAnswerAtomically(
+  supabase: Supabase,
+  input: ApplyReviewAnswerInput,
+): Promise<ApplyReviewAnswerResult> {
+  const rpc = (supabase as { rpc?: unknown }).rpc
+  if (typeof rpc !== "function") return { status: "unavailable", error: null }
+
+  type RpcResult = { data: unknown; error: unknown }
+  const callRpc = rpc as (name: string, args: Record<string, unknown>) => Promise<RpcResult>
+
+  let result: RpcResult
+  try {
+    result = await callRpc.call(supabase, REVIEW_ANSWER_RPC, {
+      p_user_id: input.userId,
+      p_item_id: input.itemId,
+      p_session_id: input.sessionId,
+      p_expected_reps: input.expectedReps,
+      p_client_operation_id: input.clientOperationId,
+      p_now: input.nowIso,
+      p_memory: memoryColumns(input.memory, input.nowIso),
+      p_event: eventColumns(input.event, input.durationSeconds),
+    })
+  } catch (err) {
+    // Falha de transporte: a transação pode ou não ter comitado. Repetir a
+    // mesma operação é seguro (a RPC devolve `duplicate` se comitou), então
+    // reportamos erro em vez de tentar o caminho legado por cima.
+    return {
+      status: "error",
+      error: err instanceof Error ? err.message : "Erro ao registrar a resposta.",
+    }
+  }
+
+  if (result.error) {
+    if (isReviewAnswerRpcUnavailable(result.error)) {
+      return { status: "unavailable", error: null }
+    }
+    const message = (result.error as { message?: unknown }).message
+    return {
+      status: "error",
+      error: typeof message === "string" && message ? message : "Erro ao registrar a resposta.",
+    }
+  }
+
+  if (result.data === "applied" || result.data === "duplicate" || result.data === "conflict") {
+    return { status: result.data, error: null }
+  }
+  return { status: "error", error: "Resposta inesperada ao registrar a revisão." }
 }
 
 /**
@@ -879,6 +1078,24 @@ export async function listUserDisciplines(
   return [...map.entries()]
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+}
+
+/** Nomes de disciplinas por id (para disciplinas que só estão no customEdital). */
+export async function listDisciplinesByIds(
+  supabase: Supabase,
+  disciplineIds: string[],
+): Promise<CatalogDiscipline[]> {
+  const ids = [...new Set(disciplineIds.filter(Boolean))].slice(0, LIST_IN_LIMIT)
+  if (ids.length === 0) return []
+  const { data, error } = await supabase
+    .from("disciplines")
+    .select("id, name")
+    .in("id", ids)
+    .limit(ids.length)
+  if (error || !data) return []
+  return (data as Record<string, unknown>[])
+    .map((row) => ({ id: text(row["id"]), name: text(row["name"]) || "Disciplina" }))
+    .filter((d) => d.id)
 }
 
 /** Tópicos (e subtópicos) de uma disciplina no catálogo do edital. */

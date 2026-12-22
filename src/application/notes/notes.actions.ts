@@ -58,11 +58,18 @@ export async function getUserNotesAction(): Promise<{
     }
 
     // 2. Fallback resiliente: carregar de profiles.preferences.quick_notes
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("preferences")
       .eq("id", user.id)
       .maybeSingle()
+
+    // A2 frente 5: as duas fontes falharam — lista vazia seria sucesso
+    // falso (a tela mostraria "nenhuma nota" com notas existindo).
+    if (profileError) {
+      console.error("Erro ao carregar anotações (fallback):", profileError)
+      return { success: false, error: "Erro ao listar anotações." }
+    }
 
     const prefs = (profile?.preferences as Record<string, unknown>) || {}
     const fallbackNotes = Array.isArray(prefs["quick_notes"])
@@ -183,7 +190,10 @@ export async function saveUserNoteAction(
     const filtered = existingNotes.filter((n) => n.id !== noteId)
     const updatedNotes = [noteToSave, ...filtered]
 
-    await supabase
+    // A2 frente 5: o fallback também confirma a linha gravada — antes
+    // retornava sucesso mesmo com o UPDATE sem match/falhando, e a nota
+    // sumia no reload.
+    const { data: updatedProfile, error: fallbackError } = await supabase
       .from("profiles")
       .update({
         preferences: {
@@ -192,6 +202,12 @@ export async function saveUserNoteAction(
         },
       })
       .eq("id", user.id)
+      .select("id")
+
+    if (fallbackError || !updatedProfile || updatedProfile.length === 0) {
+      console.error("Erro ao salvar anotação (fallback):", fallbackError ?? dbError)
+      return { success: false, error: "Erro ao salvar anotação." }
+    }
 
     return { success: true, data: noteToSave }
   } catch (err: unknown) {
@@ -205,6 +221,8 @@ export async function deleteUserNoteAction(
 ): Promise<{
   success: boolean
   error?: string
+  warning?: string
+  alreadyDeleted?: boolean
 }> {
   try {
     const supabase = await createClient()
@@ -217,12 +235,15 @@ export async function deleteUserNoteAction(
       return { success: false, error: "Usuário não autenticado." }
     }
 
-    // 1. Tentar excluir de user_notes
-    const { error: dbError } = await supabase
+    // 1. Tentar excluir de user_notes, conferindo as linhas removidas
+    // (A2 frente 5: antes retornava sucesso mesmo sem apagar nada).
+    const { data: deletedRows, error: dbError } = await supabase
       .from("user_notes")
       .delete()
       .eq("id", noteId)
       .eq("user_id", user.id)
+      .select("id")
+    const deletedFromTable = !dbError && Array.isArray(deletedRows) && deletedRows.length > 0
 
     // 2. Também limpar em profiles.preferences.quick_notes se existir lá
     const { data: profile } = await supabase
@@ -232,9 +253,13 @@ export async function deleteUserNoteAction(
       .maybeSingle()
 
     const prefs = (profile?.preferences as Record<string, unknown>) || {}
-    if (Array.isArray(prefs["quick_notes"])) {
-      const remaining = (prefs["quick_notes"] as UserNote[]).filter((n) => n.id !== noteId)
-      await supabase
+    const quickNotes = Array.isArray(prefs["quick_notes"]) ? (prefs["quick_notes"] as UserNote[]) : []
+    const wasInQuickNotes = quickNotes.some((n) => n.id === noteId)
+    let removedFromQuickNotes = false
+    let quickNotesError: unknown = null
+    if (wasInQuickNotes) {
+      const remaining = quickNotes.filter((n) => n.id !== noteId)
+      const { data: updatedProfile, error: updateError } = await supabase
         .from("profiles")
         .update({
           preferences: {
@@ -243,10 +268,34 @@ export async function deleteUserNoteAction(
           },
         })
         .eq("id", user.id)
+        .select("id")
+      quickNotesError = updateError
+      removedFromQuickNotes = !updateError && Array.isArray(updatedProfile) && updatedProfile.length > 0
     }
 
-    if (dbError) {
-      console.warn("Aviso ao deletar de user_notes (fallback aplicado):", dbError)
+    const removedSomewhere = deletedFromTable || removedFromQuickNotes
+    if (!removedSomewhere) {
+      if (dbError || quickNotesError) {
+        console.error("Erro ao excluir anotação:", dbError ?? quickNotesError)
+        return { success: false, error: "Erro ao excluir anotação." }
+      }
+      // Não estava em nenhum dos dois lugares: já excluída, aviso honesto
+      // sem erro que faça repetir.
+      return {
+        success: true,
+        alreadyDeleted: true,
+        warning: "Essa anotação já não estava mais aqui.",
+      }
+    }
+
+    if (dbError || (wasInQuickNotes && !removedFromQuickNotes)) {
+      // Apagou de um lugar, mas o outro pode manter uma cópia: sucesso
+      // parcial vira warning, não erro duplicável nem sucesso limpo.
+      console.warn("Exclusão parcial de anotação:", dbError ?? quickNotesError)
+      return {
+        success: true,
+        warning: "Anotação excluída, mas uma cópia antiga pode reaparecer ao recarregar.",
+      }
     }
 
     return { success: true }

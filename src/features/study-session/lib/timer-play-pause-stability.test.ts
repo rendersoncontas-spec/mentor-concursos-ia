@@ -263,6 +263,8 @@ describe("Wiring: provider e store protegem contra eco/loop e duplicação", () 
   })
 
   it("o rótulo de status tem largura fixa (não empurra os botões a cada clique)", () => {
-    assert.match(headerSource, /sm:inline-block w-\[64px\] text-left/)
+    // A2 apertou a largura fixa de 64px para 58px; a garantia é a mesma:
+    // largura fixa + nowrap, para Play/Pause não empurrar os botões.
+    assert.match(headerSource, /whitespace-nowrap hidden sm:inline-block w-\[58px\] text-left/)
   })
 })

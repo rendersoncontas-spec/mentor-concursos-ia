@@ -21,7 +21,7 @@
  *   - Os objetos de entrada nunca são alterados (histórico intacto).
  */
 
-import { canonicalDisciplineKey } from "./discipline-naming"
+import { canonicalDisciplineKey, isDisciplineLinkInScope } from "./discipline-naming"
 
 const MAX_CHAIN_DEPTH = 8
 
@@ -35,6 +35,8 @@ export interface DisciplineCatalogEntry {
 export interface PersonalDisciplineName {
   disciplineId: string
   customName: string | null
+  /** Concurso do vínculo (`user_disciplines.target_id`); null = legado. */
+  targetId?: string | null
 }
 
 /**
@@ -87,6 +89,14 @@ export function resolveCanonicalIds(entries: DisciplineCatalogEntry[]): Map<stri
 export function buildDisciplineIdentity(input: {
   catalog: DisciplineCatalogEntry[]
   personal?: PersonalDisciplineName[]
+  /**
+   * A2: concurso ativo para o `custom_name`. Informado (inclusive `null` =
+   * sem concurso ativo, só o legado sem escopo vale), o nome pessoal de
+   * outro concurso nunca vaza para esta leitura. Omitido = leitura global
+   * antiga (histórico do usuário inteiro), preservada para as telas sem
+   * contexto de concurso.
+   */
+  targetId?: string | null | undefined
 }): DisciplineIdentitySnapshot {
   const byId = new Map<string, DisciplineCatalogEntry>()
   for (const e of input.catalog) if (!byId.has(e.id)) byId.set(e.id, e)
@@ -95,9 +105,13 @@ export function buildDisciplineIdentity(input: {
   const canonicalOf: Record<string, string> = {}
   for (const [alias, root] of canonicalMap) canonicalOf[alias] = root
 
-  // Primeiro custom_name não vazio por disciplina (entrada já vem ordenada).
+  // Primeiro custom_name não vazio por disciplina (entrada já vem ordenada),
+  // restrito ao escopo quando ele é informado (A2).
   const custom = new Map<string, string>()
   for (const p of input.personal ?? []) {
+    if (input.targetId !== undefined && !isDisciplineLinkInScope(p.targetId, input.targetId)) {
+      continue
+    }
     const name = (p.customName ?? "").trim()
     if (name && !custom.has(p.disciplineId)) custom.set(p.disciplineId, name)
   }

@@ -17,7 +17,9 @@ export async function saveWeeklyGoalsAction(data: WeeklyGoalsInput) {
       return { success: false, error: "Usuário não autenticado." }
     }
 
-    const { error } = await supabase
+    // A2 frente 5: confere a linha afetada — perfil inexistente não é
+    // "metas salvas" (antes o UPDATE sem match retornava sucesso).
+    const { data: updated, error } = await supabase
       .from("profiles")
       .update({
         weekly_study_hours: validatedData.weekly_study_hours,
@@ -27,15 +29,26 @@ export async function saveWeeklyGoalsAction(data: WeeklyGoalsInput) {
         week_start_day: validatedData.week_start_day
       })
       .eq("id", effectiveUserId)
+      .select("id")
 
-    if (error) {
+    if (error || !updated || updated.length === 0) {
       console.error("Erro ao salvar metas semanais:", error)
       return { success: false, error: "Falha ao salvar metas." }
     }
 
-    await invalidateStatisticsCenterCache(effectiveUserId)
-    revalidatePath("/dashboard")
-    revalidatePath("/estatisticas")
+    // Pós-escrita (cache/revalidate) falhando não vira erro duplicável:
+    // as metas já estão gravadas, então é warning, não "tente de novo".
+    try {
+      await invalidateStatisticsCenterCache(effectiveUserId)
+      revalidatePath("/dashboard")
+      revalidatePath("/estatisticas")
+    } catch (postErr) {
+      console.warn("Metas salvas, mas a atualização das telas falhou:", postErr)
+      return {
+        success: true,
+        warning: "Metas salvas, mas as telas podem demorar a atualizar.",
+      }
+    }
     return { success: true }
   } catch (err: unknown) {
     console.error("Erro na server action de metas:", err)

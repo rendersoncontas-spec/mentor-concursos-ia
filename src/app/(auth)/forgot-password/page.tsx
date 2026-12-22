@@ -4,7 +4,8 @@ import Link from "next/link"
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form"
 
 export const metadata: Metadata = {
-  title: "Recuperar Senha — NomeIA",
+  // A4: o template do layout raiz monta "Recuperar Senha | NomeIA".
+  title: "Recuperar Senha",
   description: "Recupere o acesso à sua conta no NomeIA.",
 }
 

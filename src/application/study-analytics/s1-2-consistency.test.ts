@@ -81,15 +81,19 @@ describe("S1.2 week_start 6-10", () => {
     assert.deepEqual([r.mondayKey, r.sundayKey], ["2026-08-23", "2026-08-29"])
   })
 
-  it("8 wiring: fallback do ranking lê o perfil e usa o resolver (banco, sem localStorage)", () => {
+  it("8 wiring: fallback do ranking usa semana fixa segunda–domingo SP (A1)", () => {
+    // A1 frente ranking substituiu a decisão S1.2 neste ponto: o placar
+    // global é igual para todos (segunda fixa, como a RPC), sem a
+    // preferência pessoal de primeiro dia da semana — ela continua valendo
+    // nas telas pessoais (itens 6/7/16). Janela em ranking-period.ts.
     const src = readFileSync(
       "src/application/study-analytics/study-analytics.actions.ts",
       "utf8",
     )
     const fnStart = src.indexOf("async function getRankingViaDirectQuery")
     const fn = src.slice(fnStart, fnStart + 3000)
-    assert.match(fn, /\.from\("profiles"\)/)
-    assert.match(fn, /resolveWeekStartDay\(/)
+    assert.match(fn, /rankingPeriodRange\(period, weekOffset, now\)/)
+    assert.doesNotMatch(fn, /resolveWeekStartDay\(/)
     assert.doesNotMatch(fn, /localStorage/)
   })
 
@@ -125,7 +129,7 @@ describe("S1.2 timezone 11-16", () => {
     assert.equal(analyticsSinceIso(30, new Date("2026-08-01T02:00:00.000Z")), "2026-07-01T03:00:00.000Z")
   })
 
-  it("16 wiring: ranking fallback e center usam getSaoPauloWeekRange + resolveWeekStartDay", () => {
+  it("16 wiring: ranking usa rankingPeriodRange (segunda fixa SP); planner usa o resolver", () => {
     const actions = readFileSync(
       "src/application/study-analytics/study-analytics.actions.ts",
       "utf8",
@@ -134,7 +138,9 @@ describe("S1.2 timezone 11-16", () => {
       "src/application/study-plan/weekly-planner.service.ts",
       "utf8",
     )
-    assert.match(actions, /getSaoPauloWeekRange\(todayKey, weekStartDay\)/)
+    // A1: placar global segunda–domingo SP via ranking-period.ts; a
+    // preferência pessoal segue nas telas pessoais (planner/center).
+    assert.match(actions, /rankingPeriodRange\(period, weekOffset, now\)/)
     assert.match(center, /resolveWeekStartDay\(/)
   })
 })

@@ -1,9 +1,12 @@
 "use server"
 
-import { createClient } from "@/infrastructure/supabase/server"
-import { isMaintenanceMode } from "@/lib/maintenance"
+import { getUserRole } from "@/application/admin/auth-guard"
+import { reserveCatalogCreation } from "@/application/topic-catalog/catalog-quota.service"
+import { isCatalogModerator, validateCatalogName } from "@/domain/topic-catalog/catalog-quota"
 import { type TopicSuggestion, type TopicSuggestionSubTopic } from "@/domain/topic-catalog/topic-catalog.types"
 import { normalizeForSearch } from "@/features/topic-catalog/lib/topic-search"
+import { createClient } from "@/infrastructure/supabase/server"
+import { isMaintenanceMode } from "@/lib/maintenance"
 
 // Busca os tópicos de uma disciplina para sugestão (catálogo global + personalizados do usuário)
 export async function getTopicSuggestionsAction(
@@ -71,8 +74,15 @@ export async function createCustomTopicAction(
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { success: false, error: "Não autenticado." }
 
-    const cleanName = name.trim()
-    if (!cleanName) return { success: false, error: "Nome do tópico é obrigatório." }
+    // A3: validação de conteúdo (vazio, tamanho, só pontuação) e da
+    // disciplina antes de qualquer escrita — antes não havia teto de
+    // tamanho para tópico personalizado.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(disciplineId)) {
+      return { success: false, error: "Disciplina inválida." }
+    }
+    const catalogName = validateCatalogName("topic", name)
+    if (!catalogName.ok) return { success: false, error: catalogName.error }
+    const cleanName = catalogName.name
 
     const normalized = normalizeForSearch(cleanName)
 
@@ -95,14 +105,37 @@ export async function createCustomTopicAction(
       }
     }
 
-    // 2. Cria com user_id = auth.uid() (RLS exige)
-    const { data: created, error } = await supabase
+    // 2. A3 (item 7): tópico novo consome cota (existente, acima, não
+    // consome) e registra autoria ANTES do insert. Cota estourada =
+    // nada escrito.
+    const role = await getUserRole(supabase, user.id)
+    const reservation = await reserveCatalogCreation(supabase, {
+      actorId: user.id,
+      kind: "topic",
+      name: cleanName,
+      source: "custom-topic",
+      exempt: isCatalogModerator(role),
+    })
+    if (!reservation.allowed) {
+      return { success: false, error: reservation.error ?? "Limite do catálogo atingido." }
+    }
+
+    // 3. Cria com user_id = auth.uid() (RLS exige). `created_by` entra
+    // quando a coluna existe (migration A3); sem ela, repete sem.
+    let { data: created, error } = await supabase
       .from("topics")
-      .insert({ discipline_id: disciplineId, name: cleanName, user_id: user.id })
+      .insert({ discipline_id: disciplineId, name: cleanName, user_id: user.id, created_by: user.id })
       .select("id, discipline_id, name, user_id, created_at")
       .single()
+    if (error && /created_by|column|schema cache/.test(error.message)) {
+      ;({ data: created, error } = await supabase
+        .from("topics")
+        .insert({ discipline_id: disciplineId, name: cleanName, user_id: user.id })
+        .select("id, discipline_id, name, user_id, created_at")
+        .single())
+    }
 
-    // 3. Corrida entre dois cliques: se outra requisição criou o mesmo nome, refaz o dedupe
+    // 4. Corrida entre dois cliques: se outra requisição criou o mesmo nome, refaz o dedupe
     if (error && error.code === "23505") {
       const { data: reExisting } = await supabase
         .from("topics")

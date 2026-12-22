@@ -6,6 +6,7 @@ import {
   MIN_SIMULADOS_FOR_EVOLUTION,
 } from "@/application/simulados/study-performance"
 import { formatDurationRaw } from "@/application/study-analytics/engine/stats-engine"
+import { formatPercentOrDash } from "@/application/study-analytics/metrics"
 import { pluralize } from "@/lib/plural"
 import type {
   ContextQuality,
@@ -39,8 +40,9 @@ export const QUALITY_HIGH_SIMULADOS = 2
 type ContextWithoutDerived = Omit<StudentMentorContext, "contextQuality" | "insights" | "recommendations">
 type ContextForInsights = Omit<StudentMentorContext, "insights" | "recommendations">
 
-function pct(v: number): string {
-  return `${Number.isInteger(v) ? v : v.toFixed(1).replace(".", ",")}%`
+/** Percentual pt-BR; sem base (null) é "—", nunca "0%". */
+function pct(v: number | null | undefined): string {
+  return formatPercentOrDash(v)
 }
 
 function pp(v: number): string {
@@ -276,7 +278,7 @@ export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
       disciplineName: cy.currentItem?.name ?? null,
       period: period("today", ctx),
       evidence: { round: cy.currentRound, roundsDone: cy.totalRoundsDone, roundProgressPct: cy.roundProgressPct, nextItem: cy.nextItem?.name ?? null },
-      message: `Ciclo${cy.name ? ` "${cy.name}"` : ""}: volta ${cy.currentRound}, ${pct(cy.roundProgressPct ?? 0)} concluída${cy.currentItem ? `; matéria da vez: ${cy.currentItem.name}` : ""}.`,
+      message: `Ciclo${cy.name ? ` "${cy.name}"` : ""}: volta ${cy.currentRound}, ${pct(cy.roundProgressPct)} concluída${cy.currentItem ? `; matéria da vez: ${cy.currentItem.name}` : ""}.`,
     })
   }
 
@@ -290,8 +292,8 @@ export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
     const disciplinesText = `Disciplinas do edital concluídas por status: ${ed.completed} de ${ed.total}`
     const message =
       topicsTotal > 0
-        ? `Tópicos do edital concluídos: ${topicsCompleted} de ${topicsTotal} (${pct(ed.percentage ?? 0)}). ${disciplinesText}.`
-        : `${disciplinesText} (${pct(ed.percentage ?? 0)}).`
+        ? `Tópicos do edital concluídos: ${topicsCompleted} de ${topicsTotal} (${pct(ed.percentage)}). ${disciplinesText}.`
+        : `${disciplinesText} (${pct(ed.percentage)}).`
     add({
       type: "EDITAL_PROGRESS",
       priority: "LOW",

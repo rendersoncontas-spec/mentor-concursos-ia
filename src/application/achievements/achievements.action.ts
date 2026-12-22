@@ -2,6 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs"
 import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
+import { logServerError, safeErrorMessage } from "@/lib/safe-error"
 
 import { createClient } from "@/infrastructure/supabase/server"
 import { getEditalTopicCoverage } from "@/application/disciplines/disciplines.service"
@@ -9,6 +10,13 @@ import { computeStreak, localDateKey } from "@/utils/study-streak"
 import { getDayInSaoPaulo, daysAgoKeyInSaoPaulo, dayOfWeekForDateKey, getHourInSaoPaulo } from "@/lib/sao-paulo"
 
 export interface AchievementsFacts {
+  /**
+   * Id do próprio usuário autenticado. A tela usa só para separar, neste
+   * aparelho (localStorage), quais conquistas desbloqueadas já foram
+   * celebradas — sem isso, duas contas no mesmo navegador se misturariam.
+   * Opcional para os fixtures de teste antigos continuarem válidos.
+   */
+  userId?: string
   streak: number
   totalMinutes: number
   totalQuestions: number
@@ -131,6 +139,7 @@ export async function getAchievementsAction(): Promise<{
       ])
 
     const facts: AchievementsFacts = {
+      userId: user.id,
       streak: 0,
       totalMinutes: 0,
       totalQuestions: 0,
@@ -306,13 +315,13 @@ export async function getAchievementsAction(): Promise<{
 
     return { data: facts, error: null }
   } catch (err) {
-    console.error("[getAchievementsAction] Erro ao carregar conquistas:", err)
-    Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
+    logServerError("getAchievementsAction", err)
+    Sentry.captureException(err instanceof Error ? err : new Error("Erro ao carregar conquistas."), {
       tags: { feature: "achievements" },
     })
     return {
       data: null,
-      error: (err as { message?: string }).message ?? "Erro ao carregar conquistas.",
+      error: safeErrorMessage(err, "Erro ao carregar conquistas."),
     }
   }
 }

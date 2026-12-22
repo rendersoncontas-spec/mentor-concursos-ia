@@ -107,4 +107,38 @@ describe("loadDisciplineIdentity", () => {
     assert.equal(db.requests.filter((r) => r.table === "disciplines").length, 3)
     assert.equal(Object.keys(res.data.displayName).length, 250)
   })
+
+  it("A2: custom_name só do vínculo do concurso ativo; legado só sem concurso", async () => {
+    const db = new FakeReviewDb(
+      {
+        disciplines: CATALOG.map((d) => ({
+          id: d.id,
+          name: d.name,
+          canonical_discipline_id: d.canonicalDisciplineId ?? null,
+        })),
+        user_disciplines: [
+          { id: "ud-prf", user_id: USER_A, discipline_id: RLEM, custom_name: "Nome da PRF", target_id: "prf", created_at: "2026-01-01" },
+          { id: "ud-rec", user_id: USER_A, discipline_id: RLEM, custom_name: "Nome da Receita", target_id: "receita", created_at: "2026-01-02" },
+          { id: "ud-leg", user_id: USER_A, discipline_id: RLEM, custom_name: "Nome legado", target_id: null, created_at: "2025-01-01" },
+        ],
+      },
+      [],
+    )
+    const prf = await loadDisciplineIdentity(db as unknown as SupabaseClient, USER_A, [RLM], {
+      targetId: "prf",
+    })
+    assert.equal(identityDisplayName(prf.data, RLM, "x"), "Nome da PRF")
+    const receita = await loadDisciplineIdentity(db as unknown as SupabaseClient, USER_A, [RLM], {
+      targetId: "receita",
+    })
+    assert.equal(identityDisplayName(receita.data, RLM, "x"), "Nome da Receita")
+    const outro = await loadDisciplineIdentity(db as unknown as SupabaseClient, USER_A, [RLM], {
+      targetId: "outro",
+    })
+    assert.equal(identityDisplayName(outro.data, RLM, "x"), "Raciocínio Lógico e Matemático")
+    const semConcurso = await loadDisciplineIdentity(db as unknown as SupabaseClient, USER_A, [RLM], {
+      targetId: null,
+    })
+    assert.equal(identityDisplayName(semConcurso.data, RLM, "x"), "Nome legado")
+  })
 })

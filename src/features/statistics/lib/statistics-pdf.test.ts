@@ -179,7 +179,9 @@ describe("botão PDF das Estatísticas — fiação na tela", () => {
   it("gera e baixa um .pdf de verdade, sem depender de window.print", () => {
     assert.match(viewSource, /buildStatisticsPdf\(/)
     assert.match(viewSource, /application\/pdf/)
-    assert.match(viewSource, /a\.download = `estatisticas-\$\{todayKey\(now, TIMEZONE\)\}\.pdf`/)
+    // Fase A1: o nome do arquivo reflete o período filtrado, não só a data.
+    assert.match(viewSource, /extension: "pdf"/)
+    assert.match(viewSource, /buildExportFileName\(/)
     assert.match(viewSource, /onClick=\{exportPDF\}/)
     assert.doesNotMatch(viewSource, /window\.print\(\)/)
   })

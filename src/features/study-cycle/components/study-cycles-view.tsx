@@ -82,6 +82,9 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
   const [isLoading, setIsLoading] = useState(!initialData)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+  // A4 frente 3: lista com janela — mostra os primeiros e expande sob
+  // demanda, com o total sempre visível no cabeçalho da seção.
+  const [visibleCycleCount, setVisibleCycleCount] = useState(9)
 
   // Fase F.2: quando a página é re-renderizada no servidor (ex.: um estudo
   // salvo nesta aba — a Server Action revalida /ciclos e devolve a página
@@ -210,7 +213,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
           title="Ciclos de estudo"
           description="Suas matérias em uma sequência contínua, sem dias fixos"
         />
-        <div aria-hidden className="page-container space-y-5 py-5">
+        <div role="status" aria-label="Carregando seus ciclos de estudo" className="page-container space-y-5 py-5">
           <div className="space-y-3 rounded-lg border border-border bg-card p-4">
             <div className="h-3 w-32 rounded bg-muted animate-skeleton" />
             <div className="h-5 w-64 max-w-full rounded bg-muted animate-skeleton" />
@@ -224,6 +227,12 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
             </div>
             <div className="h-1 w-full rounded-full bg-muted animate-skeleton" />
           </div>
+          {/* Cabeçalho da lista espelhado: sem ele a grade saltava ao carregar. */}
+          <div aria-hidden className="space-y-2.5">
+            <div className="flex items-end justify-between">
+              <div className="h-5 w-36 rounded bg-muted animate-skeleton" />
+              <div className="h-3 w-16 rounded bg-muted animate-skeleton" />
+            </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="space-y-2.5 rounded-lg border border-border bg-card p-4">
@@ -234,7 +243,8 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
               </div>
             ))}
           </div>
-          <p className="sr-only" role="status">Carregando seus ciclos de estudo…</p>
+          </div>
+          <p className="sr-only">Carregando seus ciclos de estudo…</p>
         </div>
       </div>
     )
@@ -345,6 +355,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
               {!loadError && cycles.length === 0 ? (
                 <Card className="border-dashed">
                   <EmptyState
+                    compact
                     icon={Layers}
                     title="Nenhum ciclo cadastrado"
                     description="Crie um ciclo para organizar suas matérias em uma sequência rotativa, sem prender disciplinas a dias fixos."
@@ -357,8 +368,17 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                   />
                 </Card>
               ) : cycles.length > 0 ? (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {cycles.map((overview) => (
+                <>
+                {/* A4 frente 3: 1 ciclo atravessa a grade e 2 dividem a
+                    largura — sem célula órfã vazia ao lado. */}
+                <div
+                  className={cn(
+                    "grid gap-3",
+                    cycles.length === 2 && "sm:grid-cols-2",
+                    cycles.length > 2 && "sm:grid-cols-2 lg:grid-cols-3",
+                  )}
+                >
+                  {cycles.slice(0, visibleCycleCount).map((overview) => (
                     <CycleCard
                       key={overview.cycle.id}
                       overview={overview}
@@ -370,6 +390,23 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                     />
                   ))}
                 </div>
+                {cycles.length > visibleCycleCount && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      Mostrando {Math.min(visibleCycleCount, cycles.length)} de {cycles.length}{" "}
+                      {cycles.length === 1 ? "ciclo" : "ciclos"}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setVisibleCycleCount((count) => count + 9)}
+                    >
+                      Mostrar mais ciclos
+                    </Button>
+                  </div>
+                )}
+                </>
               ) : null}
             </div>
           </div>

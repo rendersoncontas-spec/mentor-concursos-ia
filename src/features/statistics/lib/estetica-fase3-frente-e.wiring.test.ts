@@ -29,8 +29,12 @@ describe("frente E — respiro inferior único (sem pb-8 duplicado na raiz)", ()
   it("raízes das telas não somam pb-8 ao respiro do <main>", () => {
     for (const file of ROOT_FILES) {
       const source = readSource(file)
-      assert.doesNotMatch(source, /space-y-5 pb-8/, `${file} não deve ter pb-8 na raiz`)
-      assert.match(source, /space-y-5/, `${file} mantém o token space-y-5`)
+      // A2: a Biblioteca (tela densa de lista) apertou a raiz para
+      // space-y-4 de propósito; as demais mantêm space-y-5. Nenhuma
+      // raiz soma pb-8 ao respiro do <main>.
+      const rootToken = file.includes("biblioteca") ? /className="space-y-4"/ : /space-y-5/
+      assert.doesNotMatch(source, /space-y-[45] pb-8/, `${file} não deve ter pb-8 na raiz`)
+      assert.match(source, rootToken, `${file} mantém o token da raiz`)
     }
   })
 })

@@ -88,9 +88,12 @@ describe("Fase F — Estatísticas", () => {
   const action = readSource("src/application/study-analytics/statistics-center.action.ts")
 
   it("as leituras independentes do payload rodam em paralelo", () => {
+    // A1: sessões/tentativas recebem o objeto `truncation` (linha
+    // sentinela) e simulados entrou no mesmo Promise.all — continua
+    // tudo em paralelo, nenhuma leitura esperando a anterior.
     assert.match(
       action,
-      /await Promise\.all\(\[\s*loadSessions\(supabase, effectiveUserId\),\s*loadAttempts\(supabase, effectiveUserId\),\s*loadDisciplines\(supabase, effectiveUserId\),\s*loadReviewItems\(supabase, effectiveUserId\),\s*loadReviewsCompletedLast30\(supabase, effectiveUserId\),\s*loadActivePlan\(supabase, effectiveUserId\),\s*loadWeekStartDay\(supabase, effectiveUserId\),/,
+      /await Promise\.all\(\[\s*loadSessions\(supabase, effectiveUserId, truncation\),\s*loadAttempts\(supabase, effectiveUserId, truncation\),\s*loadDisciplines\(supabase, effectiveUserId\),\s*loadReviewItems\(supabase, effectiveUserId\),\s*loadReviewsCompletedLast30\(supabase, effectiveUserId\),\s*loadActivePlan\(supabase, effectiveUserId\),\s*loadWeekStartDay\(supabase, effectiveUserId\),\s*loadSimulados\(supabase, effectiveUserId\),/,
     )
   })
 
@@ -123,7 +126,11 @@ describe("Fase F — Histórico", () => {
     assert.ok(view.includes("selectVisibleDayGroups(dayGroups, sessionBudget)"))
     assert.ok(view.includes("{visibleDays.visible.map((day) => ("))
     assert.equal(view.includes("{dayGroups.map((day) => ("), false)
-    assert.ok(view.includes("const totalMinutes = currentSessions.reduce("))
+    // A1 (fonte única): o total soma pela sumSessionMinutes (metrics.ts)
+    // sobre currentSessions (todas as filtradas), nunca sobre os dias
+    // visíveis da paginação da lista.
+    assert.ok(view.includes("const totalMinutes = sumSessionMinutes(currentSessions)"))
+    assert.equal(view.includes("sumSessionMinutes(visibleDays"), false)
   })
 })
 

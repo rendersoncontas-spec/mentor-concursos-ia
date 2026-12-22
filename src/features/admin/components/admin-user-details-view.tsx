@@ -29,6 +29,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { detailForUser, isLoadingForUser, type LoadedDetail } from "@/features/admin/lib/admin-user-load-state"
 
 interface AdminUserDetailsViewProps {
   userId: string
@@ -42,26 +43,27 @@ export function AdminUserDetailsView({
   currentOperatorId,
 }: AdminUserDetailsViewProps) {
   const router = useRouter()
-  const [detail, setDetail] = useState<AdminUserDetail | null>(null)
-  const [loading, setLoading] = useState(true)
+  // Fase A4: loading/detail derivados da chave (sem setState síncrono no
+  // efeito e sem vazar o estudante anterior ao trocar de userId). Ver
+  // ../lib/admin-user-load-state.ts e seu teste.
+  const [loaded, setLoaded] = useState<LoadedDetail<AdminUserDetail> | null>(null)
+  const detail = detailForUser(loaded, userId)
+  const loading = isLoadingForUser(loaded, userId)
   const [showSupportModal, setShowSupportModal] = useState(false)
   const [startingSupport, setStartingSupport] = useState(false)
 
   useEffect(() => {
     let active = true
     const load = async () => {
-      setLoading(true)
       try {
         const res = await getUserDetailsAdminAction(userId)
-        if (active && res.data) {
-          setDetail(res.data)
-        } else if (active && res.error) {
-          toast.error(res.error)
-        }
+        if (!active) return
+        if (res.error) toast.error(res.error)
+        setLoaded({ userId, detail: res.data ?? null })
       } catch {
-        if (active) toast.error("Erro ao carregar detalhes do estudante.")
-      } finally {
-        if (active) setLoading(false)
+        if (!active) return
+        toast.error("Erro ao carregar detalhes do estudante.")
+        setLoaded({ userId, detail: null })
       }
     }
     void load()
@@ -168,7 +170,7 @@ export function AdminUserDetailsView({
             <Clock className="w-3 h-3 text-primary" /> Total Estudado
           </span>
           {detail.stats.unavailable.history ? (
-            <div className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+            <div className="text-sm font-semibold text-warning">
               Histórico indisponível
             </div>
           ) : (
@@ -183,10 +185,10 @@ export function AdminUserDetailsView({
 
         <div className="bg-card p-4 rounded-xl border space-y-1">
           <span className="type-label flex items-center gap-1">
-            <HelpCircle className="w-3 h-3 text-emerald-500" /> Questões
+            <HelpCircle className="w-3 h-3 text-success" /> Questões
           </span>
           {detail.stats.unavailable.attempts ? (
-            <div className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+            <div className="text-sm font-semibold text-warning">
               Questões indisponíveis
             </div>
           ) : (
@@ -194,7 +196,7 @@ export function AdminUserDetailsView({
               <div className="text-lg font-semibold text-foreground font-mono">
                 {detail.stats.totalQuestions}
               </div>
-              <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+              <p className="text-[11px] text-success font-semibold">
                 {detail.stats.accuracyPercentage}% de acerto ({detail.stats.questionsCorrect} acertos)
               </p>
             </>
@@ -203,7 +205,7 @@ export function AdminUserDetailsView({
 
         <div className="bg-card p-4 rounded-xl border space-y-1">
           <span className="type-label flex items-center gap-1">
-            <Target className="w-3 h-3 text-amber-500" /> Meta Semanal
+            <Target className="w-3 h-3 text-warning" /> Meta Semanal
           </span>
           <div className="text-lg font-semibold text-foreground font-mono">
             {detail.weeklyStudyHours}h / semana
@@ -239,7 +241,7 @@ export function AdminUserDetailsView({
                 {new Date(detail.activePlan.createdAt).toLocaleDateString("pt-BR")}
               </p>
             </div>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-success/10 text-success border border-success/20">
               Ativo
             </span>
           </div>

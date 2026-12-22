@@ -77,3 +77,68 @@ describe("readSimuladoRecords", () => {
     assert.equal(db.requests.filter((r) => r.table === "simulado_disciplines").length, 0)
   })
 })
+
+describe("nota ponderada — leitura de peso, máxima e corte", () => {
+  it("numeric como string vira número; ponderada e nota calculadas das matérias", async () => {
+    // A peso 1,5 (10/20) + B peso 1 (20/20): ponderada 70%, nota 84 de 120.
+    const db = new FakeReviewDb(
+      {
+        simulados: [
+          simulado("a", "2026-09-01", U, {
+            total_questions: 40,
+            total_correct: 30,
+            total_wrong: 10,
+            score_percentage: 75,
+            max_score: "120",
+            cutoff_score: "72.5",
+          }),
+        ],
+        simulado_disciplines: [
+          { ...subject("sa", "a", "d1"), questions_count: 20, correct_count: 10, wrong_count: 10, weight: "1.5" },
+          { ...subject("sb", "a", "d2"), questions_count: 20, correct_count: 20, wrong_count: 0, weight: 1 },
+        ],
+      },
+      [],
+    )
+    const [record] = must((await readSimuladoRecords(client(db), U)).data)
+    assert.equal(record?.maxScore, 120)
+    assert.equal(record?.cutoffScore, 72.5)
+    assert.equal(record?.weightedAccuracy, 70)
+    assert.equal(record?.weightedScore, 84)
+    assert.deepEqual(
+      record?.subjects.map((s) => s.weight).sort(),
+      [1, 1.5],
+    )
+  })
+
+  it("sem as colunas (pré-migração) e sem peso gravado: null, peso 1 e ponderada = simples", async () => {
+    const db = new FakeReviewDb(
+      { simulados: [simulado("a", "2026-09-01")], simulado_disciplines: [subject("sa", "a", "d1")] },
+      [],
+    )
+    const [record] = must((await readSimuladoRecords(client(db), U)).data)
+    assert.equal(record?.maxScore, null)
+    assert.equal(record?.cutoffScore, null)
+    assert.equal(record?.weightedScore, null)
+    assert.equal(record?.subjects[0]?.weight, 1)
+    assert.equal(record?.weightedAccuracy, record?.accuracy)
+  })
+
+  it("peso legado inválido (0 ou null) vale 1, sem excluir a matéria", async () => {
+    const db = new FakeReviewDb(
+      {
+        simulados: [simulado("a", "2026-09-01")],
+        simulado_disciplines: [
+          { ...subject("sa", "a", "d1"), weight: 0 },
+          { ...subject("sb", "a", "d2"), weight: null },
+        ],
+      },
+      [],
+    )
+    const [record] = must((await readSimuladoRecords(client(db), U)).data)
+    assert.deepEqual(
+      record?.subjects.map((s) => s.weight),
+      [1, 1],
+    )
+  })
+})

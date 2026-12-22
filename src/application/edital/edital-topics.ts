@@ -36,7 +36,9 @@ export interface MainStudySourceParsed {
 }
 
 function toStringValue(value: unknown): string {
-  return typeof value === "string" ? value : typeof value === "number" ? String(value) : ""
+  if (typeof value === "string") return value
+  if (typeof value === "number") return String(value)
+  return ""
 }
 
 function toNumberValue(value: unknown): number {

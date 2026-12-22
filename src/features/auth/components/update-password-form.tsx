@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { resetPasswordSchema, type ResetPasswordInput } from "@/domain/auth/auth.schemas"
+import { mapUpdatePasswordProviderError } from "@/domain/auth/login-errors"
 import { logoutAction } from "@/application/auth/logout.action"
 import { createClient } from "@/infrastructure/supabase/client"
 import { clearUserLocalData } from "@/utils/user-data"
@@ -66,10 +67,22 @@ export function UpdatePasswordForm() {
   function onSubmit(values: ResetPasswordInput) {
     startTransition(async () => {
       const supabase = createClient()
-      const { error } = await supabase.auth.updateUser({ password: values.password })
+      let error: unknown = null
+      try {
+        const result = await supabase.auth.updateUser({ password: values.password })
+        error = result.error
+      } catch (err: unknown) {
+        error = err
+      }
 
       if (error) {
-        toast.error("Não foi possível redefinir a senha. Solicite um novo link e tente novamente.")
+        // Mapeado em português (login-errors.ts): senha igual à atual,
+        // senha fraca, link expirado, limite e rede têm mensagem própria;
+        // nunca o texto cru do provedor.
+        toast.error(
+          mapUpdatePasswordProviderError(error).error ??
+            "Não foi possível redefinir a senha agora. Tente novamente.",
+        )
         return
       }
 
@@ -100,7 +113,8 @@ export function UpdatePasswordForm() {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
+      {/* noValidate: validação é do schema em português, não a bolha nativa. */}
+      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 w-full">
         <FormField
           control={form.control}
           name="password"
@@ -108,7 +122,7 @@ export function UpdatePasswordForm() {
             <FormItem>
               <FormLabel>Nova senha</FormLabel>
               <FormControl>
-                <Input type="password" disabled={isPending || sessionReady === null} {...field} />
+                <Input type="password" autoComplete="new-password" disabled={isPending || sessionReady === null} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -121,7 +135,7 @@ export function UpdatePasswordForm() {
             <FormItem>
               <FormLabel>Confirmar nova senha</FormLabel>
               <FormControl>
-                <Input type="password" disabled={isPending || sessionReady === null} {...field} />
+                <Input type="password" autoComplete="new-password" disabled={isPending || sessionReady === null} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
