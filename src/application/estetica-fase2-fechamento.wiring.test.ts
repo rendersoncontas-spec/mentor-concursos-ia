@@ -85,8 +85,9 @@ describe("Fase 2 fechamento — widgets-âncora", () => {
     assert.ok(header && Number(header[1]) <= 7)
   })
 
-  it("IntelligentCycleWidget: raiz p-3 e cabeçalho compacto", () => {
-    assert.ok(cycleWidget.includes('<div className="space-y-2 p-3">'))
+  it("IntelligentCycleWidget: raiz compacta e cabeçalho compacto", () => {
+    // Home compacta 2 (24/12/2026): raiz ainda mais densa que p-3.
+    assert.ok(cycleWidget.includes('<div className="space-y-1.5 px-3 py-2.5">'))
     const header = cycleWidget.match(
       /flex min-h-([\d.]+) items-center justify-between gap-2/,
     )

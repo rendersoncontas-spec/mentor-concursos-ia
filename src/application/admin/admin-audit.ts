@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { recordAuditLog } from "@/application/audit/record-audit-logs"
 import type { createClient } from "@/infrastructure/supabase/server"
 
 /**
@@ -24,9 +25,10 @@ export async function auditSupportAction(
     result: "success" | "failure"
   },
 ): Promise<void> {
-  const { error } = await supabase.from("audit_logs").insert({
-    actor_user_id: params.moderatorId,
-    target_user_id: params.targetUserId,
+  // Ator derivado de auth.uid() na RPC; moderatorId continua sendo o
+  // operador real conferido por quem chama (auth-guard).
+  const { error } = await recordAuditLog(supabase, {
+    targetUserId: params.targetUserId,
     action: `SUPPORT_${params.action}`,
     metadata: {
       supportSessionId: params.supportSessionId,

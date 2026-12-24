@@ -141,7 +141,8 @@ describe("Estética Fase 3 frente B — piso de fonte e acabamento", () => {
 
   it("conteúdo que era 11px subiu para text-xs", () => {
     assert.ok(wizard.includes('DialogDescription className="text-xs'))
-    assert.ok(daily.includes('className="h-7 px-2.5 text-xs font-semibold text-primary'))
+    // Home compacta 2 (24/12/2026): piso de toque max-md:min-h-10 somado, text-xs mantido.
+    assert.ok(daily.includes('className="h-7 max-md:min-h-10 px-2.5 text-xs font-semibold text-primary'))
     assert.ok(history.includes('<p className="text-xs text-muted-foreground truncate">'))
     assert.ok(reviewSession.includes('<span className="text-xs font-normal">{preview?.preview}</span>'))
   })

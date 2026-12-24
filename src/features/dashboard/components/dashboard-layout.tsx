@@ -65,8 +65,12 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
           que deixavam faixas vazias nas laterais em monitores de 1600–1920px). */}
       {/* Fase 2 estética (frente A): sem pb próprio — o respiro inferior é
           só o do <main> (reserva dos flutuantes). Home compacta
-          (22/12/2026): pt-3 e space-y-3.5 (antes pt-4/space-y-5). */}
-      <div className="flex-1 page-container pt-3 space-y-3.5">
+          (22/12/2026): pt-3 e space-y-3.5 (antes pt-4/space-y-5).
+          Segunda passada (24/12/2026, frente A): no desktop (md+, mouse e
+          notebook de 768px) pt-2 e space-y-2.5 — 8px a menos antes dos
+          widgets; no celular os respiros ficam, que é onde a leitura e o
+          toque pedem ar. */}
+      <div className="flex-1 page-container pt-3 space-y-3.5 md:pt-2 md:space-y-2.5">
         {/* 1. Header: Saudação + Frase Motivacional */}
 {(() => {
             const msg = getDailyMessage(date)
@@ -78,8 +82,11 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
             // num notebook de 768 px de altura): saudação e data na mesma linha,
             // mensagem do dia em uma linha só no desktop (o texto inteiro fica no
             // `title`), ações à direita.
-            <header className="flex flex-col md:flex-row md:items-center justify-between gap-2 min-w-0 border-b border-border pb-2.5">
-              <div className="flex-1 min-w-0 space-y-0.5">
+            // Segunda passada (24/12/2026, frente A): pb-2 (antes 2.5),
+            // gap-1.5 no empilhamento do celular (antes 2) e saudação sem
+            // space-y próprio — a frase encosta na linha da saudação.
+            <header className="flex flex-col md:flex-row md:items-center justify-between gap-1.5 min-w-0 border-b border-border pb-2">
+              <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                   <h1 className="text-lg font-semibold leading-6 tracking-[-0.01em] text-foreground">
                     Olá, {snapshot?.user?.name || "Estudante"}
@@ -87,7 +94,7 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
                   <p className="text-xs text-muted-foreground">{capitalizedDate}</p>
                 </div>
                 <p
-                  className="text-[13px] text-muted-foreground leading-snug max-w-3xl max-md:line-clamp-2 md:line-clamp-1"
+                  className="text-[13px] text-muted-foreground leading-tight max-w-3xl max-md:line-clamp-2 md:line-clamp-1"
                   style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
                   title={`“${msg.text}” — ${msg.author}`}
                 >
@@ -98,11 +105,15 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
               {/* Fase 1 estética (frente A): no celular seletor e botão empilham
                   em largura total — lado a lado, o botão fixo truncava o nome
                   do concurso no seletor. */}
-              <div className="flex flex-col gap-1.5 w-full sm:flex-row sm:items-center md:w-auto shrink-0">
+              {/* Segunda passada (24/12/2026, frente A): gap-1 no
+                  empilhamento e botão com 40px de altura abaixo de md
+                  (antes h-8/32px em tudo, abaixo do piso de toque de 40px;
+                  o seletor já era h-10 md:h-8). No desktop segue h-8. */}
+              <div className="flex flex-col gap-1 w-full sm:flex-row sm:items-center sm:gap-1.5 md:w-auto shrink-0">
                 <TargetSelectorDropdown initialActiveTargetName={examName} className="w-full sm:flex-1 md:flex-initial md:w-[240px] lg:w-[270px] min-w-0" />
                 <Button
                   onClick={() => setIsRegisterModalOpen(true)}
-                  className="h-8 shrink-0 whitespace-nowrap px-3 text-[13px] max-sm:w-full [&_svg]:size-3.5"
+                  className="h-10 md:h-8 shrink-0 whitespace-nowrap px-3 text-[13px] max-sm:w-full [&_svg]:size-3.5"
                 >
                   <Plus aria-hidden className="w-4 h-4" />
                   <span>Adicionar estudo</span>

@@ -51,7 +51,11 @@ describe("A1.1-C/D/E endSupport exige dono; idempotente autenticado", () => {
     const body = fnBody("endSupportSessionAction")
     assert.match(body, /if \(!operator\)/)
     const retIdx = body.indexOf("Não autenticado")
-    const firstDbIdx = body.indexOf(".from(")
+    const firstDbIdx = Math.min(
+      ...[".from(", "endOwnActiveSupportSessions(", "recordAuditLog("]
+        .map((marker) => body.indexOf(marker))
+        .filter((idx) => idx > 0),
+    )
     assert.ok(retIdx > 0 && firstDbIdx > 0 && retIdx < firstDbIdx)
   })
 

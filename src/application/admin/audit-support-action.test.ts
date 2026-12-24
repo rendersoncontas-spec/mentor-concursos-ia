@@ -22,28 +22,32 @@ import { auditSupportAction } from "./admin-audit"
  */
 
 interface FakeSupabase {
-  from(table: string): { insert(payload: unknown): Promise<{ error: null }> }
+  rpc(
+    name: string,
+    args: { p_entries: unknown[] },
+  ): Promise<{ error: null }>
   inserts: { table: string; payload: unknown }[]
 }
 
+// Banco vivo: escrita só pela RPC record_audit_logs (ator = auth.uid()
+// no banco); o fake captura as entradas do lote.
 function fakeSupabase(onInsert?: () => never): FakeSupabase {
   const inserts: { table: string; payload: unknown }[] = []
   return {
     inserts,
-    from(table: string) {
-      return {
-        async insert(payload: unknown) {
-          if (onInsert) onInsert()
-          inserts.push({ table, payload })
-          return { error: null }
-        },
+    async rpc(name: string, args: { p_entries: unknown[] }) {
+      assert.equal(name, "record_audit_logs")
+      if (onInsert) onInsert()
+      for (const payload of args.p_entries) {
+        inserts.push({ table: "audit_logs", payload })
       }
+      return { error: null }
     },
   }
 }
 
 describe("Fase G2.6.1 — auditSupportAction grava o registro correto em audit_logs", () => {
-  it("grava actor (moderador), target (usuário efetivo), action prefixada e metadata com a sessão/recurso", async () => {
+  it("grava target (usuário efetivo), action prefixada e metadata com a sessão/recurso (ator vem de auth.uid() na RPC)", async () => {
     const supabase = fakeSupabase()
     await auditSupportAction(supabase as never, {
       supportSessionId: "sess-1",
@@ -60,7 +64,6 @@ describe("Fase G2.6.1 — auditSupportAction grava o registro correto em audit_l
     const { table, payload } = inserted
     assert.equal(table, "audit_logs")
     assert.deepEqual(payload, {
-      actor_user_id: "mod-1",
       target_user_id: "target-1",
       action: "SUPPORT_DELETE_CYCLE",
       metadata: { supportSessionId: "sess-1", resource: "cycle-123", result: "success" },

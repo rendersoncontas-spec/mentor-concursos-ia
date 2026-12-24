@@ -234,12 +234,12 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   // Error state — erro de leitura não pode parecer "nenhum ciclo ativo".
   if (loadError) {
     return (
-      <div role="alert" className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div role="alert" className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">Erro ao carregar o ciclo ativo</p>
-          <p className="text-xs text-muted-foreground mt-0.5 break-words">{loadError}</p>
+          <p className="text-sm leading-[18px] font-medium text-foreground">Erro ao carregar o ciclo ativo</p>
+          <p className="text-xs leading-[15px] text-muted-foreground mt-0.5 break-words">{loadError}</p>
         </div>
-        <Button onClick={() => refresh()} variant="outline" size="sm" className="shrink-0">
+        <Button onClick={() => refresh()} variant="outline" size="sm" className="shrink-0 max-md:min-h-10">
           <RefreshCcw aria-hidden className="h-3.5 w-3.5" />
           Tentar novamente
         </Button>
@@ -250,14 +250,14 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   // No cycle state
   if (!overview) {
     return (
-      <div className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">Nenhum ciclo ativo</p>
-          <p className="text-[13px] text-muted-foreground mt-0.5">
+          <p className="text-sm leading-[18px] font-medium text-foreground">Nenhum ciclo ativo</p>
+          <p className="text-[13px] leading-[17px] text-muted-foreground mt-0.5">
             Crie um ciclo para organizar suas matérias em uma sequência contínua.
           </p>
         </div>
-        <Button onClick={handleNavigate} size="sm" className="shrink-0">
+        <Button onClick={handleNavigate} size="sm" className="shrink-0 max-md:min-h-10">
           <Layers aria-hidden className="h-3.5 w-3.5" />
           Criar ciclo
         </Button>
@@ -295,7 +295,9 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
   }
 
   const content = (
-    <div className="space-y-2 p-3">
+    // Home compacta, 2ª passada (24/12/2026): py-2.5/space-y-1.5 no
+    // conteúdo (antes p-3/space-y-2); fontes e toque mobile intactos.
+    <div className="space-y-1.5 px-3 py-2.5">
       {/* HEADER */}
       <div className="flex min-h-7 items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -307,7 +309,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
               {/* V2.5: nomes como "Ciclo Receita Federal" viravam "Ciclo Ciclo …". */}
               {/^ciclo\b/i.test(cycle.name.trim()) ? cycle.name : `Ciclo ${cycle.name}`}
             </p>
-            <p className="text-xs text-muted-foreground truncate leading-tight mt-0.5 tabular-nums">
+            <p className="text-xs text-muted-foreground truncate leading-[15px] tabular-nums">
               {currentRound}ª volta · {items.length} {pluralWord(items.length, "matéria", "matérias")} · {roundProgressPercentage}%
               {isPaused && (
                 <span className="ml-1.5 font-medium text-amber-700 dark:text-amber-400">
@@ -385,13 +387,13 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
           </span>
           {currentItem && (
             <>
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="text-xs leading-[14px] text-muted-foreground tabular-nums">
                 Etapa {(cycle.current_item_index || 0) + 1}/{items.length}
               </span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs leading-[14px] text-muted-foreground">
                 · {currentItem.difficulty}
               </span>
-              <span className="ml-auto text-xs text-muted-foreground whitespace-nowrap tabular-nums">
+              <span className="ml-auto text-xs leading-[14px] text-muted-foreground whitespace-nowrap tabular-nums">
                 Meta {currentItem.plannedMinutes} min
               </span>
             </>
@@ -403,7 +405,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
               <p className="truncate text-[15px] font-semibold text-foreground leading-tight" title={currentItem.disciplineName}>
                 {currentItem.disciplineName}
               </p>
-              <span className="text-[13px] font-medium text-foreground whitespace-nowrap shrink-0 tabular-nums">
+              <span className="text-[13px] leading-[18px] font-medium text-foreground whitespace-nowrap shrink-0 tabular-nums">
                 {Math.round(currentItem.studiedMinutesInRound)}/{currentItem.plannedMinutes} min
               </span>
             </div>
@@ -416,7 +418,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
                   }}
                 />
               </div>
-              <span className="text-xs text-muted-foreground shrink-0 whitespace-nowrap tabular-nums">
+              <span className="text-xs leading-[14px] text-muted-foreground shrink-0 whitespace-nowrap tabular-nums">
                 {Math.min(100, Math.round((currentItem.studiedMinutesInRound / Math.max(1, currentItem.plannedMinutes)) * 100))}%
                 {" · "}
                 {currentItem.remainingMinutesInRound > 0
@@ -431,7 +433,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
       </div>
 
       {/* NEXT — linha simples, separada por divisória */}
-      <div className="flex items-center gap-2 border-t border-border pt-1.5">
+      <div className="flex items-center gap-2 border-t border-border pt-1">
         <span className="type-label shrink-0 w-16">
           Próxima
         </span>
@@ -472,7 +474,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
               {roundProgressPercentage}%
             </span>
           </div>
-          <div className="mt-1 h-1.5 bg-muted rounded-full overflow-hidden">
+          <div className="mt-0.5 h-1.5 bg-muted rounded-full overflow-hidden">
             <div
               className="h-full bg-primary rounded-full transition-all duration-500"
               style={{ width: `${Math.min(roundProgressPercentage, 100)}%` }}
@@ -482,7 +484,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
         <Button
           onClick={buttonAction}
           disabled={isDeleting}
-          className="h-8 shrink-0 text-[13px] px-3 bg-primary hover:bg-primary/90 text-primary-foreground [&_svg]:size-3.5"
+          className="h-7 max-md:h-10 shrink-0 text-[13px] px-3 bg-primary hover:bg-primary/90 text-primary-foreground [&_svg]:size-3.5"
         >
           {buttonIcon}
           {buttonLabel}

@@ -178,11 +178,9 @@ describe("A0-3 token obrigatório para usar a sessão de suporte", () => {
 })
 
 describe("A0-3 auditoria bloqueante (sem trilha, sem suporte)", () => {
-  it("erro retornado pelo Supabase no insert de audit_logs bloqueia", async () => {
+  it("erro retornado pela RPC de audit_logs bloqueia", async () => {
     const fake = {
-      from: (_table: string) => ({
-        insert: async () => ({ data: null, error: { message: "rls negou" } }),
-      }),
+      rpc: async () => ({ data: null, error: { message: "rls negou" } }),
     } as never
     await assert.rejects(
       auditSupportAction(fake, {

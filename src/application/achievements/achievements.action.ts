@@ -459,6 +459,10 @@ export async function getAchievementsAction(): Promise<AchievementsActionResult>
     // permanência. Falha de leitura/gravação por outro motivo também
     // degrada assim (com registro no Sentry), sem derrubar a tela nem
     // transformar fato bom em zero.
+    // Ideia 7: depois de 20261224_conquistas_validacao_fatos.sql a RPC
+    // recalcula os fatos no SQL e filtra silenciosamente id sem fato —
+    // ele não volta em recordedRows, mas segue na união pela derivação
+    // atual e a próxima visita tenta persistir de novo.
     const derivedIds = derivedUnlockedAchievementIds(facts)
     let persistedUnlocks: PersistedAchievementUnlock[] = []
     let unlockPersistence: AchievementUnlockPersistence = "unavailable"

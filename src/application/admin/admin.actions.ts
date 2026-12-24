@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache"
 import * as Sentry from "@sentry/nextjs"
 import crypto from "crypto"
 
+import { recordAuditLog } from "@/application/audit/record-audit-logs"
 import { createClient } from "@/infrastructure/supabase/server"
 import { escapePostgrestOrValue } from "./search-escape"
 import {
@@ -435,9 +436,8 @@ export async function startSupportSessionAction(
     // (rollback) e retorna erro ANTES de entregar o cookie. Sem trilha,
     // sem suporte: nenhuma sessão ACTIVE utilizável fica para trás.
     // Retry posterior é seguro (sessões anteriores são encerradas acima).
-    const { error: auditError } = await supabase.from("audit_logs").insert({
-      actor_user_id: operator.id,
-      target_user_id: targetUserId,
+    const { error: auditError } = await recordAuditLog(supabase, {
+      targetUserId,
       action: "SUPPORT_SESSION_STARTED",
       metadata: { operatorRole, targetRole, expiresAt },
     })
@@ -516,9 +516,8 @@ export async function endSupportSessionAction(): Promise<{ ok: boolean; error: s
       // documentado (a sessão já foi encerrada acima; falhar a saída por
       // causa do log prenderia o operador no modo suporte). A auditoria
       // bloqueante vale para INICIAR e USAR o suporte, não para sair dele.
-      const { error: auditError } = await supabase.from("audit_logs").insert({
-        actor_user_id: operator.id,
-        target_user_id: session.targetUserId,
+      const { error: auditError } = await recordAuditLog(supabase, {
+        targetUserId: session.targetUserId,
         action: "SUPPORT_SESSION_ENDED",
         metadata: { sessionId: session.id },
       })
@@ -644,9 +643,8 @@ export async function updateUserRoleAdminAction(
     // Registrar no audit_logs.
     // A1.2: troca de papel sem trilha seria mudança silenciosa de privilégio —
     // falha aqui retorna erro. Retry é seguro (upsert idempotente).
-    const { error: auditError } = await supabase.from("audit_logs").insert({
-      actor_user_id: operator.id,
-      target_user_id: targetUserId,
+    const { error: auditError } = await recordAuditLog(supabase, {
+      targetUserId,
       action: "ROLE_CHANGED",
       metadata: { previousRole: currentTargetRole, newRole },
     })

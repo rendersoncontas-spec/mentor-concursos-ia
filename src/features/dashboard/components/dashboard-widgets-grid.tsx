@@ -187,12 +187,17 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     // Fase 2 estética (frente A): wrapper único entre as seções (antes o
     // fragmento deixava "Foco de hoje" colado em "Visão geral", só com
     // pt-1). Home compacta (22/12/2026): space-y-3.5 (antes space-y-5) e
-    // título de seção 14px/18px só na home. O skeleton espelha o wrapper.
+    // título de seção 14px só na home (leading 16px na segunda passada,
+    // 24/12/2026). O skeleton espelha o wrapper. O gap interno da grade
+    // (gap-2.5) mora em DASHBOARD_GRID_CLASS (domain/dashboard-grid.ts),
+    // fora desta frente — mexer nele pede skeleton + loading juntos.
     <div className="space-y-3.5">
       {/* Área de destaque: foco de hoje (fora da grade arrastável) */}
       {heroWidgets.length > 0 && (
         <section aria-labelledby="foco-de-hoje" className="space-y-1.5">
-          <SectionHeader id="foco-de-hoje" title="Foco de hoje" className="[&_h2]:text-sm [&_h2]:leading-[18px]" />
+          {/* Segunda passada (24/12/2026, frente A): título 14px/16px
+              (antes leading 18px) — o skeleton h-4 espelha os 16px. */}
+          <SectionHeader id="foco-de-hoje" title="Foco de hoje" className="[&_h2]:text-sm [&_h2]:leading-4" />
           {heroWidgets.map((item) => {
             const widgetInfo = WIDGET_REGISTRY[item.widget_id]
             if (!widgetInfo) return null
@@ -214,29 +219,36 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
         </section>
       )}
 
-      {/* Grade personalizável (arrastar-e-soltar, redimensionar, ocultar) */}
-      <section aria-label="Visão geral" className="space-y-1.5">
-        {gridWidgets.length > 0 && <SectionHeader title="Visão geral" className="[&_h2]:text-sm [&_h2]:leading-[18px]" />}
-        <DashboardDndContext items={gridWidgets} onReorder={handleReorder}>
-          {gridWidgets.map((item) => {
-            const widgetInfo = WIDGET_REGISTRY[item.widget_id]
-            if (!widgetInfo) return null
+      {/* Grade personalizável (arrastar-e-soltar, redimensionar, ocultar).
+          Segunda passada (24/12/2026, frente A): sem widget visível na
+          grade, a seção inteira sai do DOM — antes ela renderizava vazia
+          e o space-y-3.5 do wrapper cobrava 14px por nada. Título no
+          mesmo 14px/16px do "Foco de hoje". Ordem do DOM, P/M/G e layout
+          salvo não mudam: é o mesmo map sobre gridWidgets. */}
+      {gridWidgets.length > 0 && (
+        <section aria-label="Visão geral" className="space-y-1.5">
+          <SectionHeader title="Visão geral" className="[&_h2]:text-sm [&_h2]:leading-4" />
+          <DashboardDndContext items={gridWidgets} onReorder={handleReorder}>
+            {gridWidgets.map((item) => {
+              const widgetInfo = WIDGET_REGISTRY[item.widget_id]
+              if (!widgetInfo) return null
 
-            const WidgetComponent = widgetInfo.component
+              const WidgetComponent = widgetInfo.component
 
-            return (
-              <SortableWidget key={item.widget_id} id={item.widget_id} colSpan={item.col_span}>
-                <WidgetComponent
-                  snapshot={snapshot}
-                  colSpan={item.col_span}
-                  cycleBlocks={buildCycleBlocks()}
-                  onOpenGoalsModal={openGoalsModal}
-                />
-              </SortableWidget>
-            )
-          })}
-        </DashboardDndContext>
-      </section>
+              return (
+                <SortableWidget key={item.widget_id} id={item.widget_id} colSpan={item.col_span}>
+                  <WidgetComponent
+                    snapshot={snapshot}
+                    colSpan={item.col_span}
+                    cycleBlocks={buildCycleBlocks()}
+                    onOpenGoalsModal={openGoalsModal}
+                  />
+                </SortableWidget>
+              )
+            })}
+          </DashboardDndContext>
+        </section>
+      )}
 
       <DashboardCustomizationModal
         isOpen={isCustomizationOpen}

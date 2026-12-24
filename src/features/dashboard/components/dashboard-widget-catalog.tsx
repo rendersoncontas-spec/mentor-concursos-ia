@@ -53,10 +53,12 @@ export interface DashboardWidgetProps {
 }
 
 // Home compacta (22/12/2026, pedido do Renderson: "passar o olho e ver
-// tudo"): SÓ na home o cartão usa p-3 (12px; token geral p-4/16px),
-// cabeçalho de widget min-h-7 + pb-1.5 (34px; antes 40px), métrica de
-// destaque text-[17px] leading-6 e respiros space-y-1.5. Pisos: conteúdo
-// >=12px, metadado >=11px, alvo de toque >=40px abaixo de md.
+// tudo"; 2ª passada 24/12/2026): SÓ na home o cartão usa p-2.5 (10px;
+// token geral p-4/16px), cabeçalho de widget min-h-6 + pb-1 (28px),
+// métrica de destaque text-[17px] leading-5, respiros space-y-1, células
+// de métrica py-1.5 e barras h-1. Pisos: conteúdo >=12px, metadado
+// >=11px, alvo de toque >=40px abaixo de md (botões de cabeçalho
+// encolhem só no desktop; max-md mantém 40px).
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. WIDGET: Tempo de Estudo
 // ─────────────────────────────────────────────────────────────────────────────
@@ -82,8 +84,8 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
 
   if (colSpan === 1) {
     return (
-      <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-        <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+      <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+        <div className="flex min-h-6 items-center justify-between border-b pb-1">
           <span className="text-[13px] font-semibold text-foreground">
             Tempo de estudo
           </span>
@@ -91,7 +93,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
             {pct === null ? "—" : formatPercentPtBr(pct)}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2.5 my-auto">
+        <div className="grid grid-cols-2 gap-2 my-auto">
           <div>
             <span className="type-label block mb-0.5">Hoje</span>
             <span className="metric-value text-sm text-foreground">
@@ -107,7 +109,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
             </span>
           </div>
         </div>
-        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+        <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
             style={{ width: `${pct ?? 0}%` }}
@@ -119,8 +121,8 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
 
   if (colSpan === 2) {
     return (
-      <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-        <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+      <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+        <div className="flex min-h-6 items-center justify-between border-b pb-1">
           <span className="text-[13px] font-semibold text-foreground">
             Tempo de estudo semanal
           </span>
@@ -129,7 +131,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
           </span>
         </div>
         <div className="grid grid-cols-2 divide-x divide-border border-y border-border my-auto">
-          <div className="px-2.5 py-2">
+          <div className="px-2 py-1.5">
             <span className="type-label block">
               Hoje
             </span>
@@ -137,7 +139,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
               {dailyDisplay}
             </span>
           </div>
-          <div className="px-2.5 py-2">
+          <div className="px-2 py-1.5">
             <span className="type-label block">
               Esta Semana
             </span>
@@ -146,7 +148,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
             </span>
           </div>
         </div>
-        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+        <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
             style={{ width: `${pct ?? 0}%` }}
@@ -158,8 +160,8 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
 
   // Large (colSpan === 3)
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Painel geral de tempo de estudo
         </span>
@@ -168,41 +170,41 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
         </span>
       </div>
       <div className="grid grid-cols-1 divide-y divide-border border-y border-border">
-        <div className="px-3 py-2">
+        <div className="px-2.5 py-1.5">
           <span className="type-label block">
             Hoje
           </span>
-          <span className="metric-value text-[17px] leading-6 text-foreground">
+          <span className="metric-value text-[17px] leading-5 text-foreground">
             {dailyDisplay}
           </span>
         </div>
-        <div className="px-3 py-2">
+        <div className="px-2.5 py-1.5">
           <span className="type-label block">
             Esta Semana
           </span>
-          <span className="metric-value text-[17px] leading-6 text-foreground">
+          <span className="metric-value text-[17px] leading-5 text-foreground">
             {weeklyDisplay}
           </span>
         </div>
-        <div className="px-3 py-2">
+        <div className="px-2.5 py-1.5">
           <span className="type-label block">
             Progresso
           </span>
-          <span className="metric-value text-[17px] leading-6 text-foreground">{percentOrDash(pct)}</span>
+          <span className="metric-value text-[17px] leading-5 text-foreground">{percentOrDash(pct)}</span>
         </div>
       </div>
 
-      <div className="mt-2.5 pt-2.5 border-t">
-        <div className="flex items-center justify-between mb-2">
+      <div className="mt-2 pt-2 border-t">
+        <div className="flex items-center justify-between mb-1.5">
           <span className="text-xs font-medium text-muted-foreground">
             Distribuição diária
           </span>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             {/* Fase H: rótulo = dia real de cada ponto (últimos 7 dias corridos). */}
             {dailyBars(snapshot?.analytics?.evolution).map((bar) => (
               <div key={bar.key} className="flex flex-col items-center gap-1">
                 <div
-                  className="w-2 bg-muted rounded-full h-9 relative flex items-end"
+                  className="w-2 bg-muted rounded-full h-8 relative flex items-end"
                   title={`${bar.key}: ${formatDurationMinutes(bar.minutes)}`}
                 >
                   <div
@@ -264,7 +266,7 @@ function PerformancePeriodSelector({
               onChange(opt.key)
             }}
             className={cn(
-              "px-1.5 py-1 max-md:min-h-10 rounded-[5px] transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "px-1.5 py-0.5 max-md:min-h-10 rounded-[5px] transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isActive
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground",
@@ -316,8 +318,8 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
 
   if (colSpan === 1) {
     return (
-      <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-        <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+      <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+        <div className="flex min-h-6 items-center justify-between border-b pb-1">
           <span className="text-[13px] font-semibold text-foreground">
             Desempenho
           </span>
@@ -336,7 +338,7 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
         </div>
 
         <div className="flex items-center justify-between gap-2 my-auto">
-          <div className="metric-value text-[17px] leading-6 text-foreground">
+          <div className="metric-value text-[17px] leading-5 text-foreground">
             {accuracyText}
           </div>
           <div className="text-right text-xs text-muted-foreground font-medium leading-tight">
@@ -348,7 +350,7 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs font-semibold text-muted-foreground border-t pt-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs font-semibold text-muted-foreground border-t pt-1">
           <span>Total ({periodLabel})</span>
           <span className="tabular-nums text-foreground font-semibold">{totalDisplay} {pluralWord(typeof totalDisplay === "number" ? totalDisplay : 0, "questão", "questões")}</span>
         </div>
@@ -358,15 +360,15 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
 
   if (colSpan === 2) {
     return (
-      <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-        <div className="flex min-h-7 flex-wrap items-center justify-between gap-1.5 border-b pb-1.5">
+      <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+        <div className="flex min-h-6 flex-wrap items-center justify-between gap-1 border-b pb-1">
           <span className="text-[13px] font-semibold text-foreground">
             Desempenho geral
           </span>
           {/* G2.22: em 320 px o seletor + "75% Acurácia" não cabiam na mesma linha e a
               palavra estourava o card. Agora o par quebra para a linha de baixo,
               inteiro (sem cortar o valor nem o rótulo). */}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
             <PerformancePeriodSelector
               value={selectedPeriod}
               onChange={setSelectedPeriod}
@@ -380,8 +382,8 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
           </div>
         </div>
         <div className="flex items-center justify-between gap-2 my-auto">
-          <div className="flex items-center gap-3">
-            <span className="metric-value text-[17px] leading-6 text-foreground">{accuracyText}</span>
+          <div className="flex items-center gap-2">
+            <span className="metric-value text-[17px] leading-5 text-foreground">{accuracyText}</span>
             <div className="text-xs text-muted-foreground font-medium">
               <div>
                 <strong className="text-emerald-700 dark:text-emerald-400">{correctDisplay}</strong> {pluralWord(typeof correctDisplay === "number" ? correctDisplay : 0, "acerto", "acertos")}
@@ -396,7 +398,7 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
             <span className="tabular-nums text-foreground font-semibold">{totalDisplay}</span>
           </div>
         </div>
-        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+        <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
             style={{ width: `${desempenhoUnavailable ? 0 : (accuracy ?? 0)}%` }}
@@ -407,12 +409,12 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
   }
 
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-      <div className="flex min-h-7 flex-wrap items-center justify-between gap-1.5 border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-1 border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Desempenho & taxa de acerto
         </span>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <PerformancePeriodSelector
             value={selectedPeriod}
             onChange={setSelectedPeriod}
@@ -423,23 +425,23 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
         </div>
       </div>
       <div className="grid grid-cols-2 border-y border-border [&>*]:border-border [&>*:nth-child(even)]:border-l [&>*:nth-child(n+3)]:border-t">
-        <div className="px-3 py-2 text-center">
+        <div className="px-2.5 py-1.5 text-center">
           <span className="type-label block">
             Total ({periodLabel})
           </span>
-          <span className="metric-value text-base leading-6 text-foreground">{totalDisplay}</span>
+          <span className="metric-value text-base leading-5 text-foreground">{totalDisplay}</span>
         </div>
-        <div className="px-3 py-2 text-center">
+        <div className="px-2.5 py-1.5 text-center">
           <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold block">Acertos</span>
-          <span className="text-base leading-6 font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">{correctDisplay}</span>
+          <span className="text-base leading-5 font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">{correctDisplay}</span>
         </div>
-        <div className="px-3 py-2 text-center">
+        <div className="px-2.5 py-1.5 text-center">
           <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold block">Erros</span>
-          <span className="text-base leading-6 font-semibold text-rose-600 dark:text-rose-400 tabular-nums">{wrongDisplay}</span>
+          <span className="text-base leading-5 font-semibold text-rose-600 dark:text-rose-400 tabular-nums">{wrongDisplay}</span>
         </div>
-        <div className="px-3 py-2 text-center">
+        <div className="px-2.5 py-1.5 text-center">
           <span className="type-label block">Precisão</span>
-          <span className="metric-value text-base leading-6 text-foreground">{accuracyText}</span>
+          <span className="metric-value text-base leading-5 text-foreground">{accuracyText}</span>
         </div>
       </div>
 
@@ -447,15 +449,15 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
           mostrava sempre "0%" (lia campos que o ranking não tem). O ranking é
           por TEMPO de estudo no histórico, então é isso que ela mostra. */}
       {disciplineRanking.length > 0 && (
-        <div className="mt-2.5 space-y-1.5">
+        <div className="mt-2 space-y-1">
           <span className="text-xs font-medium text-muted-foreground">
             Matérias mais estudadas (tempo total)
           </span>
-          <div className="grid grid-cols-1 gap-1.5">
+          <div className="grid grid-cols-1 gap-1">
             {disciplineRanking.slice(0, 4).map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-muted/20 text-xs font-semibold"
+                className="flex items-center justify-between px-2 py-1 rounded-lg bg-muted/20 text-xs font-semibold"
               >
                 <span className="truncate pr-2" title={item.name}>{item.name}</span>
                 <span className="text-foreground tabular-nums">
@@ -499,10 +501,10 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
   if (colSpan === 1) {
     return (
       <div
-        className="p-3 flex flex-col justify-between h-full space-y-1.5 cursor-pointer hover:bg-muted/10 transition-colors"
+        className="p-2.5 flex flex-col justify-between h-full space-y-1 cursor-pointer hover:bg-muted/10 transition-colors"
         onClick={() => router.push("/edital")}
       >
-        <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+        <div className="flex min-h-6 items-center justify-between border-b pb-1">
           <span className="text-[13px] font-semibold text-foreground">
             Progresso no edital
           </span>
@@ -511,12 +513,12 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
           </span>
         </div>
         <div className="my-auto flex items-baseline justify-between">
-          <span className="metric-value text-[17px] leading-6 text-foreground">
+          <span className="metric-value text-[17px] leading-5 text-foreground">
             {completedLabel} <span className="text-xs text-muted-foreground font-semibold">/ {totalLabel}</span>
           </span>
           <span className="text-[11px] text-muted-foreground font-semibold">{pluralWord(total, "tópico", "tópicos")}</span>
         </div>
-        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+        <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
             style={{ width: `${progressBarPct}%` }}
@@ -528,10 +530,10 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
 
   return (
     <div
-      className="p-3 flex flex-col justify-between h-full space-y-1.5 cursor-pointer hover:bg-muted/10 transition-colors"
+      className="p-2.5 flex flex-col justify-between h-full space-y-1 cursor-pointer hover:bg-muted/10 transition-colors"
       onClick={() => router.push("/edital")}
     >
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Progresso no edital
         </span>
@@ -539,14 +541,14 @@ export function WidgetProgressoEdital({ snapshot, colSpan }: DashboardWidgetProp
           {progressBadgeLong}
         </span>
       </div>
-      <div className="space-y-1.5 my-auto">
+      <div className="space-y-1 my-auto">
         <div className="flex justify-between text-xs font-semibold text-muted-foreground">
           <span>Cobertura do conteúdo</span>
           <span className="text-foreground tabular-nums font-semibold">
             {completedLabel} / {totalLabel} {pluralWord(total, "tópico", "tópicos")}
           </span>
         </div>
-        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+        <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
             style={{ width: `${progressBarPct}%` }}
@@ -589,8 +591,8 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
 
   if (colSpan === 1) {
     return (
-      <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-        <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+      <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+        <div className="flex min-h-6 items-center justify-between border-b pb-1">
           <span className="text-[13px] font-semibold text-foreground">
             Constância
           </span>
@@ -600,7 +602,7 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
         </div>
         <div className="flex items-center justify-between gap-2 my-auto">
           <div>
-            <span className="metric-value text-[17px] leading-6 text-foreground">
+            <span className="metric-value text-[17px] leading-5 text-foreground">
               {streakBig}
             </span>{" "}
             <span className="text-xs text-muted-foreground font-semibold">{pluralWord(streak, "dia seguido", "dias seguidos")}</span>
@@ -609,7 +611,7 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
             Recorde: <span className="text-foreground font-semibold">{recordeBadge}</span>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-border/50">
+        <div className="flex items-center justify-between gap-1 pt-1 border-t border-border/50">
           <span className="text-xs font-medium text-muted-foreground">
             Registro diário
           </span>
@@ -647,8 +649,8 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
   }
 
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Constância e sequência ativa
         </span>
@@ -658,7 +660,7 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
       </div>
       <div className="flex items-center justify-between my-auto">
         <div>
-          <span className="metric-value text-xl leading-7 text-foreground">{streakBig}</span>{" "}
+          <span className="metric-value text-[17px] leading-5 text-foreground">{streakBig}</span>{" "}
           <span className="text-xs text-muted-foreground font-semibold">{pluralWord(streak, "dia seguido", "dias seguidos")}</span>
         </div>
         <div className="text-right text-xs text-muted-foreground font-semibold">
@@ -667,11 +669,11 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
       </div>
 
       {heatmap.length > 0 && (
-        <div className="pt-1.5 border-t">
-          <div className="text-xs font-medium text-muted-foreground mb-1.5">
+        <div className="pt-1 border-t">
+          <div className="text-xs font-medium text-muted-foreground mb-1">
             Registro diário
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-0.5">
             {heatmap
               .slice(-14)
               .map((day: { date?: string; minutes?: number; count?: number }, idx: number) => {
@@ -690,7 +692,7 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
                   >
                     <span
                       aria-hidden
-                      className={`w-4 h-4 rounded-md transition-all ${
+                      className={`w-3.5 h-3.5 rounded-md transition-all ${
                         studied ? "bg-primary" : "bg-muted-foreground/20"
                       }`}
                     />
@@ -812,11 +814,11 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
   if (colSpan === 1) {
     return (
       <div
-        className="p-3 flex flex-col justify-between h-full space-y-1.5 cursor-pointer hover:bg-muted/10 transition-colors"
+        className="p-2.5 flex flex-col justify-between h-full space-y-1 cursor-pointer hover:bg-muted/10 transition-colors"
         onClick={() => router.push("/estatisticas")}
       >
         {/* Cabeçalho */}
-        <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+        <div className="flex min-h-6 items-center justify-between border-b pb-1">
           <span className="text-[13px] font-semibold text-foreground">
             Questões
           </span>
@@ -841,10 +843,10 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
         </div>
 
         {/* Destaque das Questões Realizadas + Comparativo */}
-        <div className="space-y-1 my-auto">
+        <div className="space-y-0.5 my-auto">
           <div className="flex items-baseline justify-between gap-1.5">
             <div>
-              <span className="metric-value text-[17px] leading-6 leading-none text-foreground">
+              <span className="metric-value text-[17px] leading-none text-foreground">
                 {achievedDisplay}
               </span>{" "}
               <span className="text-xs text-muted-foreground font-semibold">
@@ -867,7 +869,7 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
 
           {/* Barra de Progresso com Preenchimento Dinâmico */}
           <div className="space-y-1">
-            <div className="w-full bg-muted/60 rounded-full h-1.5 overflow-hidden">
+            <div className="w-full bg-muted/60 rounded-full h-1 overflow-hidden">
               <div
                 className={cn(
                   "h-full rounded-full transition-all duration-500",
@@ -886,7 +888,7 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
         </div>
 
         {/* Rodapé: Acertos, Erros e Aproveitamento */}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-1.5 border-t border-border/50 text-[11px] font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-1 border-t border-border/50 text-[11px] font-semibold">
           <div className="flex items-center gap-2">
             <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-0.5">
               <Check className="w-3 h-3 stroke-[2.5]" /> {correctDisplay} {pluralWord(typeof correctDisplay === "number" ? correctDisplay : 0, "acerto", "acertos")}
@@ -908,10 +910,10 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
 
   return (
     <div
-      className="p-3 flex flex-col justify-between h-full space-y-1.5 cursor-pointer hover:bg-muted/10 transition-colors"
+      className="p-2.5 flex flex-col justify-between h-full space-y-1 cursor-pointer hover:bg-muted/10 transition-colors"
       onClick={() => router.push("/estatisticas")}
     >
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Meta de questões semanal
         </span>
@@ -936,21 +938,21 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
       </div>
 
       <div className="grid grid-cols-2 border-y border-border [&>*]:border-border [&>*:nth-child(even)]:border-l [&>*:nth-child(n+3)]:border-t my-auto">
-        <div className="px-3 py-2 space-y-0.5">
+        <div className="px-2.5 py-1.5 space-y-0.5">
           <span className="type-label block">
             Realizadas
           </span>
-          <span className="metric-value text-[17px] leading-6 text-foreground">{achievedDisplay}</span>
+          <span className="metric-value text-[17px] leading-5 text-foreground">{achievedDisplay}</span>
           <span className="text-[11px] text-muted-foreground font-medium block">
             esta semana
           </span>
         </div>
 
-        <div className="px-3 py-2 space-y-0.5">
+        <div className="px-2.5 py-1.5 space-y-0.5">
           <span className="type-label block">
             Meta semanal
           </span>
-          <span className="metric-value text-[17px] leading-6 text-foreground">
+          <span className="metric-value text-[17px] leading-5 text-foreground">
             {targetDisplay}
           </span>
           <span
@@ -973,11 +975,11 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
           </span>
         </div>
 
-        <div className="px-3 py-2 space-y-0.5">
+        <div className="px-2.5 py-1.5 space-y-0.5">
           <span className="type-label block">
             Acertos / Erros
           </span>
-          <div className="flex items-baseline gap-1 text-[17px] leading-6 font-semibold tabular-nums">
+          <div className="flex items-baseline gap-1 text-[17px] leading-5 font-semibold tabular-nums">
             <span className="text-emerald-700 dark:text-emerald-400">{correctDisplay}</span>
             <span className="text-xs text-muted-foreground font-normal">/</span>
             <span className="text-rose-600 dark:text-rose-400">{wrongDisplay}</span>
@@ -987,11 +989,11 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
           </span>
         </div>
 
-        <div className="px-3 py-2 space-y-0.5">
+        <div className="px-2.5 py-1.5 space-y-0.5">
           <span className="type-label block">
             Aproveitamento
           </span>
-          <span className="metric-value text-[17px] leading-6 text-foreground">
+          <span className="metric-value text-[17px] leading-5 text-foreground">
             {accuracyDisplay}
           </span>
           <span className="text-[11px] text-muted-foreground font-medium block">
@@ -1000,14 +1002,14 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
         </div>
       </div>
 
-      <div className="space-y-1.5 pt-1 border-t">
+      <div className="space-y-1 pt-1 border-t">
         <div className="flex justify-between text-xs font-semibold text-muted-foreground">
           <span>Progresso semanal</span>
           <span className="text-foreground tabular-nums font-semibold">
             {questoesUnavailable || metaUnavailable ? "—" : realPct !== null ? formatPercentPtBr(realPct) : "—"}
           </span>
         </div>
-        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+        <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
           <div
             className={cn(
               "h-full rounded-full transition-all duration-500",
@@ -1046,8 +1048,8 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
   const daysText = daysUnavailable ? "indisponível" : daysPct === null ? "—" : formatPercentPtBr(daysPct)
 
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Metas de estudo semanal
         </span>
@@ -1057,22 +1059,22 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
             onClick={onOpenGoalsModal}
             aria-label="Editar metas semanais"
             title="Editar metas semanais"
-            className="-m-1.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-10 max-md:w-10"
+            className="-m-1.5 inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-10 max-md:w-10"
           >
-            <SquarePen className="w-3.5 h-3.5" />
+            <SquarePen className="w-3 h-3" />
           </button>
         )}
       </div>
 
-      <div className="space-y-1.5 my-auto">
-        <div className="space-y-1">
+      <div className="space-y-1 my-auto">
+        <div className="space-y-0.5">
           <div className="flex justify-between text-xs font-semibold">
             <span className="text-muted-foreground">Horas</span>
             <span className="text-foreground tabular-nums">
               {hoursText}
             </span>
           </div>
-          <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+          <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
             <div
               className="bg-primary h-full rounded-full transition-all duration-300"
               style={{ width: `${hoursPct ?? 0}%` }}
@@ -1080,12 +1082,12 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
           </div>
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           <div className="flex justify-between text-xs font-semibold">
             <span className="text-muted-foreground">Questões</span>
             <span className="text-foreground tabular-nums">{qText}</span>
           </div>
-          <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+          <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
             <div
               className="bg-primary h-full rounded-full transition-all duration-300"
               style={{ width: `${qPct ?? 0}%` }}
@@ -1093,14 +1095,14 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
           </div>
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           <div className="flex justify-between text-xs font-semibold">
             <span className="text-muted-foreground">Dias ativos</span>
             <span className="text-foreground tabular-nums">
               {daysText}
             </span>
           </div>
-          <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+          <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
             <div
               className="bg-primary h-full rounded-full transition-all duration-300"
               style={{ width: `${daysPct ?? 0}%` }}
@@ -1176,8 +1178,8 @@ export function WidgetDesempenhoMateria({ snapshot, colSpan }: DashboardWidgetPr
   const visible = ordered.slice(0, limit)
 
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Desempenho por matéria
         </span>
@@ -1185,9 +1187,9 @@ export function WidgetDesempenhoMateria({ snapshot, colSpan }: DashboardWidgetPr
           variant="ghost"
           size="sm"
           onClick={() => router.push("/estatisticas")}
-          className="h-7 px-2 text-xs font-semibold text-primary [&_svg]:size-3.5"
+          className="h-6 px-2 text-xs font-semibold text-primary [&_svg]:size-3 max-md:min-h-10"
         >
-          Ver todas <ChevronRight className="w-3.5 h-3.5 ml-1" />
+          Ver todas <ChevronRight className="w-3 h-3 ml-0.5" />
         </Button>
       </div>
 
@@ -1196,7 +1198,7 @@ export function WidgetDesempenhoMateria({ snapshot, colSpan }: DashboardWidgetPr
           acerto + % + acertos/total. O contexto (plano · ciclo · 30d) fica no
           título da linha. */}
       {ordered.length === 0 ? (
-        <p className="py-3 text-center text-xs font-medium text-muted-foreground">
+        <p className="py-2 text-center text-xs font-medium text-muted-foreground">
           {disciplinesUnavailable
             ? "Não foi possível carregar suas matérias agora."
             : "Nenhuma matéria disponível ainda."}
@@ -1215,8 +1217,8 @@ export function WidgetDesempenhoMateria({ snapshot, colSpan }: DashboardWidgetPr
               .join(" · ")
             const barColor = accuracyBarColor(accuracy)
             return (
-              <li key={disc.id || idx} className="px-1 py-1" title={context || undefined}>
-                <div className="flex items-baseline justify-between gap-3">
+              <li key={disc.id || idx} className="px-1 py-0.5" title={context || undefined}>
+                <div className="flex items-baseline justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate text-[13px] font-medium text-foreground" title={disc.name}>{disc.name}</span>
                     {ctx?.isCurrentInCycle && (
@@ -1229,9 +1231,9 @@ export function WidgetDesempenhoMateria({ snapshot, colSpan }: DashboardWidgetPr
                     {disc.tempoFormatted === "-" ? "—" : disc.tempoFormatted}
                   </span>
                 </div>
-                <div className="mt-1 flex items-center gap-2">
+                <div className="mt-0.5 flex items-center gap-2">
                   <div
-                    className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
+                    className="h-1 flex-1 overflow-hidden rounded-full bg-muted"
                     role="progressbar"
                     aria-label={`Acerto em ${disc.name}`}
                     aria-valuemin={0}
@@ -1285,8 +1287,8 @@ export function WidgetRanking({ snapshot, colSpan }: DashboardWidgetProps) {
   const ranking = rankingUnavailable ? [] : snapshot?.analytics?.rankings?.disciplines || []
 
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Ranking das matérias
         </span>
@@ -1294,7 +1296,7 @@ export function WidgetRanking({ snapshot, colSpan }: DashboardWidgetProps) {
 
       <div className="my-auto">
         {ranking.length === 0 ? (
-          <div className="text-center py-4 text-xs text-muted-foreground font-medium">
+          <div className="text-center py-2 text-xs text-muted-foreground font-medium">
             {rankingUnavailable
               ? "Ranking indisponível no momento."
               : "Sem dados suficientes para o ranking."}
@@ -1303,10 +1305,10 @@ export function WidgetRanking({ snapshot, colSpan }: DashboardWidgetProps) {
           ranking.slice(0, colSpan === 3 ? 5 : 3).map((item, idx) => (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-3 border-b border-border/70 py-2 text-[13px] last:border-b-0"
+              className="flex items-center justify-between gap-2 border-b border-border/70 py-1 text-[13px] last:border-b-0"
             >
-              <div className="flex min-w-0 items-baseline gap-2.5">
-                <span className="metric-value text-sm w-6 shrink-0 text-muted-foreground">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="metric-value text-sm w-5 shrink-0 text-muted-foreground">
                   #{idx + 1}
                 </span>
                 <span className="truncate font-medium text-foreground" title={item.name}>{item.name}</span>
@@ -1338,8 +1340,8 @@ export function WidgetUltimasAtividades({ snapshot, colSpan }: DashboardWidgetPr
   const activities = snapshot?.recentActivities || []
 
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Últimas atividades
         </span>
@@ -1354,18 +1356,18 @@ export function WidgetUltimasAtividades({ snapshot, colSpan }: DashboardWidgetPr
 
       <div className="my-auto">
         {activitiesUnavailable ? (
-          <div className="text-center py-3 text-xs text-muted-foreground font-medium">
+          <div className="text-center py-2 text-xs text-muted-foreground font-medium">
             Não foi possível carregar suas atividades recentes agora.
           </div>
         ) : activities.length === 0 ? (
-          <div className="text-center py-3 text-xs text-muted-foreground font-medium">
+          <div className="text-center py-2 text-xs text-muted-foreground font-medium">
             Nenhuma atividade registrada recentemente.
           </div>
         ) : (
           activities.slice(0, colSpan === 3 ? 5 : 3).map((act) => (
             <div
               key={act.id}
-              className="flex items-baseline justify-between gap-3 border-b border-border/70 py-1.5 text-[13px] last:border-b-0"
+              className="flex items-baseline justify-between gap-2 border-b border-border/70 py-1 text-[13px] last:border-b-0"
             >
               <div className="min-w-0">
                 <div className="font-medium text-foreground truncate" title={act.discipline_name}>{act.discipline_name}</div>
@@ -1405,8 +1407,8 @@ export function WidgetConquistas({ snapshot, colSpan }: DashboardWidgetProps) {
       })
 
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1.5">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Marcos
         </span>
@@ -1416,7 +1418,7 @@ export function WidgetConquistas({ snapshot, colSpan }: DashboardWidgetProps) {
       </div>
 
       {conquistasUnavailable ? (
-        <p className="py-3 text-center text-xs font-medium text-muted-foreground my-auto">
+        <p className="py-2 text-center text-xs font-medium text-muted-foreground my-auto">
           Não foi possível carregar suas conquistas agora.
         </p>
       ) : (
@@ -1424,7 +1426,7 @@ export function WidgetConquistas({ snapshot, colSpan }: DashboardWidgetProps) {
           {badges.slice(0, colSpan === 1 ? 2 : 4).map((b, idx) => (
             <li
               key={idx}
-              className="flex items-center justify-between gap-3 border-b border-border/70 py-1.5 text-[13px] last:border-b-0"
+              className="flex items-center justify-between gap-2 border-b border-border/70 py-1 text-[13px] last:border-b-0"
               title={b.desc}
             >
               {/* G2.21: o estado não depende só de cor — o texto diz e o leitor
@@ -1435,7 +1437,7 @@ export function WidgetConquistas({ snapshot, colSpan }: DashboardWidgetProps) {
                 <span className="sr-only">{b.unlocked ? " (conquistada)" : " (ainda bloqueada)"}</span>
               </span>
               <span aria-hidden className={`shrink-0 text-[11px] ${b.unlocked ? "font-semibold text-primary" : "text-muted-foreground"}`}>
-                {b.unlocked ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : "—"}
+                {b.unlocked ? <Check className="h-3 w-3 stroke-[2.5]" /> : "—"}
               </span>
             </li>
           ))}
@@ -1479,13 +1481,13 @@ export function WidgetDataProva({ snapshot }: DashboardWidgetProps) {
   }
 
   return (
-    <div className="p-3 flex flex-col space-y-1">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Data da prova
         </span>
       </div>
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         {targetDate ? (
           <>
             <div className="text-sm font-semibold text-foreground leading-snug">{examName}</div>
@@ -1497,21 +1499,21 @@ export function WidgetDataProva({ snapshot }: DashboardWidgetProps) {
                 </span>
               )}
             </div>
-            <div className="pt-0.5 text-xs text-muted-foreground grid gap-0.5 leading-snug">
+            <div className="text-xs text-muted-foreground grid gap-0.5 leading-snug">
               <div className="flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 shrink-0" /> {local}
+                <MapPin className="w-3 h-3 shrink-0" /> {local}
               </div>
               <div className="flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 shrink-0" /> {time}
+                <Clock className="w-3 h-3 shrink-0" /> {time}
               </div>
             </div>
           </>
         ) : targetUnavailable ? (
-          <div className="text-xs text-muted-foreground font-medium text-center py-2">
+          <div className="text-xs text-muted-foreground font-medium text-center py-1.5">
             Não foi possível carregar sua prova agora.
           </div>
         ) : (
-          <div className="text-xs text-muted-foreground font-medium text-center py-2">
+          <div className="text-xs text-muted-foreground font-medium text-center py-1.5">
             Nenhuma prova cadastrada.
           </div>
         )}
@@ -1524,7 +1526,7 @@ export function WidgetDataProva({ snapshot }: DashboardWidgetProps) {
 // 14. WIDGET: Lembretes
 // ─────────────────────────────────────────────────────────────────────────────
 export function WidgetLembretes({ snapshot: _snapshot, colSpan: _colSpan }: DashboardWidgetProps) {
-  return <RemindersWidget embedded={true} className="p-3" />
+  return <RemindersWidget embedded={true} className="p-2.5" />
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1534,14 +1536,14 @@ export function WidgetMensagemDia(_props: DashboardWidgetProps) {
   const msg = getDailyMessage()
 
   return (
-    <div className="p-3 flex flex-col justify-between h-full space-y-1">
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5">
+    <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
           Mensagem do dia
         </span>
         <span className="text-[11px] text-muted-foreground font-medium">{msg.category}</span>
       </div>
-      <div className="my-auto space-y-1.5 text-center py-1.5">
+      <div className="my-auto space-y-0.5 text-center py-1">
         <p className="text-sm italic leading-snug text-foreground">
           &ldquo;{msg.text}&rdquo;
         </p>
@@ -1675,26 +1677,26 @@ export function WidgetCalendario({ snapshot, colSpan }: DashboardWidgetProps) {
   const cellHeightClass = isWideCalendar ? "h-10 md:h-9" : "h-10"
 
   return (
-    <div className="p-3 flex flex-col h-auto">
+    <div className="p-2.5 flex flex-col h-auto">
       {/* Cabeçalho — mesmo padrão dos demais widgets do dashboard */}
-      <div className="flex min-h-7 items-center justify-between border-b pb-1.5 mb-1.5">
+      <div className="flex min-h-6 items-center justify-between border-b pb-1 mb-1">
         <span className="text-[13px] font-semibold text-foreground">
           {monthName.charAt(0).toUpperCase() + monthName.slice(1)} {year}
         </span>
         <div className="flex items-center gap-0.5">
           <button
             onClick={() => changeMonth(-1)}
-            className="inline-flex h-7 w-7 items-center justify-center hover:bg-muted rounded-md cursor-pointer transition-colors max-md:h-10 max-md:w-10"
+            className="inline-flex h-6 w-6 items-center justify-center hover:bg-muted rounded-md cursor-pointer transition-colors max-md:h-10 max-md:w-10"
             aria-label="Mês anterior"
           >
-            <ChevronLeft className="w-3.5 h-3.5 text-muted-foreground" />
+            <ChevronLeft className="w-3 h-3 text-muted-foreground" />
           </button>
           <button
             onClick={() => changeMonth(1)}
-            className="inline-flex h-7 w-7 items-center justify-center hover:bg-muted rounded-md cursor-pointer transition-colors max-md:h-10 max-md:w-10"
+            className="inline-flex h-6 w-6 items-center justify-center hover:bg-muted rounded-md cursor-pointer transition-colors max-md:h-10 max-md:w-10"
             aria-label="Próximo mês"
           >
-            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />
+            <ChevronRight className="w-3 h-3 text-muted-foreground" />
           </button>
         </div>
       </div>
@@ -1717,10 +1719,10 @@ export function WidgetCalendario({ snapshot, colSpan }: DashboardWidgetProps) {
       )}
 
       {/* Grid do calendário */}
-      <div className="grid grid-cols-7 gap-0.5 text-center">
+      <div className="grid grid-cols-7 gap-x-0.5 gap-y-px text-center">
         {/* Cabeçalho dos dias da semana */}
         {weekDays.map((d, i) => (
-          <div key={i} className="text-[11px] leading-none font-medium text-muted-foreground pb-0.5">
+          <div key={i} className="text-[11px] leading-none font-medium text-muted-foreground">
             {d}
           </div>
         ))}
@@ -1794,15 +1796,15 @@ export function WidgetCalendario({ snapshot, colSpan }: DashboardWidgetProps) {
       </div>
 
       {/* Legenda do heatmap */}
-      <div className="flex items-center justify-center gap-1 mt-1.5 pt-1.5 border-t border-border/50">
-        <span className="text-[11px] text-muted-foreground mr-1">Menos</span>
+      <div className="flex items-center justify-center gap-1 mt-1 pt-1 border-t border-border/50">
+        <span className="text-[11px] text-muted-foreground mr-0.5">Menos</span>
         {INTENSITY_LEVELS.map((cls, i) => (
           <div
             key={i}
-            className={`w-3 h-3 rounded-xs ${cls}`}
+            className={`w-2.5 h-2.5 rounded-xs ${cls}`}
           />
         ))}
-        <span className="text-[11px] text-muted-foreground ml-1">Mais</span>
+        <span className="text-[11px] text-muted-foreground ml-0.5">Mais</span>
       </div>
 
       {/* Modal de detalhes do dia */}

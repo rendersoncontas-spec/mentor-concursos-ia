@@ -11,6 +11,7 @@ import {
   isCatalogKind,
   type CatalogKind,
 } from "@/domain/topic-catalog/catalog-quota"
+import { recordAuditLog } from "@/application/audit/record-audit-logs"
 import { createClient } from "@/infrastructure/supabase/server"
 import { isMaintenanceMode } from "@/lib/maintenance"
 
@@ -227,9 +228,8 @@ export async function deleteCatalogEntryAction(
     if (!decision.allowed) return { success: false, error: decision.error ?? "Item em uso." }
 
     // Auditoria bloqueante ANTES de excluir (sem trilha, sem moderação).
-    const { error: auditError } = await supabase.from("audit_logs").insert({
-      actor_user_id: gate.operatorId,
-      target_user_id: authorId,
+    const { error: auditError } = await recordAuditLog(supabase, {
+      targetUserId: authorId,
       action: "CATALOG_MODERATION_DELETE",
       metadata: { kind, id, name: entry.name, createdBy: authorId },
     })

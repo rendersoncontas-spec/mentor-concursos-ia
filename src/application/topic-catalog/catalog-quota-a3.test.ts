@@ -47,11 +47,13 @@ function fakeAuditSupabase(input: {
           }
           return builder
         },
-        insert: async (row: unknown) => {
-          inserts.push(row)
-          return input.insertError ? { error: { message: "insert falhou" } } : { error: null }
-        },
       }
+    },
+    // Banco vivo: reserva grava pela RPC record_audit_logs.
+    rpc: async (name: string, args: { p_entries: unknown[] }) => {
+      assert.equal(name, "record_audit_logs")
+      if (!input.insertError) inserts.push(...args.p_entries)
+      return input.insertError ? { error: { message: "insert falhou" } } : { error: null }
     },
   }
   return { supabase: supabase as never, inserts }
@@ -139,8 +141,8 @@ describe("A3 catálogo — uso legítimo dentro da cota passa", () => {
     })
     assert.equal(res.allowed, true)
     assert.equal(inserts.length, 1)
-    const row = inserts[0] as { actor_user_id: string; action: string }
-    assert.equal(row.actor_user_id, "user-1")
+    const row = inserts[0] as { target_user_id: string; action: string }
+    assert.equal(row.target_user_id, "user-1")
     assert.equal(row.action, "CATALOG_DISCIPLINE_CREATED")
   })
 

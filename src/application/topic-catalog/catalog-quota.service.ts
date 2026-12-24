@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import {
+  recordAuditLog,
+  recordAuditLogs,
+  type AuditLogEntry,
+} from "@/application/audit/record-audit-logs"
+import {
   CATALOG_QUOTA_WINDOW_MS,
   decideCatalogQuota,
   type CatalogKind,
@@ -9,9 +14,9 @@ import {
 /**
  * A3 (item 7) — cota/autoria do catálogo global no servidor.
  *
- * Livro de contagem: `audit_logs` (append-only; policies existentes já
- * permitem INSERT com `actor_user_id = auth.uid()` e SELECT do próprio
- * autor). Cada linha global NOVA grava uma reserva ANTES da escrita no
+ * Livro de contagem: `audit_logs` (append-only; escrita só pela RPC
+ * `record_audit_logs`, ator = auth.uid(), e SELECT do próprio autor).
+ * Cada linha global NOVA grava uma reserva ANTES da escrita no
  * catálogo — cota estourada ou livro indisponível recusam sem escrever
  * nada (fail-closed para usuário comum). Se a escrita no catálogo
  * falhar depois da reserva (corrida de dedupe etc.), a reserva fica e
@@ -80,10 +85,9 @@ function auditRow(input: {
   name: string
   source: CatalogCreationSource
   effectiveUserId?: string | null
-}): Record<string, unknown> {
+}): AuditLogEntry {
   return {
-    actor_user_id: input.actorId,
-    target_user_id: input.effectiveUserId ?? input.actorId,
+    targetUserId: input.effectiveUserId ?? input.actorId,
     action: CATALOG_AUDIT_ACTIONS[input.kind],
     metadata: {
       kind: input.kind,
@@ -128,7 +132,7 @@ export async function reserveCatalogCreation(
     const decision = decideCatalogQuota({ kind: input.kind, ...usage })
     if (!decision.allowed) return { allowed: false, error: decision.error }
   }
-  const { error } = await supabase.from("audit_logs").insert(auditRow(input))
+  const { error } = await recordAuditLog(supabase, auditRow(input))
   if (error) {
     console.error("[catalog-quota] reserva de autoria falhou:", error)
     if (input.exempt) return { allowed: true, error: null }
@@ -159,7 +163,7 @@ export class CatalogQuotaError extends Error {
  */
 export class CatalogQuotaTracker {
   private readonly usage = new Map<CatalogKind, CatalogUsage>()
-  private readonly pending: Record<string, unknown>[] = []
+  private readonly pending: AuditLogEntry[] = []
   private readonly exempt: boolean
 
   private constructor(
@@ -209,7 +213,7 @@ export class CatalogQuotaTracker {
   async flush(): Promise<void> {
     if (this.pending.length === 0) return
     const rows = this.pending.splice(0, this.pending.length)
-    const { error } = await this.supabase.from("audit_logs").insert(rows)
+    const { error } = await recordAuditLogs(this.supabase, rows)
     if (error) {
       console.error("[catalog-quota] reservas do import não gravadas:", error)
     }

@@ -6,17 +6,19 @@ import { Skeleton } from "@/components/ui/skeleton"
 // próprio — respiro inferior é só o do <main>). Home compacta
 // (22/12/2026): pt-3/space-y-3.5, espelhando a página real. Mesma
 // grade do skeleton de widgets (lg 2 colunas, xl 3), sem salto na entrada.
+// 2ª passada (24/12/2026): ações do cabeçalho empilham no celular como na
+// página real (antes w-60+w-36 lado a lado estouravam ~360px de largura).
 export default function DashboardLoading() {
   return (
     <div className="flex-1 page-container pt-3 space-y-3.5" role="status" aria-label="Carregando o painel">
       <div className="flex flex-col gap-2 border-b border-border pb-2.5 md:flex-row md:items-center md:justify-between">
-        <div className="space-y-1.5">
-          <Skeleton className="h-6 w-56" />
+        <div className="space-y-1">
+          <Skeleton className="h-6 w-56 max-w-full" />
           <Skeleton className="h-3 w-80 max-w-full" />
         </div>
-        <div className="flex gap-2">
-          <Skeleton className="h-8 w-60" />
-          <Skeleton className="h-8 w-36" />
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:gap-2">
+          <Skeleton className="h-8 w-full sm:w-60" />
+          <Skeleton className="h-8 w-full sm:w-36" />
         </div>
       </div>
 

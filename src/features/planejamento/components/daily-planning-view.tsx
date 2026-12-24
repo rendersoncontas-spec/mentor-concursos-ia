@@ -705,6 +705,7 @@ export function DailyPlanningView({
                 onClick={onSwitchToCiclo}
                 variant="outline"
                 size="sm"
+                className="max-md:min-h-10"
               >
                 Ver sequência do ciclo
               </Button>
@@ -727,6 +728,7 @@ export function DailyPlanningView({
               onClick={onSwitchToCiclo}
               variant="outline"
               size="sm"
+              className="max-md:min-h-10"
             >
               Ver sequência do ciclo
             </Button>
@@ -747,7 +749,7 @@ export function DailyPlanningView({
           <Button
             onClick={onReplan}
             size="sm"
-            className="mt-1"
+            className="mt-1 max-md:min-h-10"
           >
             Gerar planejamento
           </Button>
@@ -772,8 +774,9 @@ export function DailyPlanningView({
           {REPLAN_UNAVAILABLE_MESSAGE}
         </div>
       )}
-      {/* Linha 1: Controles de Data e Navegação */}
-      <div className="flex min-h-7 items-start justify-between gap-2.5 border-b pb-1.5">
+      {/* Linha 1: Controles de Data e Navegação (2ª passada home compacta,
+          24/12/2026: pb-1 só embutido no "Foco de hoje") */}
+      <div className={cn("flex min-h-7 items-start justify-between gap-2.5 border-b", embedded ? "pb-1" : "pb-1.5")}>
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -814,7 +817,7 @@ export function DailyPlanningView({
               variant="outline"
               size="sm"
               onClick={handleGoToday}
-              className="h-8 hidden sm:flex"
+              className="h-8 max-md:h-10 hidden sm:flex"
             >
               Hoje
             </Button>
@@ -854,7 +857,7 @@ export function DailyPlanningView({
               variant="ghost"
               size="sm"
               onClick={() => setShowPendencies((v) => !v)}
-              className="h-7 px-2.5 text-xs font-semibold text-primary rounded-lg cursor-pointer"
+              className="h-7 max-md:min-h-10 px-2.5 text-xs font-semibold text-primary rounded-lg cursor-pointer"
             >
               {showPendencies ? "Ocultar alterações" : "Ver alterações"}
             </Button>
@@ -864,7 +867,7 @@ export function DailyPlanningView({
                 size="sm"
                 onClick={() => handleUndo(lastEvent.id)}
                 disabled={busy}
-                className="h-7 px-2.5 text-xs font-semibold text-muted-foreground rounded-lg cursor-pointer"
+                className="h-7 max-md:min-h-10 px-2.5 text-xs font-semibold text-muted-foreground rounded-lg cursor-pointer"
               >
                 <Undo2 className="w-3 h-3 mr-1" /> Desfazer
               </Button>
@@ -904,7 +907,7 @@ export function DailyPlanningView({
                     variant="outline"
                     size="sm"
                     onClick={() => handleKeepInPlan(p)}
-                    className="h-7 px-2 text-xs font-semibold text-muted-foreground border-border/60 hover:bg-muted/50 rounded-lg cursor-pointer"
+                    className="h-7 max-md:min-h-10 px-2 text-xs font-semibold text-muted-foreground border-border/60 hover:bg-muted/50 rounded-lg cursor-pointer"
                   >
                     Manter no planejamento
                   </Button>
@@ -913,7 +916,7 @@ export function DailyPlanningView({
                     size="sm"
                     onClick={() => setPendingToPull(p)}
                     disabled={pullingPending}
-                    className="h-7 px-2.5 text-xs cursor-pointer"
+                    className="h-7 max-md:min-h-10 px-2.5 text-xs cursor-pointer"
                   >
                     Puxar para hoje
                   </Button>
@@ -923,7 +926,7 @@ export function DailyPlanningView({
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1">
-            <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground cursor-pointer">
+            <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground cursor-pointer max-md:min-h-10">
               <input
                 type="checkbox"
                 checked={replanInfo?.enabled ?? true}
@@ -937,7 +940,7 @@ export function DailyPlanningView({
                 size="sm"
                 onClick={() => void handleManualReplan()}
                 disabled={busy || replanInfo?.replanPaused}
-                className="h-8 px-3 text-xs rounded-lg cursor-pointer"
+                className="h-8 max-md:min-h-10 px-3 text-xs rounded-lg cursor-pointer"
               >
                 <RefreshCw className={`w-3 h-3 mr-1 ${busy ? "animate-spin" : ""}`} />
                 {replanInfo?.replanPaused ? "Pausado" : "Recalcular cronograma"}
@@ -955,7 +958,7 @@ export function DailyPlanningView({
           <span className="text-xs text-muted-foreground truncate">
             {periodGoal?.goalSource === "suggested" ? "Meta sugerida" : "Meta"}
           </span>
-          <span className="text-[15px] leading-5 font-semibold text-foreground tabular-nums truncate mt-0.5">
+          <span className={cn("text-[15px] font-semibold text-foreground tabular-nums truncate", embedded ? "leading-[18px]" : "leading-5 mt-0.5")}>
             {periodGoal ? formatMinutes(periodGoal.goalMinutes) : "—"}
           </span>
         </div>
@@ -965,7 +968,7 @@ export function DailyPlanningView({
           <span className="text-xs text-muted-foreground truncate">
             Estudado
           </span>
-          <span className="text-[15px] leading-5 font-semibold text-primary tabular-nums truncate mt-0.5">
+          <span className={cn("text-[15px] font-semibold text-primary tabular-nums truncate", embedded ? "leading-[18px]" : "leading-5 mt-0.5")}>
             {periodGoal
               ? formatMinutes(periodGoal.studiedMinutes)
               : loadingGoal
@@ -979,7 +982,7 @@ export function DailyPlanningView({
           <span className="text-xs text-muted-foreground truncate">
             Falta
           </span>
-          <span className="text-[15px] leading-5 font-semibold text-foreground tabular-nums truncate mt-0.5">
+          <span className={cn("text-[15px] font-semibold text-foreground tabular-nums truncate", embedded ? "leading-[18px]" : "leading-5 mt-0.5")}>
             {periodGoal
               ? periodGoal.remainingMinutes <= 0
                 ? "Meta cumprida"
@@ -995,7 +998,7 @@ export function DailyPlanningView({
           <span className="text-xs text-muted-foreground truncate">
             Hoje
           </span>
-          <span className="text-[15px] leading-5 font-semibold text-foreground tabular-nums truncate mt-0.5">
+          <span className={cn("text-[15px] font-semibold text-foreground tabular-nums truncate", embedded ? "leading-[18px]" : "leading-5 mt-0.5")}>
             {formatMinutes(totalMinutes)}
           </span>
         </div>
@@ -1030,7 +1033,8 @@ export function DailyPlanningView({
             )}
           </div>
           <span className={cn(
-            "text-[15px] leading-5 font-semibold tabular-nums truncate mt-0.5",
+            "text-[15px] font-semibold tabular-nums truncate",
+            embedded ? "leading-[18px]" : "leading-5 mt-0.5",
             (replanInfo?.totalPendingMinutes ?? 0) > 0 ? "text-destructive" : "text-foreground",
           )}>
             {pendingLabel}
@@ -1039,9 +1043,9 @@ export function DailyPlanningView({
       </div>
 
       {/* Linha 3: Cronograma do Dia */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between border-b pb-1">
-          <h3 className="text-[13px] font-semibold text-foreground">
+      <div className={cn(embedded ? "space-y-1" : "space-y-1.5")}>
+        <div className={cn("flex items-center justify-between border-b", embedded ? "pb-0.5" : "pb-1")}>
+          <h3 className="text-[13px] leading-[17px] font-semibold text-foreground">
             Cronograma do dia
           </h3>
           <span className="text-xs text-muted-foreground tabular-nums">
@@ -1086,7 +1090,7 @@ export function DailyPlanningView({
               return (
                 <div
                   key={task.id}
-                  className="flex flex-col gap-1 py-1.5 px-1 hover:bg-muted/30 transition-colors"
+                  className={cn("flex flex-col gap-1 px-1 hover:bg-muted/30 transition-colors", embedded ? "py-1" : "py-1.5")}
                 >
                   {/* Header: color bar + discipline + time slot + badges */}
                   <div className="flex items-start gap-2.5">
@@ -1131,7 +1135,7 @@ export function DailyPlanningView({
                           {/* Linhas 2-4 (V2.5 compacto): nome da disciplina + progresso + "faltam" na mesma linha */}
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
                             <h4
-                              className="text-[13px] font-semibold text-foreground truncate max-w-full"
+                              className="text-[13px] leading-[17px] font-semibold text-foreground truncate max-w-full"
                               title={task.disciplineName}
                             >
                               {task.disciplineName}
@@ -1178,7 +1182,7 @@ export function DailyPlanningView({
                                 )
                               }}
                               size="sm"
-                              className="h-8 w-24 px-0 text-xs cursor-pointer justify-center sm:w-[110px] [&_svg]:size-3.5"
+                              className="h-8 max-md:min-h-10 w-24 px-0 text-xs cursor-pointer justify-center sm:w-[110px] [&_svg]:size-3.5"
                             >
                               <PlayCircle className="w-3.5 h-3.5 mr-1" />
                               {task.studiedMinutes > 0 ? "Continuar" : "Iniciar"}
@@ -1188,7 +1192,7 @@ export function DailyPlanningView({
                                 variant="outline"
                                 size="sm"
                                 onClick={() => setBlockToClose(task)}
-                                className="h-8 w-24 sm:w-[110px] px-0 text-xs cursor-pointer justify-center [&_svg]:size-3.5"
+                                className="h-8 max-md:min-h-10 w-24 sm:w-[110px] px-0 text-xs cursor-pointer justify-center [&_svg]:size-3.5"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                                 Concluir

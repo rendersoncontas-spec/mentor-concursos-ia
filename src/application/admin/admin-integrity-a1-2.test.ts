@@ -100,15 +100,13 @@ describe("A1.2 audit 20-24: sem sucesso falso", () => {
     assert.match(body, /best-effort/)
   })
 
-  it("comportamental: audit grava actor/target/action com prefixo SUPPORT_", async () => {
+  it("comportamental: audit grava target/action com prefixo SUPPORT_ via RPC", async () => {
     const writes: Record<string, unknown>[] = []
     const fake = {
-      from: (_t: string) => ({
-        insert: (row: Record<string, unknown>) => {
-          writes.push(row)
-          return Promise.resolve({ data: null, error: null })
-        },
-      }),
+      rpc: (_name: string, args: { p_entries: Record<string, unknown>[] }) => {
+        writes.push(...args.p_entries)
+        return Promise.resolve({ data: null, error: null })
+      },
     } as never
     await auditSupportAction(fake, {
       supportSessionId: "s1",
@@ -120,7 +118,6 @@ describe("A1.2 audit 20-24: sem sucesso falso", () => {
     })
     assert.equal(writes.length, 1)
     assert.deepEqual(writes[0], {
-      actor_user_id: "m1",
       target_user_id: "t1",
       action: "SUPPORT_DELETE_CYCLE",
       metadata: { supportSessionId: "s1", resource: "c1", result: "success" },
@@ -129,9 +126,7 @@ describe("A1.2 audit 20-24: sem sucesso falso", () => {
 
   it("comportamental A0 item 3: falha do audit bloqueia o chamador (sem trilha, sem suporte)", async () => {
     const fake = {
-      from: (_t: string) => ({
-        insert: () => Promise.reject(new Error("db fora")),
-      }),
+      rpc: () => Promise.reject(new Error("db fora")),
     } as never
     await assert.rejects(
       auditSupportAction(fake, {

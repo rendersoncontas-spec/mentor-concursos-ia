@@ -40,6 +40,16 @@
  *    PLAN_MASTER_4_WEEKS: quebrar a sequência não re-bloqueia medalha de
  *    constância mesmo antes da tabela de desbloqueios existir. Texto de
  *    "sequência atual" usa `streak`; progresso da medalha usa o recorde.
+ *
+ * 5. VALIDAÇÃO NO BANCO (ideia 7, migração
+ *    20261224_conquistas_validacao_fatos.sql, depois da banco_vivo). A RPC
+ *    `record_achievement_unlocks` recalcula os fatos no SQL com as mesmas
+ *    fórmulas daqui e só grava id que atinge o limiar; id sem fato é
+ *    filtrado silenciosamente (não grava nem retorna, sem derrubar o lote)
+ *    e id já persistido retorna sem revalidar. REPLAN_* nunca grava (fato
+ *    0). Como a lista da tela é derivação ∪ persistidos, um id filtrado
+ *    continua aparecendo pela derivação atual — só não ganha permanência
+ *    até o fato existir no banco.
  */
 
 import {
