@@ -148,7 +148,9 @@ describe("frente C — wiring header/modal sem cache de foto", () => {
 
   it("preview de iniciais usa initialsForName, sem nome[0]+sobrenome[0]", () => {
     assert.match(modal, /import \{ initialsForName \} from "@\/lib\/initials"/)
-    assert.match(modal, /initialsForName\(\[nome, sobrenome\]\.filter\(Boolean\)\.join\(" "\)\)/)
+    // Fase 3E: iniciais do nome já padronizado (displayName)
+    assert.match(modal, /initialsForName\(displayName\)/)
+    assert.match(modal, /formatDisplayName\(\[nome, sobrenome\]\.filter\(Boolean\)\.join\(" "\)\)/)
     assert.doesNotMatch(modal, /nome\?\.\[0\]/)
     assert.doesNotMatch(modal, /sobrenome\?\.\[0\]/)
   })

@@ -21,6 +21,10 @@ import {
   type TopicCoverage,
 } from "@/application/edital/edital-topics"
 import {
+  aggregateEditalStudyStats,
+  type EditalDisciplineStudyStats,
+} from "@/application/edital/edital-study-stats"
+import {
   type DisciplineStatus,
   type EditalDisciplineNode,
   type EditalTree,
@@ -766,4 +770,110 @@ export async function getDisciplinesPageData(
     },
     disciplines: disciplineCards,
   }
+}
+
+/**
+ * Fase 3C — questões/sessões/último estudo reais de cada disciplina do
+ * Edital, do histórico global (mesma fonte e mesma conta dos cartões de
+ * Disciplinas: `question_attempts` + metadata de `study_history`, alias
+ * e canônica juntos). Os tópicos continuam os do concurso ativo (P0);
+ * a linha do tópico só recebe sessões atribuíveis a ele.
+ *
+ * `null` = a leitura falhou. A tela mostra "indisponível" nesse caso —
+ * nunca os zeros gravados no JSON dos tópicos como se fossem o
+ * histórico (era o defeito: Edital zerado contra 10 questões em
+ * Disciplinas). Sem disciplinas, `{}` sem ir ao banco.
+ */
+export async function getEditalStudyStatsForUser(
+  supabase: SupabaseClient,
+  userId: string,
+  disciplines: readonly UserEditalDiscipline[],
+  targetId?: string | null,
+): Promise<Record<string, EditalDisciplineStudyStats> | null> {
+  if (disciplines.length === 0) return {}
+
+  // Leituras paginadas como em getDisciplinesPageData (PostgREST corta
+  // em 1.000 linhas; o histórico já passa disso).
+  const [attemptsResult, historyResult] = await Promise.all([
+    fetchAllRowsPaged<{
+      id: string
+      correct: boolean
+      answered_at: string | null
+      created_at: string | null
+      questions?: { discipline_id?: string } | Array<{ discipline_id?: string }>
+    }>(
+      (withCount) =>
+        supabase
+          .from("question_attempts")
+          .select(
+            "id, correct, answered_at, created_at, questions!inner ( discipline_id )",
+            countOption(withCount),
+          )
+          .eq("user_id", userId),
+      [{ column: "id", ascending: true }],
+    ),
+    fetchAllRowsPaged<{
+      id: string
+      discipline_id: string | null
+      started_at: string | null
+      metadata: Record<string, unknown> | null
+    }>(
+      (withCount) =>
+        supabase
+          .from("study_history")
+          .select("id, discipline_id, started_at, metadata", countOption(withCount))
+          .eq("user_id", userId),
+      [{ column: "id", ascending: true }],
+    ),
+  ])
+
+  if (attemptsResult.error || historyResult.error) {
+    console.error(
+      "[EDITAL] Histórico indisponível para questões/sessões:",
+      attemptsResult.error ?? historyResult.error,
+    )
+    return null
+  }
+
+  const attempts = (attemptsResult.data ?? []).map((a) => ({
+    disciplineId:
+      (Array.isArray(a.questions) ? a.questions[0]?.discipline_id : a.questions?.discipline_id) ??
+      null,
+    correct: a.correct,
+    answeredAt: a.answered_at ?? a.created_at ?? null,
+  }))
+  const sessions = (historyResult.data ?? []).map((h) => ({
+    disciplineId: h.discipline_id,
+    startedAt: h.started_at,
+    metadata: h.metadata,
+  }))
+
+  // A1: alias e canônica são a mesma disciplina também no Edital (o
+  // histórico gravado no alias conta na linha da canônica, como no
+  // cartão de Disciplinas). Falha na identidade não derruba a página:
+  // cada id vira a própria identidade, como nas outras telas.
+  const identityResult = await loadDisciplineIdentity(
+    supabase,
+    userId,
+    [
+      ...disciplines.map((d) => d.disciplineId),
+      ...attempts.map((a) => a.disciplineId).filter((id): id is string => !!id),
+      ...sessions.map((s) => s.disciplineId).filter((id): id is string => !!id),
+    ],
+    { targetId: targetId ?? null },
+  )
+  if (identityResult.error) {
+    console.error("[EDITAL] Identidade indisponível:", identityResult.error)
+  }
+  const identity = identityResult.error ? EMPTY_DISCIPLINE_IDENTITY : identityResult.data
+
+  return aggregateEditalStudyStats({
+    disciplines: disciplines.map((d) => ({
+      disciplineId: d.disciplineId,
+      topics: d.topics.map((t) => ({ id: t.id, title: t.title })),
+    })),
+    attempts,
+    sessions,
+    canonicalize: (disciplineId) => canonicalIdOf(identity, disciplineId),
+  })
 }

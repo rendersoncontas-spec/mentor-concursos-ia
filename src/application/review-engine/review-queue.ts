@@ -7,7 +7,13 @@
 // ============================================================================
 
 import { getDayInSaoPaulo } from "@/lib/sao-paulo"
-import type { ReviewBucket, ReviewItemView, ReviewRetention } from "@/domain/reviews/models"
+import {
+  REVIEW_BUCKET_LABEL,
+  type ReviewBucket,
+  type ReviewCounts,
+  type ReviewItemView,
+  type ReviewRetention,
+} from "@/domain/reviews/models"
 
 /**
  * Onde o item cai, comparando DIAS no fuso de São Paulo (um item que vence
@@ -115,4 +121,48 @@ export function retentionFromGrades(grades: number[]): ReviewRetention {
 /** Rótulo do item numa lista: subtópico mostra o tópico pai. */
 export function reviewItemLabel(item: Pick<ReviewItemView, "title" | "parentTitle">): string {
   return item.parentTitle ? `${item.parentTitle} › ${item.title}` : item.title
+}
+
+/**
+ * Fase 3D — número do cartão "Novas" (nunca revisadas): inclui a nova
+ * atrasada (`newDueNow`). Resposta antiga sem o campo cai em `newItems`
+ * (só as que vencem hoje), nunca inventa contagem.
+ */
+export function newReviewCount(
+  counts: Pick<ReviewCounts, "newItems" | "newDueNow">,
+): number {
+  return counts.newDueNow ?? counts.newItems
+}
+
+/**
+ * Rótulo de vencimento da linha da fila: item vencido é "Atrasada" mesmo
+ * quando o estado é "Novo" — a data manda no rótulo, não o estado.
+ */
+export function reviewDueBucketLabel(
+  item: { dueAt: string; reps: number },
+  todayKey: string,
+): string {
+  return REVIEW_BUCKET_LABEL[reviewBucketOf(item.dueAt, item.reps, todayKey)]
+}
+
+/**
+ * Frase honesta do resumo da fila: vencida é atrasada, não "para hoje".
+ * Só chama de "hoje" o que vence hoje; com atrasadas, diz "agora" e
+ * quantas estão atrasadas.
+ */
+export function reviewQueueSummaryText(input: {
+  dueTotal: number
+  overdue: number
+  nextDueLabel: string | null
+}): string {
+  const { dueTotal, overdue, nextDueLabel } = input
+  if (dueTotal > 0) {
+    const items = `${dueTotal} ${dueTotal === 1 ? "item" : "itens"}`
+    if (overdue > 0) {
+      return `${items} para revisar agora, ${overdue} ${overdue === 1 ? "atrasada" : "atrasadas"}.`
+    }
+    return `${items} para revisar hoje.`
+  }
+  if (nextDueLabel) return `Nada para hoje. Próxima revisão: ${nextDueLabel}.`
+  return "Você não tem revisões agendadas."
 }

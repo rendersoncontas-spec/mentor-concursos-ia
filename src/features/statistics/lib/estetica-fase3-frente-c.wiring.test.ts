@@ -149,7 +149,8 @@ describe("frente C — decimais pt-BR", () => {
 
     const edital = readSource("src/features/edital/components/edital-accordion.tsx")
     assert.match(edital, /overallProgressPercentage\.toLocaleString\("pt-BR"/)
-    assert.match(edital, /topic\.accuracy\.toLocaleString\("pt-BR"/)
+    // Fase 3C: o percentual gravado é clampado antes de formatar.
+    assert.match(edital, /storedAccuracy\.toLocaleString\("pt-BR"/)
   })
 })
 

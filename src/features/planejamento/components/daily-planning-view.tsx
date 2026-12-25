@@ -42,6 +42,13 @@ import {
   isShiftDayForScale,
   LS_SHIFT_ANCHOR_DATE,
 } from "@/features/planejamento/lib/planning-form"
+import {
+  LEGACY_PLAN_LABEL,
+  isReplanCacheCurrent,
+  pendingMinutesTotal,
+  resolveDailyEmptyKind,
+  saoPauloTodayKey,
+} from "@/features/planejamento/lib/fase3a-numeros-honestos"
 import { REPLAN_UNAVAILABLE_MESSAGE } from "@/features/planejamento/lib/study-plan-shared"
 import { pluralize, pluralWord } from "@/lib/plural"
 import { usePlanningActionsRef } from "@/features/planejamento/planning-actions"
@@ -57,6 +64,8 @@ interface DailyPlanningViewProps {
   onSwitchToCiclo?: () => void
   embedded?: boolean
   className?: string
+  /** Fase 3a item 4: plano legado sem vínculo — rotulado, nunca "do concurso atual". */
+  isLegacyPlan?: boolean
 }
 
 interface DayTask {
@@ -97,6 +106,7 @@ export function DailyPlanningView({
   onSwitchToCiclo,
   embedded = false,
   className,
+  isLegacyPlan = false,
 }: DailyPlanningViewProps) {
   const router = useRouter()
   const planningRef = usePlanningActionsRef()
@@ -158,19 +168,30 @@ export function DailyPlanningView({
   // ───────────────────────────────────────────────────────────────────────
   // REPLANEJAMENTO ADAPTATIVO: informações da janela ajustada + pendências (com SWR cache)
   // ───────────────────────────────────────────────────────────────────────
+  // Fase 3a item 4: cache só semeia no mesmo dia (America/Sao_Paulo) em
+  // que foi gravado — cache de outra visita/dia não mostra pendência nem
+  // blocos velhos. E a pendência do cache não é exibida até a leitura
+  // fresca confirmar (replanConfirmed): visita nova mostra "—" e depois
+  // o valor único, nunca um número anterior piscando.
   const [replanInfo, setReplanInfo] = useState<ReplanInfoPayload | null>(() => {
     if (typeof window === "undefined") return null
     try {
       const cached = localStorage.getItem("mentor_replan_info_cache")
-      return cached ? (JSON.parse(cached) as ReplanInfoPayload) : null
+      if (!cached) return null
+      const parsed = JSON.parse(cached) as ReplanInfoPayload
+      return isReplanCacheCurrent(parsed, saoPauloTodayKey()) ? parsed : null
     } catch {
       return null
     }
   })
+  const [replanConfirmed, setReplanConfirmed] = useState(false)
   const [loadingReplan, setLoadingReplan] = useState<boolean>(() => {
     if (typeof window === "undefined") return true
     try {
-      return !localStorage.getItem("mentor_replan_info_cache")
+      const cached = localStorage.getItem("mentor_replan_info_cache")
+      if (!cached) return true
+      const parsed = JSON.parse(cached) as ReplanInfoPayload
+      return !isReplanCacheCurrent(parsed, saoPauloTodayKey())
     } catch {
       return true
     }
@@ -231,6 +252,7 @@ export function DailyPlanningView({
         const res = await planningRef.current.getReplanInfoAction(availability)
         if (res.data) {
           setReplanInfo(res.data)
+          setReplanConfirmed(true)
           setReplanError(false)
           try {
             localStorage.setItem("mentor_replan_info_cache", JSON.stringify(res.data))
@@ -239,10 +261,13 @@ export function DailyPlanningView({
           }
         } else if (res.error) {
           // P1.1: erro explícito do servidor — não confundir com "sem plano".
+          // Com aviso na tela, o último valor conhecido pode aparecer.
+          setReplanConfirmed(true)
           setReplanError(true)
         }
       } catch {
         // P1.1: falha de rede — mantém último valor exibido + aviso discreto.
+        setReplanConfirmed(true)
         setReplanError(true)
       } finally {
         setLoadingReplan(false)
@@ -517,14 +542,10 @@ export function DailyPlanningView({
   const dayBlocks: PlannedBlockForView[] = (() => {
     if (blocks.length === 0 && !replanInfo?.hasPlan) return []
 
-    if (scheduleMode !== "normal" && isShiftDay(dateNum)) {
-      return []
-    }
-
-    if (!studyDays.includes(currentDayId)) {
-      return []
-    }
-
+    // Fase 3a item 4: bloco agendado pelo servidor para o dia (inclusive
+    // pendência redistribuída) vence o filtro local de plantão/descanso.
+    // Antes o filtro local escondia o bloco e a tela dizia "descanso"
+    // ao lado de pendência do dia. Descanso/plantão só sem bloco do dia.
     const serverBlocks = replanInfo?.dailyBlocks[selectedDateStr]
     if (serverBlocks && serverBlocks.length > 0) {
       return serverBlocks.map((b) => ({
@@ -667,18 +688,27 @@ export function DailyPlanningView({
 
   const totalMinutes = dayBlocks.reduce((acc, b) => acc + b.durationMinutes, 0)
 
+  // Fase 3a item 4: fonte única da pendência — soma por disciplina do
+  // payload confirmado. Banner, métrica/botão e painel leem ESTE valor;
+  // nem o totalPendingMinutes solto nem o pending_minutes histórico do
+  // último evento entram na conta. Antes da confirmação, "—".
+  const pendingMinutes =
+    replanConfirmed && replanInfo && !replanInfo.sanityInvalid
+      ? pendingMinutesTotal(replanInfo.pendingByDiscipline)
+      : 0
   const pendingLabel = (() => {
-    if (!replanInfo) return "—"
+    if (!replanInfo || !replanConfirmed) return "—"
     if (replanInfo.sanityInvalid) return "em análise"
-    return formatMinutes(replanInfo.totalPendingMinutes)
+    return formatMinutes(pendingMinutes)
   })()
 
   const hasAdjustments = scheduledTasks.some((t) => t.origin !== "BASE")
   const lastEvent = replanInfo?.lastEvent
   const showBanner =
+    replanConfirmed &&
     lastEvent && !lastEvent.revertedAt && !replanInfo?.replanPaused && !replanInfo?.sanityInvalid
   const showPendencyPanel =
-    (replanInfo?.totalPendingMinutes ?? 0) > 0 &&
+    pendingMinutes > 0 &&
     showPendencies &&
     !replanInfo?.sanityInvalid
 
@@ -688,8 +718,17 @@ export function DailyPlanningView({
   const isDutyDay = scheduleMode !== "normal" && isShiftDay(dateNum)
 
   const renderEmptyState = () => {
-    if (blocks.length > 0) {
-      if (isDutyDay) {
+    // Fase 3a item 4: descanso/plantão só sem bloco do servidor no dia;
+    // com pendência anterior, o texto diz isso em vez de contradizer a
+    // métrica de pendências.
+    const emptyKind = resolveDailyEmptyKind({
+      serverBlockCount: dayBlocks.length,
+      isDutyDay,
+      isStudyDay: studyDays.includes(currentDayId),
+      hasCycleBlocks: blocks.length > 0 || replanInfo?.hasPlan === true,
+    })
+    if (emptyKind === "plantao" || emptyKind === "descanso") {
+      if (emptyKind === "plantao") {
         return (
           <div className={cn("text-center", embedded ? "py-5 space-y-2" : "py-12 space-y-4")}>
             <Coffee aria-hidden className="w-4 h-4 mx-auto text-muted-foreground/70" />
@@ -698,6 +737,8 @@ export function DailyPlanningView({
               <p className="text-[13px] text-muted-foreground leading-relaxed">
                 Pela sua escala, hoje é dia de trabalho: os blocos foram
                 remanejados para os dias de folga. Bom plantão!
+                {pendingMinutes > 0 &&
+                  ` Há ${formatMinutes(pendingMinutes)} de pendências de dias anteriores.`}
               </p>
             </div>
             {onSwitchToCiclo && (
@@ -721,6 +762,8 @@ export function DailyPlanningView({
             <p className="text-[13px] text-muted-foreground leading-relaxed">
               Seu planejamento não tem matérias agendadas para este dia.
               Use o tempo para descansar ou fazer revisões livres.
+              {pendingMinutes > 0 &&
+                ` Há ${formatMinutes(pendingMinutes)} de pendências de dias anteriores, redistribuídas para os próximos dias de estudo.`}
             </p>
           </div>
           {onSwitchToCiclo && (
@@ -799,6 +842,11 @@ export function DailyPlanningView({
                 <RefreshCw className="w-3 h-3" /> Ajustado devido às pendências de ontem
               </p>
             )}
+            {isLegacyPlan && (
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-400 mt-0.5">
+                {LEGACY_PLAN_LABEL} — não é o plano do concurso atual
+              </p>
+            )}
           </div>
         </div>
 
@@ -850,7 +898,7 @@ export function DailyPlanningView({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-l-2 border-primary bg-primary/5 px-3 py-2">
           <p className="text-xs font-semibold text-primary flex items-center gap-1.5">
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-            Cronograma reajustado — {lastEvent.message}
+            Cronograma reajustado — pendências atuais: {formatMinutes(pendingMinutes)}
           </p>
           <div className="flex items-center gap-2 shrink-0">
             <Button
@@ -884,7 +932,7 @@ export function DailyPlanningView({
               <AlertTriangle className="w-3.5 h-3.5" /> Pendências de estudos anteriores
             </h4>
             <span className="text-xs font-semibold text-amber-700 tabular-nums">
-              Total: {formatMinutes(replanInfo?.totalPendingMinutes ?? 0)}
+              Total: {formatMinutes(pendingMinutes)}
             </span>
           </div>
 
@@ -1005,19 +1053,19 @@ export function DailyPlanningView({
 
         {/* Pendências */}
         <div
-          role={(replanInfo?.totalPendingMinutes ?? 0) > 0 ? "button" : undefined}
+          role={pendingMinutes > 0 ? "button" : undefined}
           onClick={() => {
-            if ((replanInfo?.totalPendingMinutes ?? 0) > 0) {
+            if (pendingMinutes > 0) {
               setShowPendencies((v) => !v)
             }
           }}
           className={cn(
             "col-span-2 flex min-w-0 flex-col px-3 py-2 transition-colors sm:col-span-1",
-            (replanInfo?.totalPendingMinutes ?? 0) > 0 &&
+            pendingMinutes > 0 &&
               "cursor-pointer hover:bg-muted/60",
           )}
           title={
-            (replanInfo?.totalPendingMinutes ?? 0) > 0
+            pendingMinutes > 0
               ? showPendencies
                 ? "Clique para ocultar detalhes"
                 : "Clique para ver detalhes das pendências"
@@ -1028,14 +1076,14 @@ export function DailyPlanningView({
             <span className="text-xs text-muted-foreground truncate">
               Pendências
             </span>
-            {(replanInfo?.totalPendingMinutes ?? 0) > 0 && (
+            {pendingMinutes > 0 && (
               <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0" />
             )}
           </div>
           <span className={cn(
             "text-[15px] font-semibold tabular-nums truncate",
             embedded ? "leading-[18px]" : "leading-5 mt-0.5",
-            (replanInfo?.totalPendingMinutes ?? 0) > 0 ? "text-destructive" : "text-foreground",
+            pendingMinutes > 0 ? "text-destructive" : "text-foreground",
           )}>
             {pendingLabel}
           </span>

@@ -30,7 +30,7 @@ import {
 } from "@/domain/disciplines/discipline-identity"
 import {
   buildEvolutionPoints,
-  buildSubjectAnalysis,
+  buildSubjectBreakdown,
   buildSubjectWeightedContributions,
   computePanelStats,
   computeWeightedPanelStats,
@@ -306,7 +306,11 @@ export function SimuladosView() {
         trendMessage: stats.trendMessage,
       }
   const formatEvolutionPct = isWeightedMetric ? pctWeighted : pct
-  const subjectAnalysis = useMemo(() => buildSubjectAnalysis(filteredAnalysisRecords), [filteredAnalysisRecords])
+  // Fase 3B (item 5-parcial): o detalhamento soma o total — o resíduo sem
+  // matéria entra rotulado em subjectBreakdown.undetailed, fora dos gargalos.
+  const subjectBreakdown = useMemo(() => buildSubjectBreakdown(filteredAnalysisRecords), [filteredAnalysisRecords])
+  const subjectAnalysis = subjectBreakdown.subjects
+  const undetailedBreakdown = subjectBreakdown.undetailed
   const bottlenecks = useMemo(
     () => findBottlenecks(subjectAnalysis, stats.averageAccuracy),
     [subjectAnalysis, stats.averageAccuracy],
@@ -430,6 +434,7 @@ export function SimuladosView() {
           <MetricStat
             label="Média de acertos"
             value={stats.averageAccuracy !== null ? `${Math.round(stats.averageAccuracy)}%` : "—"}
+            hint={stats.totalQuestions > 0 ? `${stats.totalCorrect}/${stats.totalQuestions} acertos` : undefined}
           />
           <MetricStat
             label="Melhor desempenho"
@@ -741,16 +746,36 @@ export function SimuladosView() {
           {/* EVOLUÇÃO POR MATÉRIA — G2.10: cada matéria abre o próprio histórico
               (só os simulados em que ela aparece) com média, primeiro, último,
               melhor, pior e tendência quando há dados suficientes. */}
-          {subjectAnalysis.length > 0 && (
+          {(subjectAnalysis.length > 0 || subjectBreakdown.undetailed) && (
             <div className="rounded-xl border bg-card overflow-hidden">
               <div className="p-4 border-b bg-card">
                 <h3 className="text-[13px] font-semibold text-foreground">Desempenho por matéria</h3>
-                <p className="text-xs text-muted-foreground mt-0.5">Da pior para a melhor média. Toque para ver a evolução.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Da pior para a melhor média. Toque para ver a evolução.{" "}
+                  {`Soma do detalhamento: ${subjectBreakdown.detailedCorrect + (subjectBreakdown.undetailed?.totalCorrect ?? 0)}/${subjectBreakdown.totalCorrect} acertos · ${subjectBreakdown.detailedQuestions + (subjectBreakdown.undetailed?.totalQuestions ?? 0)}/${subjectBreakdown.totalQuestions} questões.`}
+                </p>
               </div>
               <ul className="divide-y divide-border">
                 {subjectAnalysis.map((s) => (
                   <SubjectEvolutionRow key={s.disciplineId ?? s.disciplineName} subject={s} />
                 ))}
+                {undetailedBreakdown && (
+                  <li className="px-4 py-3 flex items-center justify-between gap-3 bg-muted/20">
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold text-muted-foreground truncate">
+                        {undetailedBreakdown.disciplineName}
+                      </span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        {undetailedBreakdown.totalCorrect}/{undetailedBreakdown.totalQuestions}{" "}
+                        {pluralWord(undetailedBreakdown.totalQuestions, "questão", "questões")} ·{" "}
+                        {pluralize(undetailedBreakdown.simuladosCount, "simulado", "simulados")} sem detalhamento completo · não entra no ranking de matérias
+                      </span>
+                    </span>
+                    <span className={cn("text-sm font-semibold tabular-nums shrink-0", accuracyColor(undetailedBreakdown.accuracy))}>
+                      {pct(undetailedBreakdown.accuracy)}
+                    </span>
+                  </li>
+                )}
               </ul>
             </div>
           )}
@@ -773,9 +798,11 @@ export function SimuladosView() {
 function MetricStat({
   label,
   value,
+  hint,
 }: {
   label: string
   value: string
+  hint?: string | undefined
 }) {
   return (
     <div className="p-4 min-w-0">
@@ -787,6 +814,7 @@ function MetricStat({
       <span className="mt-1 metric-value text-2xl truncate block text-foreground" title={value}>
         {value}
       </span>
+      {hint && <span className="block truncate text-[11px] text-muted-foreground">{hint}</span>}
     </div>
   )
 }

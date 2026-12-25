@@ -30,9 +30,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { PROFILE_LOAD_ERROR_MESSAGE } from "@/features/ranking/lib/ranking-display"
+import {
+  PROFILE_LOAD_ERROR_MESSAGE,
+  formatRankingHoursLabel,
+} from "@/features/ranking/lib/ranking-display"
+import { displayableAvatarUrl } from "@/lib/avatar-display"
+import { formatDisplayName } from "@/lib/display-name"
 import { initialsForName } from "@/lib/initials"
-import { pluralize, pluralWord } from "@/lib/plural"
+import { formatCountPtBr, pluralize, pluralWord } from "@/lib/plural"
 
 interface PublicStudyProfileModalProps {
   userId: string | null
@@ -52,8 +57,9 @@ function formatMinutes(minutes: number): string {
   if (minutes <= 0) return "0min"
   if (minutes < 60) return `${minutes}min`
   const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return m === 0 ? `${h}h` : `${h}h ${m}min`
+  const m = Math.round(minutes % 60)
+  const grouped = h.toLocaleString("pt-BR", { maximumFractionDigits: 0 })
+  return m === 0 ? `${grouped}h` : `${grouped}h ${m}min`
 }
 
 function getRankBadgeClass(rank: number): string {
@@ -83,6 +89,7 @@ export function PublicStudyProfileModal({
   const [profile, setProfile] = useState<PublicStudyProfile | null>(null)
   const [fetchedForId, setFetchedForId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [failedAvatarSrc, setFailedAvatarSrc] = useState<string | null>(null)
 
   const isLoading = Boolean(open && userId && fetchedForId !== userId)
 
@@ -135,13 +142,14 @@ export function PublicStudyProfileModal({
   // vindos de prop antiga. Foto, quando aparece, é só a que a ação
   // devolveu (já validada) — nunca uma foto passada por prop, que
   // poderia ser antiga ou de outro tipo de avatar.
-  let displayName = initialName || "Estudante"
-  let initials = initialsForName(initialName || "")
+  // Fase 3E: mesmo nome padronizado do ranking/header/perfil.
+  let displayName = formatDisplayName(initialName)
+  let initials = initialsForName(displayName)
   let bgColor = initialBgColor || "bg-blue-600"
   if (currentProfile) {
-    displayName = currentProfile.name || "Estudante"
+    displayName = formatDisplayName(currentProfile.name)
     initials = currentProfile.name
-      ? initialsForName(currentProfile.name)
+      ? initialsForName(displayName)
       : currentProfile.initials || "ES"
     bgColor = currentProfile.bgColor || "bg-blue-600"
   }
@@ -150,7 +158,9 @@ export function PublicStudyProfileModal({
     initials = "ES"
     bgColor = "bg-slate-500"
   }
-  const avatarUrl = !isPrivate && currentProfile ? currentProfile.avatarUrl || null : null
+  // Fase 3E: foto genérica/silhueta ou quebrada cai para as iniciais.
+  const rawAvatarUrl = !isPrivate && currentProfile ? displayableAvatarUrl(currentProfile.avatarUrl) : null
+  const avatarUrl = rawAvatarUrl && failedAvatarSrc !== rawAvatarUrl ? rawAvatarUrl : null
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -170,6 +180,7 @@ export function PublicStudyProfileModal({
                       sizes="56px"
                       className="object-cover"
                       unoptimized
+                      onError={() => setFailedAvatarSrc(avatarUrl)}
                     />
                   </div>
                 ) : (
@@ -283,7 +294,7 @@ export function PublicStudyProfileModal({
                     </span>
                   </div>
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums">
-                    {currentProfile.stats?.formattedHours || "0min"}
+                    {formatRankingHoursLabel(currentProfile.stats?.formattedHours) || "0min"}
                   </p>
                   <span className="text-[11px] text-muted-foreground block">registrado</span>
                 </div>
@@ -317,7 +328,7 @@ export function PublicStudyProfileModal({
                     <span className="text-[11px] font-semibold">Questões</span>
                   </div>
                   <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums">
-                    {currentProfile.stats?.totalQuestions ?? 0}
+                    {formatCountPtBr(currentProfile.stats?.totalQuestions ?? 0)}
                   </p>
                   <span className="text-[11px] text-muted-foreground block">
                     {currentProfile.stats?.accuracyPercentage !== null &&

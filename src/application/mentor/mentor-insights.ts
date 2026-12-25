@@ -54,6 +54,11 @@ function pp(v: number): string {
   return `${sign}${txt} p.p.`
 }
 
+/** Nota na escala da prova, pt-BR sem zeros à toa (41, 41,5). */
+function scoreText(v: number): string {
+  return v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })
+}
+
 function brDate(key: string | null): string {
   if (!key) return "—"
   const [y, m, d] = key.slice(0, 10).split("-")
@@ -108,7 +113,8 @@ export function computeContextQuality(ctx: ContextWithoutDerived): ContextQualit
 
 export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
   const out: MentorInsight[] = []
-  const add = (i: Omit<MentorInsight, "id">) => out.push({ id: `${i.type}:${i.disciplineId ?? "all"}`, ...i })
+  const add = (i: Omit<MentorInsight, "id">, idSuffix?: string) =>
+    out.push({ id: `${i.type}:${idSuffix ?? i.disciplineId ?? "all"}`, ...i })
 
   if (ctx.contextQuality.level === "EMPTY") {
     add({
@@ -161,14 +167,49 @@ export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
 
   const sim = ctx.simulations
   if (sim.status === "OK" && sim.lastAccuracy !== null) {
+    // Fase 3B (item 3): ponderada/máxima/corte/CEBRASPE quando existirem —
+    // sem inventar nota quando o simulado só tem o percentual de acertos.
+    const w = sim.weighted ?? null
+    const parts: string[] = []
+    if (w && w.lastScore !== null && w.lastMaxScore !== null) {
+      parts.push(`nota ponderada ${scoreText(w.lastScore)} de ${scoreText(w.lastMaxScore)}`)
+    } else if (w && w.lastAccuracy !== null && w.hasWeightedSubjects) {
+      parts.push(`ponderada ${pct(w.lastAccuracy)}`)
+    }
+    if (w && w.lastCutoffScore !== null && w.lastScore !== null) {
+      const diff = Math.round((w.lastScore - w.lastCutoffScore) * 100) / 100
+      if (diff > 0) parts.push(`corte ${scoreText(w.lastCutoffScore)}, acima por ${scoreText(diff)}`)
+      else if (diff < 0) parts.push(`corte ${scoreText(w.lastCutoffScore)}, abaixo por ${scoreText(-diff)}`)
+      else parts.push(`corte ${scoreText(w.lastCutoffScore)}, no corte`)
+    } else if (w && w.lastCutoffAccuracy !== null) {
+      parts.push(`corte em ${pct(w.lastCutoffAccuracy)} da máxima`)
+    }
+    if (w && w.lastScoringRule === "CEBRASPE" && w.lastNetAccuracy !== null) {
+      parts.push(`CEBRASPE: líquido ${pct(w.lastNetAccuracy)}`)
+    }
     add({
       type: "LAST_SIMULADO",
       priority: "LOW",
       disciplineId: null,
       disciplineName: null,
       period: period("all_time", ctx),
-      evidence: { lastAccuracy: sim.lastAccuracy, lastDate: sim.lastDate, simulados: sim.count },
-      message: `Seu último simulado foi ${pct(sim.lastAccuracy)} (${brDate(sim.lastDate)}).`,
+      evidence: {
+        lastAccuracy: sim.lastAccuracy,
+        lastDate: sim.lastDate,
+        simulados: sim.count,
+        averageAccuracy: sim.averageAccuracy,
+        totalCorrect: sim.totalCorrect ?? null,
+        totalQuestions: sim.totalQuestions ?? null,
+        weightedAverageAccuracy: w?.averageAccuracy ?? null,
+        lastWeightedAccuracy: w?.lastAccuracy ?? null,
+        lastWeightedScore: w?.lastScore ?? null,
+        lastMaxScore: w?.lastMaxScore ?? null,
+        lastCutoffScore: w?.lastCutoffScore ?? null,
+        lastCutoffAccuracy: w?.lastCutoffAccuracy ?? null,
+        lastScoringRule: w?.lastScoringRule ?? null,
+        lastNetAccuracy: w?.lastNetAccuracy ?? null,
+      },
+      message: `Seu último simulado foi ${pct(sim.lastAccuracy)} (${brDate(sim.lastDate)})${parts.length > 0 ? ` — ${parts.join("; ")}` : ""}.`,
     })
   }
   if (sim.status === "OK" && (sim.count ?? 0) >= MIN_SIMULADOS_FOR_EVOLUTION && sim.firstToLastPp !== null && sim.firstAccuracy !== null && sim.lastAccuracy !== null) {
@@ -267,6 +308,45 @@ export function buildMentorInsights(ctx: ContextForInsights): MentorInsight[] {
         ? `Nesta semana: ${formatDurationRaw(g.realized)} de ${formatDurationRaw(g.target)} da meta (faltam ${formatDurationRaw(-g.difference)}).`
         : `Nesta semana: ${formatDurationRaw(g.realized)}, acima da meta de ${formatDurationRaw(g.target)}.`,
     })
+  }
+
+  // Fase 3B (item 3): metas reais de questões/dias (100/6) também viram
+  // fato — antes eram descartadas por coincidirem com o padrão do banco.
+  const gq = ctx.goals.weeklyQuestions
+  if (gq) {
+    add(
+      {
+        type: "GOAL_PROGRESS",
+        priority: "LOW",
+        disciplineId: null,
+        disciplineName: null,
+        period: period("current_week", ctx),
+        evidence: { unit: "questions", target: gq.target, realized: gq.realized, difference: gq.difference },
+        message:
+          gq.realized < gq.target
+            ? `Questões nesta semana: ${gq.realized} de ${gq.target} da meta (faltam ${-gq.difference}).`
+            : `Questões nesta semana: ${gq.realized}, meta de ${gq.target} atingida.`,
+      },
+      "questions",
+    )
+  }
+  const gd = ctx.goals.weeklyDays
+  if (gd) {
+    add(
+      {
+        type: "GOAL_PROGRESS",
+        priority: "LOW",
+        disciplineId: null,
+        disciplineName: null,
+        period: period("current_week", ctx),
+        evidence: { unit: "days", target: gd.target, realized: gd.realized, difference: gd.difference },
+        message:
+          gd.realized < gd.target
+            ? `Dias de estudo nesta semana: ${gd.realized} de ${gd.target} da meta.`
+            : `Dias de estudo nesta semana: ${gd.realized}, meta de ${gd.target} atingida.`,
+      },
+      "days",
+    )
   }
 
   const cy = ctx.cycle

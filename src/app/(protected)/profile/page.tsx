@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header"
 import { LogoutButton } from "@/features/auth/components/logout-button"
 import { getEffectiveSessionUser } from "@/application/admin/auth-guard"
 import { createClient } from "@/infrastructure/supabase/server"
+import { formatDisplayName } from "@/lib/display-name"
 
 // A4: sem metadata a aba caía no padrão "NomeIA"; com título próprio o
 // template do layout raiz monta "Perfil | NomeIA", como nas outras telas.
@@ -33,7 +34,7 @@ export default async function ProfilePage() {
           <dl className="grid grid-cols-1 gap-x-8 gap-y-4 p-5 sm:grid-cols-3">
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Nome</dt>
-              <dd className="mt-0.5 truncate text-sm font-medium text-foreground">{effectiveUser?.name}</dd>
+              <dd className="mt-0.5 truncate text-sm font-medium text-foreground" title={formatDisplayName(effectiveUser?.name)}>{formatDisplayName(effectiveUser?.name)}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">E-mail</dt>

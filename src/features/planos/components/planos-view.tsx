@@ -41,6 +41,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import type { PlanStatus, PlanType } from "@/domain/study-plan/study-plan.types"
 import { type CatalogTopicWithSubTopics } from "@/domain/topic-catalog/topic-catalog.types"
 import { DisciplineDetailView } from "@/features/disciplines/components/discipline-detail-view"
+import {
+  LEGACY_PLAN_LABEL,
+  isLegacyPlanTarget,
+} from "@/features/planejamento/lib/fase3a-numeros-honestos"
 import { pluralize } from "@/lib/plural"
 
 /** Percentual em pt-BR (vírgula decimal), sem mudar o valor. */
@@ -79,14 +83,20 @@ function adherenceBasisText(plan: PlanCardData): string {
 
 function statusBadge(status: PlanStatus, plan?: PlanCardData) {
   switch (status) {
-    case "ACTIVE":
+    case "ACTIVE": {
       // A1: plano ativo de outro concurso continua "ativo", mas o selo
-      // diz que ele não é o plano vigente do concurso atual.
+      // diz que ele não é o plano vigente do concurso atual. Fase 3a
+      // item 4: legado sem vínculo também é rotulado no selo.
+      const isLegacy = plan ? isLegacyPlanTarget(plan.targetId) : false
+      let label = "Ativo"
+      if (plan?.isOtherTarget) label = "Ativo em outro concurso"
+      else if (isLegacy) label = "Ativo (legado, sem vínculo)"
       return (
-        <Badge variant={plan?.isOtherTarget ? "warning" : "success"}>
-          {plan?.isOtherTarget ? "Ativo em outro concurso" : "Ativo"}
+        <Badge variant={plan?.isOtherTarget || isLegacy ? "warning" : "success"}>
+          {label}
         </Badge>
       )
+    }
     case "PAUSED":
       return <Badge variant="warning">Pausado</Badge>
     case "ARCHIVED":
@@ -158,6 +168,14 @@ export function PlanosView() {
   // concurso é mostrado identificado, nunca como o atual.
   const currentPlan =
     activePlan && activePlan.belongsToActiveTarget ? activePlan : undefined
+  // Fase 3a item 4: legado sem vínculo vale como vigente (P0), mas não é
+  // "plano do concurso atual" — métrica, título e descrição rotulam.
+  const isLegacyCurrentPlan = currentPlan
+    ? isLegacyPlanTarget(currentPlan.targetId)
+    : false
+  let activePlanHeading = "Plano ativo de outro concurso"
+  if (currentPlan && isLegacyCurrentPlan) activePlanHeading = LEGACY_PLAN_LABEL
+  else if (currentPlan) activePlanHeading = "Plano atual"
   const otherPlans = plans.filter((p) => p.id !== activePlan?.id)
   const visibleModalDisciplineCount =
     modalWindow && selectedPlan && modalWindow.planId === selectedPlan.id ? modalWindow.count : 10
@@ -259,7 +277,7 @@ export function PlanosView() {
         </MetricStrip>
       ) : (
       <MetricStrip>
-        <Metric label="Plano do concurso atual" value={<span className="block truncate" title={currentPlan?.name || undefined}>{currentPlan?.name || "Nenhum"}</span>} size="sm" />
+        <Metric label={isLegacyCurrentPlan ? LEGACY_PLAN_LABEL : "Plano do concurso atual"} value={<span className="block truncate" title={currentPlan?.name || undefined}>{currentPlan?.name || "Nenhum"}</span>} size="sm" />
         <Metric
           label="Carga semanal"
           value={currentPlan ? formatMinutes(currentPlan.totalMinutes) : "0h"}
@@ -346,8 +364,14 @@ export function PlanosView() {
           {activePlan ? (
             <section aria-labelledby="plano-atual" className="space-y-2.5">
               <h2 id="plano-atual" className="type-h3 text-foreground">
-                {currentPlan ? "Plano atual" : "Plano ativo de outro concurso"}
+                {activePlanHeading}
               </h2>
+              {isLegacyCurrentPlan && (
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
+                  Este plano não tem vínculo com concurso: continua valendo,
+                  mas não é o plano do concurso atual.
+                </p>
+              )}
               {!currentPlan && (
                 <p className="text-[13px] leading-relaxed text-muted-foreground">
                   O concurso atual ainda não tem um plano ativo. O plano abaixo está ativo
@@ -368,7 +392,7 @@ export function PlanosView() {
                     <p className="prose-width text-[13px] leading-relaxed text-muted-foreground">
                       {activePlan.description ||
                         (currentPlan
-                          ? `Este é seu plano de estudo principal focado em ${activePlan.planType === "CICLO_ROTATIVO" ? "rodar as matérias de forma contínua" : "cumprir uma agenda semanal fixa"}.`
+                          ? `${isLegacyCurrentPlan ? "Plano legado sem vínculo com concurso, focado em" : "Este é seu plano de estudo principal focado em"} ${activePlan.planType === "CICLO_ROTATIVO" ? "rodar as matérias de forma contínua" : "cumprir uma agenda semanal fixa"}.`
                           : `Plano de ${activePlan.targetLabel}, focado em ${activePlan.planType === "CICLO_ROTATIVO" ? "rodar as matérias de forma contínua" : "cumprir uma agenda semanal fixa"}. Crie um plano no Planejamento para o concurso atual.`)}
                     </p>
                   </div>

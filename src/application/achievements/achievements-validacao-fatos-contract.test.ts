@@ -19,6 +19,12 @@ function read(relativePath: string): string {
 
 const MIGRATION = "supabase/migrations/20261224_conquistas_validacao_fatos.sql"
 const BANCO_VIVO = "20261224_banco_vivo_altos.sql"
+// Fase 3 (fechamento): a média de simulados da RPC foi alinhada à definição
+// única do app (acertos ÷ questões) nesta migração posterior — é ela que
+// vale para a fórmula; o resto da função continua o da migração acima.
+const FASE3_MEDIA = "supabase/migrations/20261225_fase3_conquistas_media_simulados.sql"
+const fase3Sql = read(FASE3_MEDIA)
+const fase3Code = fase3Sql.replace(/--.*$/gm, "")
 
 const sql = read(MIGRATION)
 // Sem comentários: as travas valem para o código, não para o cabeçalho.
@@ -196,9 +202,26 @@ describe("Ideia 7 — fórmulas por categoria", () => {
       code,
       /v_simulados := v_simulados_finished\s+\+ CASE WHEN v_simulados_finished = 0 THEN v_simulado_sessions ELSE 0 END/,
     )
-    assert.match(code, /s\.score_percentage::text/)
-    assert.match(code, /coalesce\(s\.total_correct, 0\)::numeric/)
-    assert.match(code, /round\(avg\(pct\)\)/)
+    // Fase 3 (fechamento): média ÚNICA acertos ÷ questões na migração
+    // posterior, igual ao app (simuladoAverageScore) — sem média simples
+    // dos percentuais e sem score_percentage solto na soma.
+    assert.ok(
+      "20261225_fase3_conquistas_media_simulados.sql" >
+        "20261224_conquistas_validacao_fatos.sql",
+      "nome precisa ordenar depois da validação de fatos num push ordenado",
+    )
+    assert.match(fase3Sql, /DEPOIS de 20261224_conquistas_validacao_fatos\.sql/)
+    assert.match(fase3Sql, /NÃO aplicada automaticamente/)
+    assert.doesNotMatch(fase3Code, /DROP TABLE|TRUNCATE|DELETE FROM public\.achievement_unlocks/i)
+    assert.match(
+      fase3Code,
+      /CREATE OR REPLACE FUNCTION public\.record_achievement_unlocks\(p_achievement_ids text\[\]\)/,
+    )
+    assert.doesNotMatch(fase3Code, /avg\(pct\)/)
+    assert.doesNotMatch(fase3Code, /s\.score_percentage/)
+    assert.match(fase3Code, /sum\(least\(greatest\(coalesce\(s\.total_correct, 0\), 0\),/)
+    assert.match(fase3Code, /FILTER \(WHERE coalesce\(s\.total_questions, 0\) > 0\)::numeric/)
+    assert.match(fase3Code, /INTO v_simulados_finished, v_simulado_avg/)
     for (const target of [1, 5, 10, 25, 50, 100]) {
       assert.match(
         eligibilityCase(`SIMULADOS_${target}`),

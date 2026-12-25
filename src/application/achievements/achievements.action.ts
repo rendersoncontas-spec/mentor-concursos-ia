@@ -15,6 +15,7 @@ import {
   derivedUnlockedAchievementIds,
   mergeUnlockedAchievementIds,
   newlyUnlockedAchievementIds,
+  simuladoAverageScore,
   type AchievementSourceId,
   type AchievementUnlockPersistence,
   type PersistedAchievementUnlock,
@@ -114,22 +115,6 @@ export interface AchievementsActionResult {
   data: AchievementsFacts | null
   error: string | null
   unavailableSources?: AchievementSourceId[]
-}
-
-/** Percentual de um simulado registrado: `score_percentage` ou acertos ÷ questões. */
-function simuladoPercentage(s: {
-  total_questions: number | null
-  total_correct: number | null
-  score_percentage: number | string | null
-}): number | null {
-  if (s.score_percentage !== null && s.score_percentage !== undefined && s.score_percentage !== "") {
-    const v = Number(s.score_percentage)
-    if (Number.isFinite(v)) return v
-  }
-  if (s.total_questions && s.total_questions > 0) {
-    return (Number(s.total_correct || 0) / s.total_questions) * 100
-  }
-  return null
 }
 
 /**
@@ -394,20 +379,11 @@ export async function getAchievementsAction(): Promise<AchievementsActionResult>
       facts.overallAccuracy = Math.round((facts.totalCorrect / facts.totalQuestions) * 100)
     }
 
-    // Médias de simulados
+    // Fase 3B (item 3): média de simulados ÚNICA — acertos ÷ questões,
+    // igual a Simulados/Mentor (antes: média simples dos percentuais,
+    // 90% aqui contra 82% lá). Definição em simuladoAverageScore.
     if (simuladosRes.data && simuladosRes.data.length > 0) {
-      let totalSimPct = 0
-      let validSims = 0
-      for (const s of simuladosRes.data) {
-        const pct = simuladoPercentage(s)
-        if (pct !== null) {
-          totalSimPct += pct
-          validSims += 1
-        }
-      }
-      if (validSims > 0) {
-        facts.simuladoAvgScore = Math.round(totalSimPct / validSims)
-      }
+      facts.simuladoAvgScore = simuladoAverageScore(simuladosRes.data)
     }
 
     // Disciplinas fortes e especialistas

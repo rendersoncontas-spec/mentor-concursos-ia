@@ -190,6 +190,8 @@ describe("header-cycle-target (botão Iniciar estudo do topo)", () => {
       planId: "plan-1",
       planItemId: "item-b",
       remainingMinutes: 30,
+      // Fase 3a item 4: escopo do plano acompanha o alvo do topo.
+      isLegacyPlan: false,
     })
   })
 

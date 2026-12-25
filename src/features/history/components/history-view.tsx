@@ -62,6 +62,7 @@ import { StudyCalendar } from "./study-calendar"
 import {
   createRequestTracker,
   hasMonthlyError,
+  historySummaryState,
   initialMonthlyLoad,
   monthlyLoadReducer,
 } from "@/features/history/lib/monthly-load"
@@ -171,6 +172,40 @@ function formatSavedAt(value: unknown): string {
  */
 function sessionRealSeconds(s: HistorySession): number {
   return sessionMinutes(s.duration_minutes) * 60
+}
+
+/** Dica do Desempenho: indisponível, sem base ou acertos/erros medidos. */
+function performanceHint(
+  unavailable: boolean,
+  unavailableHint: string | undefined,
+  answered: number,
+  correct: number,
+  wrong: number,
+): string | undefined {
+  if (unavailable) return unavailableHint
+  if (answered === 0) return "sem questões no período"
+  return `${pluralize(correct, "acerto", "acertos")} · ${pluralize(wrong > 0 ? wrong : 0, "erro", "erros")}`
+}
+
+/** Dica quando indisponível ou com filtros; senão, nenhuma. */
+function unavailableOrFilterHint(
+  unavailable: boolean,
+  unavailableHint: string | undefined,
+  activeFilterCount: number,
+): string | undefined {
+  if (unavailable) return unavailableHint
+  return activeFilterCount > 0 ? "com filtros" : undefined
+}
+
+/** Dica das Sessões do calendário: indisponível ou "neste mês". */
+function monthlySessionsHint(
+  unavailable: boolean,
+  monthlyUnavailable: boolean,
+  unavailableHint: string | undefined,
+  activeFilterCount: number,
+): string | undefined {
+  if (unavailable) return monthlyUnavailable ? "indisponível neste mês" : unavailableHint
+  return `neste mês${activeFilterCount > 0 ? " · com filtros" : ""}`
 }
 
 function countActiveFilters(f: Filters): number {
@@ -549,6 +584,23 @@ export function HistoryView() {
   // G2.24: leitura do mês falhou → o resumo não pode afirmar "0 sessões neste mês".
   const monthlyUnavailable =
     viewMode === "calendar" && !loadingMonthly && hasMonthlyError(monthlyLoad, calendarYear, calendarMonth)
+  // Fase 3D: carregamento/erro nunca é zero falso na faixa de métricas —
+  // calendário carregando mostrava 0h/0 sessões (e, ao trocar de mês, os
+  // números do mês anterior). Sem leitura pronta do recorte, tudo é "—".
+  const summaryState = historySummaryState({
+    viewMode,
+    listLoading: loading,
+    listError: queryError,
+    listHasData: sessions.length > 0,
+    monthly: monthlyLoad,
+    monthlyLoading: loadingMonthly,
+    year: calendarYear,
+    month: calendarMonth,
+  })
+  const summaryUnavailable = summaryState !== "ready"
+  let summaryHint: string | undefined
+  if (summaryState === "loading") summaryHint = "carregando…"
+  else if (summaryState === "error") summaryHint = "indisponível"
   const currentSessions = viewMode === "calendar" ? filteredMonthlySessions : filteredSessions
   const totalMinutes = sumSessionMinutes(currentSessions)
   // A1: mesma conta das outras telas (metadata das sessões filtradas, com
@@ -978,34 +1030,49 @@ export function HistoryView() {
 
       {/* Resumo do período: uma única superfície com hierarquia (não 4 cards repetidos) */}
       <MetricStrip>
-        <Metric label="Tempo de estudo" value={formatDurationMinutes(totalMinutes)} />
+        <Metric
+          label="Tempo de estudo"
+          value={summaryUnavailable ? "—" : formatDurationMinutes(totalMinutes)}
+          hint={summaryHint}
+        />
         <Metric
           label="Desempenho"
-          value={formatPercentOrDash(accuracy, totalAnswered > 0)}
-          hint={`${pluralize(totalCorrect, "acerto", "acertos")} · ${pluralize(totalWrong > 0 ? totalWrong : 0, "erro", "erros")}`}
+          value={summaryUnavailable ? "—" : formatPercentOrDash(accuracy, totalAnswered > 0)}
+          hint={performanceHint(
+            summaryUnavailable,
+            summaryHint,
+            totalAnswered,
+            totalCorrect,
+            totalWrong,
+          )}
         />
         {viewMode === "list" ? (
           <Metric
             label="Sessões"
-            value={filteredSessions.length.toLocaleString("pt-BR")}
-            hint={activeFilterCount > 0 ? "com filtros" : undefined}
+            value={summaryUnavailable ? "—" : filteredSessions.length.toLocaleString("pt-BR")}
+            hint={unavailableOrFilterHint(summaryUnavailable, summaryHint, activeFilterCount)}
           />
         ) : (
           <Metric
             label="Sessões"
-            value={monthlyUnavailable ? "—" : filteredMonthlySessions.length}
-            hint={
-              monthlyUnavailable
-                ? "indisponível neste mês"
-                : `neste mês${activeFilterCount > 0 ? " · com filtros" : ""}`
-            }
+            value={summaryUnavailable ? "—" : filteredMonthlySessions.length}
+            hint={monthlySessionsHint(
+              summaryUnavailable,
+              monthlyUnavailable,
+              summaryHint,
+              activeFilterCount,
+            )}
           />
         )}
-        <Metric label="Páginas lidas" value={totalPagesRead} />
+        <Metric
+          label="Páginas lidas"
+          value={summaryUnavailable ? "—" : totalPagesRead}
+          hint={summaryHint}
+        />
       </MetricStrip>
 
       {/* Registros */}
-      {importFilterId && (
+      {importFilterId && !summaryUnavailable && (
         <div className="flex items-center justify-between gap-3 border-l-2 border-primary bg-primary/5 px-4 py-2.5">
           <div className="space-y-0.5 min-w-0">
             <p className="text-[13px] font-medium text-foreground">Filtrando uma importação</p>
@@ -1035,7 +1102,7 @@ export function HistoryView() {
           if (viewMode === "calendar") {
             return (
               <StudyCalendar
-                sessions={filteredMonthlySessions}
+                sessions={summaryState === "ready" ? filteredMonthlySessions : []}
                 currentYear={calendarYear}
                 currentMonth={calendarMonth}
                 onNavigate={(y, m) => {

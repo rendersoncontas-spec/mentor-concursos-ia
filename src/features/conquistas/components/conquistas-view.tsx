@@ -187,6 +187,12 @@ interface EvaluatedAchievement {
   def: AchievementDefinition
   unlocked: boolean
   progressPct: number
+  /**
+   * Rótulo do progresso no card: "37%" com base de medição; "—" quando não
+   * há base (sem dias planejados, sem edital, conquista ainda não
+   * acompanhada pelo app) — zero sem base não é 0% (Fase 3D).
+   */
+  progressLabel: string
   currentValue: number
   progressText: string
   unlockedAtText?: string | undefined
@@ -232,6 +238,10 @@ export function evaluateAchievement(
   let unlocked = false
   let progressText = ""
   let unlockedAtText: string | undefined = undefined
+  // Fase 3D: progresso parcial que não é currentValue/target (amostra de
+  // acurácia, dias da semana planejada) e rótulo "—" sem base de medição.
+  let progressPctOverride: number | null = null
+  let progressLabelOverride: string | null = null
 
   const totalHours = formatHours(facts.totalMinutes)
   // Fase 2 (contrato do servidor): constância avalia pelo RECORDE
@@ -354,6 +364,12 @@ export function evaluateAchievement(
         progressText = `Acurácia comprovada: ${formatPercent(facts.overallAccuracy)}% (${pluralize(facts.totalQuestions, "questão", "questões")}).`
       } else if (!hasSample) {
         const remainingSample = minSample - facts.totalQuestions
+        // Progresso visível é o da amostra (15/30 = 50%), não 0% pela
+        // acurácia ainda não comprovada.
+        progressPctOverride = Math.min(
+          99,
+          Math.max(0, Math.round((facts.totalQuestions / minSample) * 100)),
+        )
         progressText = `Amostra atual: ${facts.totalQuestions}/${minSample} ${pluralWord(minSample, "questão", "questões")} (${pluralWord(remainingSample, "falta", "faltam")} ${remainingSample}).`
       } else {
         progressText = `Acurácia atual: ${formatPercent(facts.overallAccuracy)}% (meta: ${def.targetValue}%).`
@@ -407,20 +423,33 @@ export function evaluateAchievement(
       unlocked = facts.planDaysDone >= 1
       progressText = unlocked ? "Dia planejado concluído." : "Cumpra os blocos do dia de hoje."
       break
-    case "PLAN_WEEK_DONE":
-      currentValue = facts.planDaysTotal > 0 && facts.planDaysDone >= facts.planDaysTotal ? 1 : 0
-      unlocked = facts.planDaysTotal > 0 && facts.planDaysDone >= facts.planDaysTotal
-      progressText = unlocked
-        ? "Semana planejada concluída."
-        : `Você cumpriu ${facts.planDaysDone} de ${facts.planDaysTotal || 0} ${pluralWord(facts.planDaysTotal || 0, "dia planejado", "dias planejados")}.`
+    case "PLAN_WEEK_DONE": {
+      // Fase 3D: 1 de 6 dias é progresso (17%, em andamento), não 0%/
+      // bloqueada. Sem dias planejados não há base: rótulo "—", sem "0 de 0".
+      const total = Math.max(0, facts.planDaysTotal || 0)
+      const done = Math.min(Math.max(0, facts.planDaysDone || 0), total)
+      unlocked = total > 0 && done >= total
+      currentValue = total > 0 ? done / total : 0
+      if (total === 0) progressLabelOverride = "—"
+      if (unlocked) progressText = "Semana planejada concluída."
+      else if (total > 0)
+        progressText = `Você cumpriu ${done} de ${total} ${pluralWord(total, "dia planejado", "dias planejados")}.`
+      else progressText = "Crie um planejamento semanal para começar."
       break
+    }
     case "PLAN_ADHERENCE_80":
     case "PLAN_ADHERENCE_90":
       currentValue = facts.adherencePercentage
-      unlocked = facts.adherencePercentage >= def.targetValue
-      progressText = unlocked
-        ? `Aderência semanal de ${formatPercent(facts.adherencePercentage)}%.`
-        : `Aderência atual: ${formatPercent(facts.adherencePercentage)}% (meta: ${def.targetValue}%).`
+      unlocked = facts.planDaysTotal > 0 && facts.adherencePercentage >= def.targetValue
+      if (facts.planDaysTotal <= 0) {
+        // Sem dias planejados a aderência não tem base: "—", nunca 0%.
+        progressLabelOverride = "—"
+        progressText = "Sem dias planejados nesta semana para medir a aderência."
+      } else {
+        progressText = unlocked
+          ? `Aderência semanal de ${formatPercent(facts.adherencePercentage)}%.`
+          : `Aderência atual: ${formatPercent(facts.adherencePercentage)}% (meta: ${def.targetValue}%).`
+      }
       break
     case "PLAN_MASTER_4_WEEKS": {
       // Fase H: não existe histórico de aderência semana a semana. O critério
@@ -445,9 +474,10 @@ export function evaluateAchievement(
       // fica bloqueada até existir essa medição.
       currentValue = facts.replanRecoveredCount >= 1 ? 1 : 0
       unlocked = currentValue >= 1
+      if (!unlocked) progressLabelOverride = "—"
       progressText = unlocked
         ? "Pendência recuperada pelo replanejamento."
-        : "Ainda não medida: o app não registra quando um bloco redistribuído é estudado."
+        : "Esta conquista ainda não pode ser desbloqueada: o app ainda não acompanha quando uma pendência redistribuída é estudada."
       break
 
     // 9. COBERTURA DO EDITAL
@@ -469,6 +499,7 @@ export function evaluateAchievement(
       if (facts.editalTopicsTotal <= 0) {
         currentValue = 0
         unlocked = false
+        progressLabelOverride = "—"
         progressText = facts.editalCoverageUnavailable
           ? "Cobertura do edital indisponível no momento."
           : "Sem edital com tópicos cadastrados para medir a cobertura."
@@ -508,16 +539,22 @@ export function evaluateAchievement(
     case "DISCIPLINE_STRONG_POINT":
       currentValue = facts.bestDisciplineAcc30
       unlocked = facts.bestDisciplineAcc30 >= 85
-      progressText = unlocked
-        ? `Desempenho forte: ${formatPercent(facts.bestDisciplineAcc30)}% em matéria com ≥30 questões.`
-        : `Melhor aproveitamento em matéria com 30+ questões: ${formatPercent(facts.bestDisciplineAcc30)}% (meta: 85%).`
+      if (!unlocked && facts.bestDisciplineAcc30 <= 0) progressLabelOverride = "—"
+      if (unlocked)
+        progressText = `Desempenho forte: ${formatPercent(facts.bestDisciplineAcc30)}% em matéria com ≥30 questões.`
+      else if (facts.bestDisciplineAcc30 > 0)
+        progressText = `Melhor aproveitamento em matéria com 30+ questões: ${formatPercent(facts.bestDisciplineAcc30)}% (meta: 85%).`
+      else progressText = "Meta: 85% de acertos em uma matéria com 30+ questões respondidas."
       break
     case "DISCIPLINE_SPECIALIST":
       currentValue = facts.bestDisciplineAcc50
       unlocked = facts.bestDisciplineAcc50 >= 90
-      progressText = unlocked
-        ? `Especialista: ${formatPercent(facts.bestDisciplineAcc50)}% em matéria com ≥50 questões.`
-        : `Melhor aproveitamento em matéria com 50+ questões: ${formatPercent(facts.bestDisciplineAcc50)}% (meta: 90%).`
+      if (!unlocked && facts.bestDisciplineAcc50 <= 0) progressLabelOverride = "—"
+      if (unlocked)
+        progressText = `Especialista: ${formatPercent(facts.bestDisciplineAcc50)}% em matéria com ≥50 questões.`
+      else if (facts.bestDisciplineAcc50 > 0)
+        progressText = `Melhor aproveitamento em matéria com 50+ questões: ${formatPercent(facts.bestDisciplineAcc50)}% (meta: 90%).`
+      else progressText = "Meta: 90% de acertos em uma matéria com 50+ questões respondidas."
       break
     case "PERFORMANCE_APPROVAL_RANGE":
       currentValue = facts.simuladoAvgScore
@@ -525,6 +562,7 @@ export function evaluateAchievement(
       if (unlocked) {
         progressText = `Média em simulados: ${formatPercent(facts.simuladoAvgScore)}%.`
       } else if (facts.simulados < 3) {
+        progressPctOverride = Math.min(99, Math.round((facts.simulados / 3) * 100))
         progressText = `Simulados realizados: ${facts.simulados}/3 para validação estatística.`
       } else {
         progressText = `Média atual em simulados: ${formatPercent(facts.simuladoAvgScore)}% (meta: 90%).`
@@ -568,6 +606,8 @@ export function evaluateAchievement(
   let progressPct = 0
   if (unlocked) {
     progressPct = 100
+  } else if (progressPctOverride !== null) {
+    progressPct = progressPctOverride
   } else if (def.targetValue > 0) {
     // Não desbloqueada nunca mostra 100% (ex.: valor atual acima da meta,
     // mas fora da lista autoritativa).
@@ -578,6 +618,7 @@ export function evaluateAchievement(
     def,
     unlocked,
     progressPct,
+    progressLabel: unlocked ? "100%" : (progressLabelOverride ?? `${progressPct}%`),
     currentValue,
     progressText,
     unlockedAtText,
@@ -792,6 +833,21 @@ export function planCelebration(
     nextSeenIds: [...new Set([...seenIds, ...unlocked])],
     firstVisit: false,
   }
+}
+
+/** Avança a fila de celebração em uma conquista. Lógica pura. */
+export function advanceCelebrationQueue<T>(queue: readonly T[]): T[] {
+  return queue.slice(1)
+}
+
+/**
+ * Fecha a fila inteira de uma vez ("Fechar todas", Fase 3D): quem
+ * desbloqueou várias conquistas não precisa clicar modal por modal. As
+ * vistas já foram gravadas antes de mostrar, então nada re-celebra depois.
+ */
+export function dismissAllCelebrations<T>(queue: readonly T[]): T[] {
+  void queue
+  return []
 }
 
 /**
@@ -1145,7 +1201,10 @@ export function ConquistasView() {
 
   const celebrating = celebrationQueue[0] ?? null
   const advanceCelebration = useCallback(() => {
-    setCelebrationQueue((queue) => queue.slice(1))
+    setCelebrationQueue((queue) => advanceCelebrationQueue(queue))
+  }, [])
+  const dismissAll = useCallback(() => {
+    setCelebrationQueue((queue) => dismissAllCelebrations(queue))
   }, [])
 
   // Métricas gerais de progresso
@@ -1400,7 +1459,7 @@ export function ConquistasView() {
 
               {/* Grid dos Cards de Conquista */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 min-[1600px]:grid-cols-4">
-                {cat.items.map(({ def, unlocked, progressPct, progressText, unlockedAtText }) => {
+                {cat.items.map(({ def, unlocked, progressPct, progressLabel, progressText, unlockedAtText }) => {
                   const rarity = RARITY_LABELS[def.rarity]
                   const visualState = achievementVisualState(unlocked, progressPct)
 
@@ -1472,7 +1531,7 @@ export function ConquistasView() {
                             {unlockedAtText ? `Conquistada em ${unlockedAtText}` : progressText}
                           </span>
                           <span className="tabular-nums font-semibold text-foreground shrink-0">
-                            {progressPct}%
+                            {progressLabel}
                           </span>
                         </div>
 
@@ -1533,11 +1592,18 @@ export function ConquistasView() {
                 {celebrating.description}
               </p>
             </div>
-            <Button type="button" autoFocus onClick={advanceCelebration} className="w-full">
-              {celebrationQueue.length > 1
-                ? `Ver próxima (${celebrationQueue.length - 1} ${pluralWord(celebrationQueue.length - 1, "restante", "restantes")})`
-                : "Fechar"}
-            </Button>
+            <div className="flex gap-2">
+              <Button type="button" autoFocus onClick={advanceCelebration} className="flex-1">
+                {celebrationQueue.length > 1
+                  ? `Ver próxima (${celebrationQueue.length - 1} ${pluralWord(celebrationQueue.length - 1, "restante", "restantes")})`
+                  : "Fechar"}
+              </Button>
+              {celebrationQueue.length > 1 && (
+                <Button type="button" variant="outline" onClick={dismissAll}>
+                  Fechar todas
+                </Button>
+              )}
+            </div>
           </DialogContent>
         )}
       </Dialog>

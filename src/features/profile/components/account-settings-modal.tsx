@@ -39,6 +39,8 @@ import {
 import { clearOfflinePrivateDataForLogout } from "@/infrastructure/offline"
 import { handleTabListKeyDown } from "@/lib/a11y/tab-keyboard"
 import { initialsForName } from "@/lib/initials"
+import { displayableAvatarUrl } from "@/lib/avatar-display"
+import { formatDisplayName } from "@/lib/display-name"
 
 interface AccountSettingsModalProps {
   open: boolean
@@ -135,6 +137,12 @@ export function AccountSettingsModal({
   const [perfilPublico, setPerfilPublico] = useState(true)
   const [tipoFoto, setTipoFoto] = useState<"foto" | "iniciais">("foto")
   const [tipoNome, setTipoNome] = useState<"nome" | "apelido">("nome")
+  const [failedAvatarSrc, setFailedAvatarSrc] = useState<string | null>(null)
+  // Fase 3E: prévia com o mesmo nome padronizado/foto das outras telas;
+  // foto genérica/silhueta ou quebrada cai para as iniciais.
+  const displayName = formatDisplayName([nome, sobrenome].filter(Boolean).join(" "))
+  const rawAvatarSrc = displayableAvatarUrl(avatarImg)
+  const avatarSrc = rawAvatarSrc && failedAvatarSrc !== rawAvatarSrc ? rawAvatarSrc : null
 
   // Form States - Categorias
   const [customCategories, setCustomCategories] = useState<string[]>([])
@@ -448,17 +456,18 @@ export function AccountSettingsModal({
               {/* Avatar + Carregar Foto */}
               <div className="flex items-center gap-3">
                 <div className="relative w-14 h-14 rounded-full border border-primary bg-white dark:bg-slate-900 text-primary flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
-                  {avatarImg ? (
+                  {avatarSrc ? (
                     <Image
-                      src={avatarImg}
-                      alt="Avatar"
+                      src={avatarSrc}
+                      alt={`Foto de ${displayName}`}
                       fill
                       sizes="56px"
                       className="object-cover"
                       unoptimized
+                      onError={() => setFailedAvatarSrc(avatarSrc)}
                     />
                   ) : (
-                    <User className="h-8 w-8 stroke-[2]" />
+                    <span aria-hidden className="text-base font-semibold">{initialsForName(displayName)}</span>
                   )}
                 </div>
                 <div className="min-w-0">
@@ -969,8 +978,12 @@ export function AccountSettingsModal({
                             onChange={() => setTipoFoto("foto")}
                             className="text-primary"
                           />
-                          <div className="w-7 h-7 rounded-full border border-primary text-primary flex items-center justify-center">
-                            <User aria-hidden className="h-4 w-4" />
+                          <div className="relative w-7 h-7 rounded-full border border-primary text-primary flex items-center justify-center overflow-hidden">
+                            {avatarSrc ? (
+                              <Image src={avatarSrc} alt="" fill sizes="28px" className="object-cover" unoptimized onError={() => setFailedAvatarSrc(avatarSrc)} />
+                            ) : (
+                              <span aria-hidden className="text-[11px] font-semibold">{initialsForName(displayName)}</span>
+                            )}
                           </div>
                           <span>Usar minha foto de perfil</span>
                         </label>
@@ -984,7 +997,7 @@ export function AccountSettingsModal({
                             className="text-primary"
                           />
                           <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center">
-                            {initialsForName([nome, sobrenome].filter(Boolean).join(" "))}
+                            {initialsForName(displayName)}
                           </div>
                           <span>Usar minhas iniciais</span>
                         </label>

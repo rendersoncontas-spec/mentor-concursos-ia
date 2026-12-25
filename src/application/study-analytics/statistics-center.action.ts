@@ -26,6 +26,7 @@ import {
 import { canonicalizeStatisticsInput, collectStatisticsDisciplineIds } from "./statistics-identity"
 import { isPlanInActiveTargetScope, isUserDisciplineInScope } from "./data-scope"
 import { toStudySessions } from "./study-sessions-read"
+import { resolveWeekStartDay } from "@/lib/study-time-calculator"
 
 // ─── Cache em memória (TTL 5 minutos) ──────────────────────────────────────
 // Invalidação explícita via invalidateStatisticsCenterCache() após mutações,
@@ -665,17 +666,14 @@ async function loadWeekStartDay(
     }
 
     const prefs = profile?.preferences as Record<string, unknown> | null
-    const firstDayPref = (prefs?.["firstDayOfWeek"] ?? prefs?.["primeiroDia"]) as string | undefined
-
-    if (firstDayPref === "Segunda-feira") {
-      weekStartDay = 1
-    } else if (firstDayPref === "Domingo") {
-      weekStartDay = 0
-    } else if (typeof profile?.["week_start_day"] === "number") {
-      weekStartDay = profile["week_start_day"]
-    } else {
-      weekStartDay = 0
-    }
+    // Fase 3C: MESMA resolução do Dashboard (resolveWeekStartDay).
+    // Antes esta tela também lia a chave legada `primeiroDia`, que o
+    // Dashboard ignora — com ela gravada, a "semana" começava num dia
+    // aqui e noutro lá, e as questões da semana não batiam.
+    weekStartDay = resolveWeekStartDay(
+      prefs?.["firstDayOfWeek"],
+      typeof profile?.["week_start_day"] === "number" ? profile["week_start_day"] : null,
+    )
   } catch (err) {
     console.error("[ESTATISTICAS] Falha ao carregar perfil:", err)
     return null

@@ -109,6 +109,7 @@ describe("A2 — zero real continua sendo zero", () => {
       upcoming: 0,
       suspended: 0,
       archived: 0,
+      newDueNow: 0,
     })
     assert.deepEqual(overview.due, [])
     assert.equal(overview.nextDueAt, null)
@@ -258,10 +259,13 @@ describe("A2 — a UI diferencia zero real de falha", () => {
   })
 
   it("a frase \"não tem revisões agendadas\" só existe no caminho com contagem lida", () => {
-    const summary = view.slice(view.indexOf("function queueSummary"), view.indexOf("function ItemRow"))
-    assert.match(summary, /Você não tem revisões agendadas/)
-    // queueSummary recebe números; só é chamada depois da guarda de counts nulo.
-    assert.match(view, /\{queueSummary\(dueTotal, nextDueAt\)\}/)
+    // Fase 3D: a frase mora no helper puro reviewQueueSummaryText
+    // (review-queue.ts), que só é chamado depois da guarda de counts nulo.
+    const queue = read("src/application/review-engine/review-queue.ts")
+    assert.match(queue, /Você não tem revisões agendadas/)
+    assert.match(view, /reviewQueueSummaryText\(\{/)
+    const errorBranch = view.slice(view.indexOf("if (counts === null)"), view.indexOf("const dueTotal"))
+    assert.equal(errorBranch.includes("reviewQueueSummaryText"), false)
   })
 
   it("o modal da sessão mostra \"—\" quando a fila não pôde ser contada", () => {

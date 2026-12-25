@@ -156,7 +156,10 @@ export function StudyHeaderControl() {
   let startTooltip: string
   if (effectiveId && effectiveName) {
     if (planMatches && planTarget) {
-      startTooltip = `Iniciar etapa atual do planejamento: ${planTarget.disciplineName} (${planTarget.remainingMinutes} min restantes)`
+      // Fase 3a item 4: plano legado sem vínculo rotulado no topo.
+      startTooltip = planTarget.isLegacyPlan
+        ? `Iniciar etapa atual do plano legado (sem vínculo com concurso): ${planTarget.disciplineName} (${planTarget.remainingMinutes} min restantes)`
+        : `Iniciar etapa atual do planejamento: ${planTarget.disciplineName} (${planTarget.remainingMinutes} min restantes)`
     } else if (cycleMatches && cycleTarget) {
       startTooltip = `Iniciar etapa atual do ciclo: ${cycleTarget.disciplineName} (${cycleTarget.remainingMinutes} min restantes)`
     } else {

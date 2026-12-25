@@ -107,7 +107,9 @@ describe("Fase I.9 — WidgetQuestoes não confirma um zero fabricado com o fall
   })
 
   it("realPct/diff ficam null quando indisponível (barra de progresso não avança com dado fabricado)", () => {
-    assert.match(body, /!questoesUnavailable && !metaUnavailable && target && target > 0/)
+    // Fase 3a: guard de indisponibilidade + helper sem teto (null sem
+    // meta valida, coberto em fase3a-numeros-honestos.test.ts).
+    assert.match(body, /!questoesUnavailable && !metaUnavailable\s*\? goalPercentUncapped\(achieved, target\)/)
     assert.match(body, /!questoesUnavailable && !metaUnavailable && target !== null \? achieved - target : null/)
   })
 })

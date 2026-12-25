@@ -35,6 +35,8 @@ export interface SubscriptionRecordInput {
   nextPayment?: string | null
   amount?: string | null
   paymentMethod?: string | null
+  /** Mentor IA ligado para esta conta? Ausente = desligado (fase 3E). */
+  mentorAiAvailable?: boolean
 }
 
 export interface SubscriptionDetail {
@@ -57,6 +59,8 @@ export interface DerivedSubscriptionStatus {
   upgradeLabel: string
   upgradeDisabledReason: string
   manageMessage: string
+  /** Linha honesta do Mentor IA: nunca "incluído" com a IA desligada. */
+  mentorAiText: string
 }
 
 const FREE_PLAN_NAMES = new Set([
@@ -121,6 +125,11 @@ export function deriveSubscriptionStatus(
     !isFreePlan && rawStatus !== null && rawStatus !== "gratuito" ? rawStatus : "gratuito"
 
   const adhesionDate = clean(record.adhesionDate) ?? "—"
+  // Fase 3E: enquanto o Mentor IA estiver desligado, a assinatura não o
+  // vende como incluído em nenhum plano — sem período nem valor inventados.
+  const mentorAiText = record.mentorAiAvailable
+    ? "Mentor IA disponível para a sua conta nesta versão."
+    : "Mentor IA em breve: indisponível nesta versão e não incluído no plano atual."
 
   if (status === "gratuito") {
     return {
@@ -144,6 +153,7 @@ export function deriveSubscriptionStatus(
       upgradeDisabledReason: UPGRADE_UNAVAILABLE_REASON,
       manageMessage:
         "Você está utilizando a versão Free do Nomeia. Não há assinatura paga ativa para gerenciar.",
+      mentorAiText,
     }
   }
 
@@ -175,6 +185,7 @@ export function deriveSubscriptionStatus(
         "Alteração de plano indisponível no momento: ainda não há como trocar de plano nesta versão do aplicativo.",
       manageMessage:
         "O gerenciamento da assinatura ainda não está disponível nesta versão do aplicativo.",
+      mentorAiText,
     }
   }
 
@@ -200,6 +211,7 @@ export function deriveSubscriptionStatus(
       upgradeDisabledReason: UPGRADE_UNAVAILABLE_REASON,
       manageMessage:
         "Sua assinatura está cancelada. O gerenciamento da assinatura ainda não está disponível nesta versão do aplicativo.",
+      mentorAiText,
     }
   }
 
@@ -223,5 +235,6 @@ export function deriveSubscriptionStatus(
     upgradeDisabledReason: UPGRADE_UNAVAILABLE_REASON,
     manageMessage:
       "Sua assinatura está expirada. O gerenciamento da assinatura ainda não está disponível nesta versão do aplicativo.",
+    mentorAiText,
   }
 }

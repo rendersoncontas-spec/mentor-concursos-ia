@@ -176,7 +176,10 @@ describe("subscription: tela e action derivam da fonte única (wiring)", () => {
 
   it("view usa deriveSubscriptionStatus e não interpreta status por conta própria", () => {
     const view = readSource("src/features/subscription/components/subscription-view.tsx")
-    assert.ok(view.includes("deriveSubscriptionStatus(data)"))
+    // Fase 3E: campos explícitos + estado real do Mentor IA
+    assert.ok(view.includes("deriveSubscriptionStatus({"))
+    assert.ok(view.includes("mentorAiAvailable,"))
+    assert.ok(view.includes("derived.mentorAiText"))
     assert.ok(!view.includes("Ativo · gratuito"))
     assert.ok(!view.includes('data.status === "gratuito"'))
     assert.ok(view.includes("derived.cycleText"))

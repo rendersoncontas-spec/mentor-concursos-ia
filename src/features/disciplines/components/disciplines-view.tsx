@@ -422,15 +422,21 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
 
       {/* RESUMO GERAL — uma faixa de métricas; o progresso do edital fica na
           própria faixa (antes era um terceiro bloco separado). */}
+      {/* Fase 3C: escopo de cada total no próprio cartão — tempo,
+          questões e acerto são do histórico geral (todas as sessões,
+          inclusive de outros concursos/sem disciplina, decisão P0);
+          disciplinas e progresso são as linhas do concurso ativo.
+          Sem o rótulo, o topo parecia não bater com a soma dos cartões. */}
       <MetricStrip>
-        <Metric label="Tempo total de estudo" value={totalStats.studyTimeFormatted} />
-        <Metric label="Questões (total)" value={totalStats.totalQuestions} />
+        <Metric label="Tempo total de estudo" value={totalStats.studyTimeFormatted} hint="histórico geral" />
+        <Metric label="Questões (total)" value={totalStats.totalQuestions} hint="histórico geral" />
         {/* Fase H: sem questões não há acerto — "—", não "0%". */}
         <Metric
           label="Acerto"
           value={formatPercentOrDash(totalStats.accuracyPercentage, totalStats.totalQuestions > 0)}
+          hint="histórico geral"
         />
-        <Metric label="Disciplinas" value={disciplines.length} />
+        <Metric label="Disciplinas" value={disciplines.length} hint="no concurso ativo" />
         <div className="col-span-2 min-w-0 space-y-1.5 lg:col-span-1">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-xs text-muted-foreground">Progresso do edital</span>
@@ -438,7 +444,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
           </div>
           <Progress value={totalProgress ?? 0} aria-label="Progresso do edital" />
           <p className="text-[11px] tabular-nums text-muted-foreground">
-            {totalStudied} de {totalTopics} {pluralWord(totalTopics, "tópico", "tópicos")}
+            {totalStudied} de {totalTopics} {pluralWord(totalTopics, "tópico", "tópicos")} do concurso ativo
           </p>
         </div>
       </MetricStrip>

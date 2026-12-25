@@ -93,6 +93,14 @@ export interface CycleBlock {
 // Resumo e progresso do Ciclo Rotativo
 export interface CycleOverviewData {
   planId: string
+  /**
+   * Fase 3a item 4: concurso do plano (`study_plans.target_id`); `null` =
+   * plano legado sem vínculo. Legado continua valendo no escopo (P0),
+   * mas as telas o rotulam como legado, nunca como plano do concurso
+   * atual. Ausente em fixtures antigas = desconhecido (não rotular).
+   */
+  planTargetId?: string | null
+  isLegacyPlan?: boolean
   version: number
   planType: PlanType
   totalCycleMinutes: number

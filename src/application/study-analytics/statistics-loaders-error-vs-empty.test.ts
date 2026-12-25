@@ -195,10 +195,12 @@ describe("Fase I.8 — loadWeekStartDay distingue \"nunca configurou\" (0 real) 
   })
 
   it("a regra de negócio (Segunda=1, Domingo=0, coluna numérica, senão 0) continua igual — I.8 não mudou a regra, só a falha", () => {
-    assert.match(body, /firstDayPref === "Segunda-feira"/)
-    assert.match(body, /weekStartDay = 1/)
-    assert.match(body, /firstDayPref === "Domingo"/)
+    // Fase 3C: a regra mora no resolvedor compartilhado com o
+    // Dashboard (resolveWeekStartDay) — mesma regra, uma fonte só,
+    // para a "semana" começar no mesmo dia nas duas telas.
+    assert.match(body, /resolveWeekStartDay\(\s+prefs\?\.\["firstDayOfWeek"\]/)
     assert.match(body, /typeof profile\?\.\["week_start_day"\] === "number"/)
+    assert.doesNotMatch(body, /prefs\?\.\["primeiroDia"\]/)
   })
 
   it("a action expõe weekStartDay direto (sem ?? 0 escondendo uma falha de leitura)", () => {

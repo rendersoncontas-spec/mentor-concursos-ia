@@ -29,6 +29,7 @@ import { PlanningGoalsProgressCard } from "./planning-goals-progress-card"
 import { PlanningWizardModal } from "./planning-wizard-modal"
 import { StudyCalendarView } from "./study-calendar-view"
 import { WeeklyPlanningView } from "./weekly-planning-view"
+import { LEGACY_PLAN_NOTE } from "@/features/planejamento/lib/fase3a-numeros-honestos"
 import { usePlanningActionsRef } from "@/features/planejamento/planning-actions"
 import { isUuid } from "@/domain/study-session/study-input"
 import { handleTabListKeyDown } from "@/lib/a11y/tab-keyboard"
@@ -470,12 +471,21 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
         </div>
       </div>
 
+      {/* Fase 3a item 4: legado vale no escopo (P0), mas rotulado — nunca
+          apresentado como plano do concurso atual. */}
+      {initialData?.isLegacyPlan && (
+        <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+          {LEGACY_PLAN_NOTE}
+        </p>
+      )}
+
       {/* Render selected view — G2.23: painel das abas acima. */}
       <div role="tabpanel" id={viewPanelId} aria-labelledby={tabId(planningType)}>
       {planningType === "diario" && (
         <DailyPlanningView
           blocks={blocks}
           history={initialData?.history || []}
+          isLegacyPlan={initialData?.isLegacyPlan === true}
           onSwitchToCiclo={() => setPlanningType("ciclo")}
           onReplan={openEditWizard}
         />

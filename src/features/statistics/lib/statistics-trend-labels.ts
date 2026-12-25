@@ -8,8 +8,9 @@
  *   metade das sessões com os da 1ª. Com base de poucos minutos, qualquer
  *   sessão normal vira um percentual absurdo. Percentual só aparece com
  *   base suficiente (≥ 60 min na 1ª metade) e magnitude legível (≤ 500%);
- *   fora isso, a variação sai em tempo absoluto ("+30h 25min vs 1ª metade").
- * - "vs. anterior +1825": delta absoluto sem unidade. Toda variação agora
+ *   fora isso, a variação sai em tempo absoluto ("+30h 25min em relação à
+ *   1ª metade").
+ * - "anterior +1825": delta absoluto sem unidade. Toda variação agora
  *   carrega a unidade (minutos/horas, questões, sessões, dias, páginas,
  *   p.p.), com plural correto e decimal pt-BR com vírgula.
  * - Sem base de comparação (período anterior zerado/ausente, poucas
@@ -71,10 +72,10 @@ export function disciplineTrendLabel(input: DisciplineTrendInput): string {
   const baseSufficient =
     firstHalfMinutes >= MIN_TREND_BASE_MINUTES && Math.abs(deltaPct) <= MAX_TREND_PCT
   if (!baseSufficient) {
-    return `${arrow} ${formatSignedMinutes(secondHalfMinutes - firstHalfMinutes)} vs 1ª metade`
+    return `${arrow} ${formatSignedMinutes(secondHalfMinutes - firstHalfMinutes)} em relação à 1ª metade`
   }
   const sign = deltaPct > 0 ? "+" : ""
-  return `${arrow} ${sign}${formatPtDecimal(deltaPct)}% vs 1ª metade`
+  return `${arrow} ${sign}${formatPtDecimal(deltaPct)}% em relação à 1ª metade`
 }
 
 export type ComparisonUnit =
@@ -115,7 +116,7 @@ export interface ComparisonDeltaInput {
 }
 
 /**
- * Variação "atual vs anterior" com unidade. Sem base anterior, mostra o
+ * Variação do atual em relação ao anterior, com unidade. Sem base anterior, mostra o
  * valor absoluto e avisa — nunca um percentual inventado sobre zero.
  */
 export function comparisonDeltaLabel({ delta, previous, unit }: ComparisonDeltaInput): string {

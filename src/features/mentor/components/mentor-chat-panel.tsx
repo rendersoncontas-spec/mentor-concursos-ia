@@ -22,6 +22,13 @@ export type MentorChatPanelState =
   | { available: false; kind: "NOT_CONFIGURED"; missing: string[] }
   | { available: false; kind: "NOT_RELEASED" }
 
+/** Sugestões de pergunta: as mesmas nos dois estados (fase 3E). */
+const CHAT_SUGGESTIONS = [
+  "O que merece atenção nos meus estudos agora?",
+  "Como está minha meta semanal?",
+  "Qual matéria devo priorizar?",
+] as const
+
 const MAX_QUESTION_CHARS = 1_000
 const MAX_HISTORY_MESSAGES = 10
 
@@ -100,6 +107,40 @@ export function MentorChatPanel({
               valendo.
             </p>
           )}
+          {/* Fase 3E: campo, sugestões e enviar aparecem desabilitados com
+              o motivo visível — antes o bloco sumia e parecia que o chat
+              nem existia; nada aqui finge que dá para perguntar. */}
+          <p id="mentor-chat-indisponivel-motivo" className="type-caption mt-3">
+            Mentor IA indisponível nesta versão: o campo de pergunta fica desabilitado até a IA ser ligada.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {CHAT_SUGGESTIONS.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                disabled
+                aria-describedby="mentor-chat-indisponivel-motivo"
+                className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 flex items-end gap-2">
+            <label className="flex-1">
+              <span className="sr-only">Sua pergunta ao Mentor</span>
+              <textarea
+                disabled
+                rows={2}
+                aria-describedby="mentor-chat-indisponivel-motivo"
+                placeholder="Pergunta indisponível enquanto o Mentor IA estiver desligado"
+                className="w-full resize-none rounded-md border border-border bg-card px-3 py-2 text-base sm:text-sm text-foreground max-md:min-h-10 placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </label>
+            <Button size="sm" disabled aria-describedby="mentor-chat-indisponivel-motivo">
+              Enviar
+            </Button>
+          </div>
         </div>
       </section>
     )
@@ -180,6 +221,19 @@ export function MentorChatPanel({
         )}
         {loading && <p className="type-secondary">O Mentor está pensando…</p>}
         {error && <p className="type-secondary">{error}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2 px-4 pb-3">
+        {CHAT_SUGGESTIONS.map((suggestion) => (
+          <button
+            key={suggestion}
+            type="button"
+            disabled={loading}
+            onClick={() => setQuestion(suggestion)}
+            className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {suggestion}
+          </button>
+        ))}
       </div>
       <div className="flex items-end gap-2 px-4 pb-4">
         <label className="flex-1">

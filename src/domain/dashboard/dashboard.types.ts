@@ -165,6 +165,13 @@ export interface DashboardSnapshot {
   disciplinesStats: DashboardDisciplinesStats
   todayPlanItems: StudyPlanItemWithDetails[]
   cycleBlocks?: CycleBlock[] | null
+  /**
+   * Fase 3a item 4: escopo do plano exibido na home. `isLegacyPlan` =
+   * plano sem vínculo com concurso (vale, mas rotulado como legado,
+   * nunca como plano do concurso atual). `null` = sem plano no escopo
+   * ou leitura indisponível.
+   */
+  planScope?: { planTargetId: string | null; isLegacyPlan: boolean } | null
   rawDisciplines: DashboardRawDiscipline[]
   subjectContexts?: DashboardSubjectContext[]
   recentActivities: RecentActivityItem[]

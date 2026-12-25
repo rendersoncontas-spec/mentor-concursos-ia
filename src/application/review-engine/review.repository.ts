@@ -409,6 +409,9 @@ function baseCountQuery(supabase: Supabase, userId: string) {
  * Contagens por grupo, sem carregar linhas (`head: true`). Grupos disjuntos:
  * atrasadas (venceu antes de hoje), de hoje (vence hoje e já foi revisado),
  * novas (vence hoje e nunca foi revisado), próximas (vence depois de hoje).
+ * Fase 3D: `newDueNow` é a contagem à parte das nunca revisadas vencendo até
+ * hoje (a nova atrasada entra nela E em atrasadas — sobreposição declarada
+ * no modelo, nunca somada ao total da fila).
  */
 export async function countBuckets(
   supabase: Supabase,
@@ -416,7 +419,7 @@ export async function countBuckets(
   dayStartIso: string,
   dayEndIso: string,
 ): Promise<ReviewCounts | null> {
-  const [overdue, today, newItems, upcoming, suspended, archived] = await Promise.all([
+  const [overdue, today, newItems, upcoming, suspended, archived, newDueNow] = await Promise.all([
     countActive(supabase, userId, (q) =>
       activeReviewItemsOnly(q).lt("next_review_at", dayStartIso),
     ),
@@ -437,6 +440,9 @@ export async function countBuckets(
     ),
     countActive(supabase, userId, (q) => q.not("suspended_at", "is", null).is("archived_at", null)),
     countActive(supabase, userId, (q) => q.not("archived_at", "is", null)),
+    countActive(supabase, userId, (q) =>
+      activeReviewItemsOnly(q).lte("next_review_at", dayEndIso).eq("review_count", 0),
+    ),
   ])
   // Uma contagem que falhou invalida o conjunto: mostrar cinco números certos e
   // um zero inventado seria pior do que dizer que não foi possível carregar.
@@ -446,11 +452,12 @@ export async function countBuckets(
     newItems === null ||
     upcoming === null ||
     suspended === null ||
-    archived === null
+    archived === null ||
+    newDueNow === null
   ) {
     return null
   }
-  return { overdue, today, newItems, upcoming, suspended, archived }
+  return { overdue, today, newItems, upcoming, suspended, archived, newDueNow }
 }
 
 export type DueGroup = "OVERDUE" | "TODAY" | "NEW"

@@ -70,9 +70,14 @@ export function calculateStreaks(
   uniqueDaysSet: Set<string>,
   todayKey: string = todayKeyInSaoPaulo(),
 ): { currentStreak: number, longestStreak: number } {
-  if (uniqueDaysSet.size === 0) return { currentStreak: 0, longestStreak: 0 }
+  // Fase 3D: dia FUTURO (sessão agendada/importada com data à frente) não é
+  // estudo feito: fora da sequência atual E do recorde. Antes, o dia futuro
+  // era o mais recente da lista, a sequência atual caía para 0 (não era hoje
+  // nem ontem) e o recorde contava dias que ainda não aconteceram.
+  const pastOrToday = Array.from(uniqueDaysSet).filter((day) => day <= todayKey)
+  if (pastOrToday.length === 0) return { currentStreak: 0, longestStreak: 0 }
 
-  const sortedDays = Array.from(uniqueDaysSet).sort((a, b) => b.localeCompare(a)) // Mais recente pro mais antigo
+  const sortedDays = pastOrToday.sort((a, b) => b.localeCompare(a)) // Mais recente pro mais antigo
   
   let currentStreak = 0
   let longestStreak = 1

@@ -140,6 +140,16 @@ export interface ReviewCounts {
   upcoming: number
   suspended: number
   archived: number
+  /**
+   * Fase 3D: nunca revisadas vencendo ATÉ hoje (inclui a nova atrasada).
+   * Subconjunto que se sobrepõe a `overdue`/`newItems` — NÃO somar ao total
+   * da fila (que continua overdue + today + newItems, grupos disjuntos).
+   * Opcional: fixture/resposta antiga sem o campo cai em `newItems`.
+   * É este número que o cartão "Novas" (nunca revisadas) mostra: antes, um
+   * item "Novo" vencido em 23/12 contava só como atrasado e o cartão
+   * mostrava Novas 0 com o item Novo na fila.
+   */
+  newDueNow?: number
 }
 
 /** Retenção medida: respostas "lembrei" ÷ respostas. `rate` null sem respostas. */

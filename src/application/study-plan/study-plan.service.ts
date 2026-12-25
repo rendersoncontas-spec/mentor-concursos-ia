@@ -911,6 +911,10 @@ export async function getCycleOverviewData(
 
   return {
     planId: plan.id,
+    // Fase 3a item 4: escopo do plano para rotulagem honesta. Legado sem
+    // target_id vale no escopo (P0), mas não é "plano do concurso atual".
+    planTargetId: typeof plan.target_id === "string" ? plan.target_id : null,
+    isLegacyPlan: typeof plan.target_id !== "string" || !plan.target_id,
     version: plan.version,
     planType: "CICLO_ROTATIVO",
     totalCycleMinutes,

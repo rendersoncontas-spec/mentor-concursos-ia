@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 
-export function SubscriptionView() {
+export function SubscriptionView({ mentorAiAvailable = false }: { mentorAiAvailable?: boolean } = {}) {
   const [data, setData] = useState<SubscriptionData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -86,7 +86,16 @@ export function SubscriptionView() {
   // Fonte única (item 13 da P2): plano, badge, ciclo/renovação, detalhes,
   // aviso e mensagens derivam do mesmo estado — gratuito nunca mostra
   // ciclo/renovação e pago só mostra data que existir no registro.
-  const derived = deriveSubscriptionStatus(data)
+  const derived = deriveSubscriptionStatus({
+    plan: data.plan,
+    status: data.status,
+    adhesionDate: data.adhesionDate,
+    renewalDate: data.renewalDate,
+    nextPayment: data.nextPayment,
+    amount: data.amount,
+    paymentMethod: data.paymentMethod,
+    mentorAiAvailable,
+  })
 
   const handleManageSubscription = () => {
     toast.info(derived.manageMessage)
@@ -141,6 +150,10 @@ export function SubscriptionView() {
             </div>
           ))}
         </dl>
+        {/* Fase 3E: Mentor IA não é vendido como incluído enquanto desligado. */}
+        <p className="border-t border-border px-4 py-3 text-[13px] text-muted-foreground">
+          {derived.mentorAiText}
+        </p>
       </section>
 
       {/* Aviso honesto sobre o estado da assinatura (fonte única) */}

@@ -90,7 +90,10 @@ export function FloatingActionButton() {
       {/* Botões Flutuantes de Ação Rápida */}
       <div
         onFocus={() => setIsHiddenOnScroll(false)}
-        className={`fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:right-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] z-50 flex flex-col items-center gap-2.5 sm:gap-3 transition-[transform,opacity] duration-200 ease-out ${
+        // Fase 3E: z-30 (antes z-50, igual a dialog/sidebar) — os
+        // flutuantes não cobrem mais modal, drawer nem menu; a reserva
+        // inferior do <main> (8.5rem) segue valendo no fim da página.
+        className={`fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:right-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] z-30 flex flex-col items-center gap-2.5 sm:gap-3 transition-[transform,opacity] duration-200 ease-out ${
           isHiddenOnScroll ? "pointer-events-none translate-y-[calc(100%+2rem)] opacity-0" : ""
         }`}
       >

@@ -176,9 +176,11 @@ describe("wiring", () => {
   it("tela de Simulados: análises pela cópia canônica; lista/edição pelos registros gravados", () => {
     const src = read("src/features/simulados/components/simulados-view.tsx")
     assert.match(src, /canonicalizeSimuladoRecords\(records, identity\)/)
-    assert.match(src, /buildSubjectAnalysis\(filteredAnalysisRecords\)/)
+    // Fase 3B: a análise por matéria virou buildSubjectBreakdown (mesma
+    // cópia canônica, com o resíduo sem matéria somando o total).
+    assert.match(src, /buildSubjectBreakdown\(filteredAnalysisRecords\)/)
     assert.match(src, /subjectIdentityKey\(s\) === disciplineFilter/)
-    assert.doesNotMatch(src, /buildSubjectAnalysis\(filteredRecords\)/)
+    assert.doesNotMatch(src, /buildSubjectBreakdown\(filteredRecords\)/)
     assert.match(src, /setIdentity\(res\.identity \?\? EMPTY_DISCIPLINE_IDENTITY\)/)
   })
 

@@ -57,7 +57,8 @@ describe("P3 item 17 — menu principal em português", () => {
   })
 
   it("avatar do header com texto alternativo em português", () => {
-    assert.match(header, /alt="Foto do usuário"/)
+    // Fase 3E: alt com o nome padronizado (mesma fonte das outras telas)
+    assert.match(header, /alt=\{`Foto de \$\{displayName\}`\}/)
     assert.doesNotMatch(header, /alt="User"/)
   })
 })

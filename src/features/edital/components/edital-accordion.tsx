@@ -9,6 +9,10 @@ import { Loader2, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { computeTopicCoverage, customEditalTopicsVersion } from "@/application/edital/edital-topics"
+import type {
+  EditalDisciplineStudyStats,
+  EditalTopicStudyStats,
+} from "@/application/edital/edital-study-stats"
 import { isSafeHref } from "@/domain/library/library-url"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -40,6 +44,8 @@ export interface TopicItem {
   lastStudy: string | null
   studyCount: number
   link?: string | null
+  /** Fase 3C: números reais do histórico (sessões com este tópico). */
+  studyStats?: EditalTopicStudyStats | null
 }
 
 export interface DisciplineData {
@@ -47,6 +53,8 @@ export interface DisciplineData {
   name: string
   color: string
   topics: TopicItem[]
+  /** Fase 3C: questões/sessões/último estudo reais da disciplina. */
+  studyStats?: EditalDisciplineStudyStats | null
 }
 
 const DEFAULT_EDITAL_DATA: DisciplineData[] = []
@@ -56,6 +64,7 @@ export function EditalAccordion({
   initialCompletedTopics,
   activeTargetName,
   activeTargetId,
+  studyStatsUnavailable,
 }: {
   initialDisciplines?: DisciplineData[]
   /**
@@ -67,6 +76,8 @@ export function EditalAccordion({
   initialCompletedTopics?: Record<string, boolean>
   activeTargetName?: string
   activeTargetId?: string | undefined
+  /** Fase 3C: histórico não pôde ser lido — questões/sessões são "—", não zero. */
+  studyStatsUnavailable?: boolean
 }) {
   const router = useRouter()
   const editalRef = useEditalActionsRef()
@@ -547,16 +558,35 @@ export function EditalAccordion({
         <Progress value={overallProgressPercentage} aria-label="Progresso no edital" />
       </div>
 
+      {/* Fase 3C: escopo dos números — cabeçalho é o histórico inteiro
+          da disciplina; a linha do tópico só conta sessões registradas
+          com o nome dele, então a soma das linhas pode ser menor. */}
+      <p className="text-xs text-muted-foreground">
+        Questões, sessões e último estudo de cada disciplina vêm do seu histórico de estudos.
+        Nas linhas, só entram sessões registradas com o nome do tópico.
+      </p>
+
       {/* Lista de Disciplinas do Edital */}
       <div className="space-y-2">
         {data.map((disc) => {
           const isOpen = openDisciplineId === disc.id
 
-          const totalCorrect = disc.topics.reduce((acc, t) => acc + t.correct, 0)
-          const totalWrong = disc.topics.reduce((acc, t) => acc + t.wrong, 0)
-          const totalQuestions = disc.topics.reduce((acc, t) => acc + t.questions, 0)
-          const avgAccuracy =
-            totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0
+          // Fase 3C: cabeçalho vem do histórico real da disciplina
+          // (mesma conta do cartão de Disciplinas). A soma dos campos
+          // gravados nos tópicos é só fallback de fixture/harness sem
+          // studyStats — e some quando a leitura falhou (indisponível
+          // não é zero).
+          const totalCorrect =
+            disc.studyStats?.correct ?? disc.topics.reduce((acc, t) => acc + t.correct, 0)
+          const totalWrong =
+            disc.studyStats?.wrong ?? disc.topics.reduce((acc, t) => acc + t.wrong, 0)
+          const totalQuestions =
+            disc.studyStats?.questions ?? disc.topics.reduce((acc, t) => acc + t.questions, 0)
+          let avgAccuracy: number | null = null
+          if (disc.studyStats) avgAccuracy = disc.studyStats.accuracy
+          else if (totalQuestions > 0) {
+            avgAccuracy = Math.round((totalCorrect / totalQuestions) * 100)
+          }
 
           const checkedCount = disc.topics.filter((t) => completedTopics[t.id]).length
           const progressPercentage =
@@ -583,10 +613,22 @@ export function EditalAccordion({
                   {/* Pílula de Métricas das Questões (Verde/Red/Gray/%) */}
                   {/* Fase E: os 4 números agora têm rótulo (antes eram números soltos) */}
                   <div className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 tabular-nums text-xs text-muted-foreground md:order-none md:w-auto md:flex-nowrap md:gap-3">
-                    <span title="Acertos"><span className="font-medium text-success">{totalCorrect}</span> {pluralWord(totalCorrect, "acerto", "acertos")}</span>
-                    <span title="Erros"><span className="font-medium text-destructive">{totalWrong}</span> {pluralWord(totalWrong, "erro", "erros")}</span>
-                    <span title="Questões"><span className="font-medium text-foreground">{totalQuestions}</span> {pluralWord(totalQuestions, "questão", "questões")}</span>
-                    <span title="Aproveitamento" className="font-medium text-foreground">{avgAccuracy}%</span>
+                    {studyStatsUnavailable && !disc.studyStats ? (
+                      <span title="Não foi possível ler seu histórico agora">questões e sessões indisponíveis</span>
+                    ) : (
+                      <>
+                        <span title="Acertos (histórico da disciplina)"><span className="font-medium text-success">{totalCorrect}</span> {pluralWord(totalCorrect, "acerto", "acertos")}</span>
+                        <span title="Erros (histórico da disciplina)"><span className="font-medium text-destructive">{totalWrong}</span> {pluralWord(totalWrong, "erro", "erros")}</span>
+                        <span title="Questões (histórico da disciplina)"><span className="font-medium text-foreground">{totalQuestions}</span> {pluralWord(totalQuestions, "questão", "questões")}</span>
+                        <span title="Aproveitamento" className="font-medium text-foreground">{avgAccuracy === null ? "—" : `${avgAccuracy}%`}</span>
+                        {disc.studyStats && (
+                          <>
+                            <span title="Sessões registradas na disciplina"><span className="font-medium text-foreground">{disc.studyStats.sessions}</span> {pluralWord(disc.studyStats.sessions, "sessão", "sessões")}</span>
+                            <span title="Último estudo na disciplina">último estudo {disc.studyStats.lastStudy ?? "—"}</span>
+                          </>
+                        )}
+                      </>
+                    )}
                   </div>
 
                   {/* Barra de Progresso da Matéria (ex: 3% + Barra Verde-Água) */}
@@ -680,6 +722,17 @@ export function EditalAccordion({
                       <tbody className="divide-y">
                         {disc.topics.map((topic) => {
                           const isChecked = !!completedTopics[topic.id]
+                          // Fase 3C: linha mostra o histórico real do
+                          // tópico; sem leitura, "—" (não o zero gravado).
+                          const topicStats = topic.studyStats ?? null
+                          const statsUnavailable = studyStatsUnavailable && !topicStats
+                          let topicAccuracyLabel = "—"
+                          if (!statsUnavailable && topicStats?.accuracy != null) {
+                            topicAccuracyLabel = `${topicStats.accuracy}%`
+                          } else if (!statsUnavailable && !topicStats && topic.questions > 0) {
+                            const storedAccuracy = Math.min(100, topic.accuracy)
+                            topicAccuracyLabel = `${storedAccuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+                          }
 
                           return (
                             <tr key={topic.id} className="hover:bg-muted/20 transition-colors">
@@ -745,22 +798,22 @@ export function EditalAccordion({
 
                               {/* Stats */}
                               <td className="py-2.5 px-3 text-center tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
-                                {topic.correct}
+                                {statsUnavailable ? "—" : (topicStats?.correct ?? topic.correct)}
                               </td>
                               <td className="py-2.5 px-3 text-center tabular-nums font-semibold text-rose-700 dark:text-rose-400">
-                                {topic.wrong}
+                                {statsUnavailable ? "—" : (topicStats?.wrong ?? topic.wrong)}
                               </td>
                               <td className="py-2.5 px-3 text-center tabular-nums text-primary font-semibold">
-                                {topic.questions}
+                                {statsUnavailable ? "—" : (topicStats?.questions ?? topic.questions)}
                               </td>
                               <td className="py-2.5 px-3 text-center tabular-nums font-semibold text-foreground">
-                                {topic.accuracy > 0 ? `${topic.accuracy.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "0"}
+                                {topicAccuracyLabel}
                               </td>
                               <td className="whitespace-nowrap px-3 py-2.5 text-center tabular-nums text-muted-foreground">
-                                {topic.lastStudy || "-"}
+                                {statsUnavailable ? "—" : (topicStats?.lastStudy ?? topic.lastStudy ?? "-")}
                               </td>
                               <td className="py-2.5 px-3 text-center tabular-nums text-muted-foreground">
-                                {topic.studyCount}
+                                {statsUnavailable ? "—" : (topicStats?.studyCount ?? topic.studyCount)}
                               </td>
 
                               {/* Link do Caderno de Questões */}

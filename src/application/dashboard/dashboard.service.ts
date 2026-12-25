@@ -207,13 +207,24 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
     const startOfMonthMs = startOfDayInSaoPauloMs(`${todayKey.slice(0, 7)}-01`)
     const startOfYearMs = startOfDayInSaoPauloMs(`${todayKey.slice(0, 4)}-01-01`)
 
+    // Fase 3 (fechamento): a SEMANA é a janela fechada início..início+6
+    // (mondayKey..sundayKey), igual a Estatísticas (weekStart..weekStart+6)
+    // e às revisões/dias ativos abaixo. Antes era só ">= início": sessão
+    // depois do fim da semana (ex.: importada/agendada) entrava na semana
+    // do Dashboard e divergia de Estatísticas. Futuro DENTRO da semana
+    // continua contando, como lá.
     const periodThresholds = [
-      { key: "HOJE" as const, minMs: startOfTodayMs },
-      { key: "SEMANA" as const, minMs: startOfWeekMs },
-      { key: "MES" as const, minMs: startOfMonthMs },
-      { key: "ANO" as const, minMs: startOfYearMs },
-      { key: "TOTAL" as const, minMs: 0 },
+      { key: "HOJE" as const, minMs: startOfTodayMs, weekWindow: false },
+      { key: "SEMANA" as const, minMs: startOfWeekMs, weekWindow: true },
+      { key: "MES" as const, minMs: startOfMonthMs, weekWindow: false },
+      { key: "ANO" as const, minMs: startOfYearMs, weekWindow: false },
+      { key: "TOTAL" as const, minMs: 0, weekWindow: false },
     ]
+    const inWeekWindow = (iso: string | null | undefined) => {
+      if (!iso) return false
+      const dateKey = getDayInSaoPaulo(iso)
+      return dateKey >= weekRange.mondayKey && dateKey <= weekRange.sundayKey
+    }
 
     const performanceByPeriod = {
       HOJE: { totalQuestions: 0, correctQuestions: 0, wrongQuestions: 0, accuracyPercentage: null as number | null },
@@ -226,11 +237,17 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
     for (const p of periodThresholds) {
       // A1: attempts + metadata pela conta única (metrics.ts), com clamp
       // por sessão e acurácia null sem base — igual às outras telas.
-      const periodAttempts = attempts.filter(
-        (a) => new Date(a.answered_at || a.created_at).getTime() >= p.minMs,
+      const periodAttempts = attempts.filter((a) =>
+        p.weekWindow
+          ? inWeekWindow(a.answered_at || a.created_at)
+          : new Date(a.answered_at || a.created_at).getTime() >= p.minMs,
       )
       const periodMetadatas = rawHistory
-        .filter((session) => new Date(session.started_at).getTime() >= p.minMs)
+        .filter((session) =>
+          p.weekWindow
+            ? inWeekWindow(session.started_at)
+            : new Date(session.started_at).getTime() >= p.minMs,
+        )
         .map((session) => (session.metadata || {}) as Record<string, unknown>)
       const totals = combineQuestionTotals(periodAttempts, periodMetadatas)
 
@@ -404,6 +421,14 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
       disciplinesStats,
       todayPlanItems,
       cycleBlocks: cycleOverview?.blocks || [],
+      // Fase 3a item 4: legado rotulado na home, sem misturar com o
+      // concurso atual (o plano já vem no escopo P0 de getCycleOverviewData).
+      planScope: cycleOverview
+        ? {
+            planTargetId: cycleOverview.planTargetId ?? null,
+            isLegacyPlan: cycleOverview.isLegacyPlan === true,
+          }
+        : null,
       subjectContexts,
       rawDisciplines: (disciplines || []).map((ud) => {
         const rawDiscId = ud.discipline?.id
@@ -467,19 +492,22 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
           questions: {
             target: targetQuestions,
             achieved: weeklyQuestions,
-            percentage: targetQuestions && targetQuestions > 0 ? Math.min(100, Math.round((weeklyQuestions / targetQuestions) * 100)) : null,
+            // Fase 3 (fechamento): percentual SEM teto na fonte (regra única
+            // da fase 3a: número sem teto rotulado, só a barra satura em
+            // 100%) — igual a weekly/daily acima, que já não tinham teto.
+            percentage: targetQuestions && targetQuestions > 0 ? Math.round((weeklyQuestions / targetQuestions) * 100) : null,
             remaining: targetQuestions && targetQuestions > 0 ? Math.max(0, targetQuestions - weeklyQuestions) : null,
           },
           revisions: {
             target: targetRevisions,
             achieved: weeklyRevisions,
-            percentage: targetRevisions && targetRevisions > 0 ? Math.min(100, Math.round((weeklyRevisions / targetRevisions) * 100)) : null,
+            percentage: targetRevisions && targetRevisions > 0 ? Math.round((weeklyRevisions / targetRevisions) * 100) : null,
             remaining: targetRevisions && targetRevisions > 0 ? Math.max(0, targetRevisions - weeklyRevisions) : null,
           },
           studyDays: {
             target: targetDays,
             achieved: weeklyStudyDays,
-            percentage: targetDays && targetDays > 0 ? Math.min(100, Math.round((weeklyStudyDays / targetDays) * 100)) : null,
+            percentage: targetDays && targetDays > 0 ? Math.round((weeklyStudyDays / targetDays) * 100) : null,
             remaining: targetDays && targetDays > 0 ? Math.max(0, targetDays - weeklyStudyDays) : null,
           }
         },

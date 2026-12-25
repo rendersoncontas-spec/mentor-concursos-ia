@@ -1486,29 +1486,54 @@ export function computeDisciplineStats(
   return result
 }
 
+/**
+ * Fase 3C: chave do tópico sem acento/caixa/espaço repetido — o mesmo
+ * assunto digitado de dois jeitos é UM tópico (antes virava duas
+ * linhas, cada uma com metade do tempo).
+ */
+export function normalizeTopicNameKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
 export function computeTopicStats(
   sessions: SessionRecord[],
   now: Date,
   timezone: string = DEFAULT_TIMEZONE,
 ): TopicStat[] {
-  const groups = new Map<string, SessionRecord[]>()
+  const groups = new Map<
+    string,
+    { disciplineId: string; topicName: string; list: SessionRecord[] }
+  >()
   sessions.forEach((s) => {
-    if (!s.topicName) return
-    const key = `${s.disciplineId ?? ""}::${s.topicName}`
-    const list = groups.get(key)
-    if (list) list.push(s)
-    else groups.set(key, [s])
+    if (!s.topicName || normalizeTopicNameKey(s.topicName) === "") return
+    const disciplineId = s.disciplineId ?? ""
+    const key = `${disciplineId}\u0000${normalizeTopicNameKey(s.topicName)}`
+    const group = groups.get(key)
+    if (group) group.list.push(s)
+    else groups.set(key, { disciplineId, topicName: s.topicName.trim(), list: [s] })
   })
 
   const result: TopicStat[] = []
-  groups.forEach((list, key) => {
-    const [disciplineId, topicName] = key.split("::")
-    const minutes = list.reduce((acc, s) => acc + s.durationMinutes, 0)
-    const questions = list.reduce((acc, s) => acc + s.questionsAnswered, 0)
-    const correct = list.reduce((acc, s) => acc + s.questionsCorrect, 0)
+  groups.forEach(({ disciplineId, topicName, list }) => {
+    // Fase 3C: mesma conta do resto do motor — tempo é
+    // `duration_minutes` clampado (sessionMinutes) e acertos nunca
+    // passam das respondidas em cada sessão (erros nunca negativos).
+    // Antes o tópico somava os campos crus, divergindo do tempo da
+    // disciplina/dia para a mesma sessão.
+    const minutes = list.reduce((acc, s) => acc + sessionMinutes(s.durationMinutes), 0)
+    const questions = list.reduce((acc, s) => acc + clampCount(s.questionsAnswered), 0)
+    const correct = list.reduce(
+      (acc, s) => acc + Math.min(clampCount(s.questionsAnswered), clampCount(s.questionsCorrect)),
+      0,
+    )
     const focusSum = list.reduce((acc, s) => acc + (focusPercentOf(s) ?? 0), 0)
     const focusCount = list.reduce((acc, s) => acc + (focusPercentOf(s) !== null ? 1 : 0), 0)
-    const pages = list.reduce((acc, s) => acc + s.pagesRead, 0)
+    const pages = list.reduce((acc, s) => acc + clampCount(s.pagesRead), 0)
     const lastIso =
       list
         .map((s) => s.startedAt)
@@ -1983,7 +2008,7 @@ export function computeComparisons(
   addRow(
     "today_vs_avg",
     "Hoje",
-    "Hoje (parcial) vs média por dia estudado no período",
+    "Hoje (parcial) em relação à média por dia estudado no período",
     [today],
     studiedKeys,
     true,
@@ -1996,7 +2021,7 @@ export function computeComparisons(
   addRow(
     "week_vs_prev",
     "Semana atual",
-    "Semana atual até hoje vs os 7 dias anteriores",
+    "Semana atual até hoje em relação aos 7 dias anteriores",
     weekKeys,
     prevWeekStart && prevWeekEnd ? keysBetween(prevWeekStart, prevWeekEnd) : [],
     false,
@@ -2012,7 +2037,7 @@ export function computeComparisons(
   addRow(
     "month_vs_prev",
     "Mês atual",
-    "Mês corrido vs mês anterior completo",
+    "Mês corrido em relação ao mês anterior completo",
     curMonthKeys,
     prevMonthKeys,
     false,
@@ -2023,7 +2048,7 @@ export function computeComparisons(
   addRow(
     "last30_vs_prev",
     "Últimos 30 dias",
-    "Últimos 30 dias corridos vs 30 dias anteriores",
+    "Últimos 30 dias corridos em relação aos 30 dias anteriores",
     last30Keys,
     prev30Keys,
     false,
@@ -2113,9 +2138,17 @@ export function computePlanning(
   let actualWeekDays = 0
   weekKeys.forEach((k) => {
     const b = byDate.get(k)
-    if (b && b.minutes > 0) {
+    if (!b) return
+    // Fase 3C: questões da semana contam mesmo em dia sem minutos
+    // (sessão só de questões com duração 0, ou tentativas da
+    // plataforma sem sessão) — é a conta do Dashboard (SEMANA =
+    // tentativas + metadata desde o início da semana). Antes o
+    // portão `minutes > 0` apagava essas questões aqui (ao vivo:
+    // 10 aqui contra 20 no Dashboard). Dia ativo continua exigindo
+    // minutos > 0, como os dias da semana do Dashboard.
+    actualWeekQuestions += b.questions
+    if (b.minutes > 0) {
       actualWeekMinutes += b.minutes
-      actualWeekQuestions += b.questions
       actualWeekDays += 1
     }
   })

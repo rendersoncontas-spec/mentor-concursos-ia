@@ -17,7 +17,6 @@ import {
   Moon,
   Settings,
   Sun,
-  User,
   UserCheck,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -33,6 +32,9 @@ import {
 import { Input } from "@/components/ui/input"
 import { AccountSettingsModal } from "@/features/profile/components/account-settings-modal"
 import { clearLegacyAvatarStorage, clearUserLocalData } from "@/utils/user-data"
+import { displayableAvatarUrl } from "@/lib/avatar-display"
+import { formatDisplayName } from "@/lib/display-name"
+import { initialsForName } from "@/lib/initials"
 import { clearOfflinePrivateDataForLogout } from "@/infrastructure/offline"
 import { StudyHeaderControl } from "@/components/study/study-header-control"
 import { ConnectionStatusIndicator } from "@/components/layout/connection-status-indicator"
@@ -70,6 +72,12 @@ export function AppHeader({
   // Cache local nunca é lido/gravado — em aparelho compartilhado ele podia
   // mostrar a foto da conta anterior e ressuscitar foto após 'iniciais'.
   const [avatarImg, setAvatarImg] = useState<string | null>(avatarUrl ?? null)
+  const [failedAvatarSrc, setFailedAvatarSrc] = useState<string | null>(null)
+  // Fase 3E: mesmo nome/foto das outras telas — nome padronizado da
+  // fonte da sessão e foto genérica/quebrada caindo para as iniciais.
+  const displayName = formatDisplayName(userName)
+  const rawAvatarSrc = displayableAvatarUrl(avatarImg)
+  const avatarSrc = rawAvatarSrc && failedAvatarSrc !== rawAvatarSrc ? rawAvatarSrc : null
 
   const menuRef = useRef<HTMLDivElement>(null)
   // G2.20: modais abertos pelo menu devolvem o foco ao botão do menu ao fechar
@@ -231,17 +239,18 @@ useEffect(() => {
             aria-haspopup="menu"
             aria-expanded={isUserMenuOpen}
           >
-            {avatarImg ? (
+            {avatarSrc ? (
               <Image
-                src={avatarImg}
-                alt="Foto do usuário"
+                src={avatarSrc}
+                alt={`Foto de ${displayName}`}
                 width={36}
                 height={36}
                 unoptimized
+                onError={() => setFailedAvatarSrc(avatarSrc)}
                 className="w-full h-full object-cover"
               />
             ) : (
-              <User className="h-4 w-4" />
+              <span aria-hidden className="text-xs font-semibold">{initialsForName(displayName)}</span>
             )}
           </button>
 
@@ -249,7 +258,7 @@ useEffect(() => {
             <div role="menu" className="absolute right-0 mt-2 w-60 rounded-lg border border-border bg-popover p-1 shadow-lg z-50 text-foreground max-md:[&_button]:min-h-10">
               {/* Identificação da conta (nome + e-mail), sem saudação. */}
               <div className="px-2.5 py-2 mb-1 border-b border-border">
-                <p className="text-[13px] font-medium text-foreground truncate">{userName}</p>
+                <p className="text-[13px] font-medium text-foreground truncate" title={displayName}>{displayName}</p>
                 {userEmail && <p className="text-xs text-muted-foreground truncate">{userEmail}</p>}
               </div>
 

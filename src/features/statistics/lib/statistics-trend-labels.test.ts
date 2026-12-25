@@ -25,7 +25,7 @@ describe("tendência da disciplina", () => {
       firstHalfMinutes: 1,
       secondHalfMinutes: 29,
     })
-    assert.equal(label, "▲ +28min vs 1ª metade")
+    assert.equal(label, "▲ +28min em relação à 1ª metade")
     assert.doesNotMatch(label, /%/)
   })
 
@@ -36,7 +36,7 @@ describe("tendência da disciplina", () => {
       firstHalfMinutes: 65,
       secondHalfMinutes: 65 + 1825,
     })
-    assert.equal(label, "▲ +30h 25min vs 1ª metade")
+    assert.equal(label, "▲ +30h 25min em relação à 1ª metade")
   })
 
   it("base suficiente e magnitude legível: percentual pt-BR com vírgula", () => {
@@ -47,7 +47,7 @@ describe("tendência da disciplina", () => {
         firstHalfMinutes: 400,
         secondHalfMinutes: 450,
       }),
-      "▲ +12,5% vs 1ª metade",
+      "▲ +12,5% em relação à 1ª metade",
     )
     assert.equal(
       disciplineTrendLabel({
@@ -56,7 +56,7 @@ describe("tendência da disciplina", () => {
         firstHalfMinutes: 500,
         secondHalfMinutes: 400,
       }),
-      "▼ -20% vs 1ª metade",
+      "▼ -20% em relação à 1ª metade",
     )
   })
 

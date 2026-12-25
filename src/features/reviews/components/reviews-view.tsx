@@ -8,8 +8,11 @@ import { toast } from "sonner"
 
 import {
   filterReviewQueue,
+  newReviewCount,
   REVIEW_PERIOD_FILTERS,
+  reviewDueBucketLabel,
   reviewItemLabel,
+  reviewQueueSummaryText,
   type ReviewPeriodFilter,
 } from "@/application/review-engine/review-queue"
 import { Badge } from "@/components/ui/badge"
@@ -34,12 +37,6 @@ function dueLabel(iso: string): string {
   return formatStudyDateInSaoPaulo(iso) || "—"
 }
 
-/** Frase honesta do rodapé: o que há para hoje ou quando volta a próxima. */
-function queueSummary(dueTotal: number, nextDueAt: string | null): string {
-  if (dueTotal > 0) return `${dueTotal} ${dueTotal === 1 ? "item" : "itens"} para revisar hoje.`
-  if (nextDueAt) return `Nada para hoje. Próxima revisão: ${dueLabel(nextDueAt)}.`
-  return "Você não tem revisões agendadas."
-}
 
 /** "Próximas" visíveis conforme o filtro de período (ordem do servidor). */
 function visibleUpcomingItems(
@@ -72,9 +69,12 @@ function emptyQueueDescription(isFiltered: boolean, globallyEmpty: boolean, upco
 function ItemRow({
   item,
   actions,
+  bucketLabel,
 }: {
   item: ReviewItemView
   actions?: React.ReactNode
+  /** Rótulo de vencimento na fila ("Atrasada"/"Para hoje"/"Nova"). */
+  bucketLabel?: string
 }) {
   return (
     <li className="flex items-center justify-between gap-2 px-4 py-3">
@@ -87,6 +87,7 @@ function ItemRow({
         </p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground" title={item.disciplineName}>
           {item.disciplineName} · {REVIEW_SOURCE_LABEL[item.sourceType]} · {REVIEW_STATE_LABEL[item.state]}
+          {bucketLabel ? ` · ${bucketLabel}` : ""}
           {item.reps > 0 ? ` · ${item.reps} ${item.reps === 1 ? "revisão" : "revisões"}` : ""}
         </p>
       </div>
@@ -270,7 +271,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
             value={dueTotal}
             hint={`${counts.overdue} ${pluralWord(counts.overdue, "atrasada", "atrasadas")}`}
           />
-          <Metric label="Novas" value={counts.newItems} hint="nunca revisadas" />
+          <Metric label="Novas" value={newReviewCount(counts)} hint="nunca revisadas, vencendo até hoje" />
           <Metric label="Próximas" value={counts.upcoming} hint="já agendadas" />
           <Metric
             label="Retenção"
@@ -284,7 +285,11 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
         </MetricStrip>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4">
           <p className="text-[13px] text-muted-foreground">
-            {queueSummary(dueTotal, nextDueAt)}
+            {reviewQueueSummaryText({
+              dueTotal,
+              overdue: counts.overdue,
+              nextDueLabel: nextDueAt ? dueLabel(nextDueAt) : null,
+            })}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
@@ -359,6 +364,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
                 <ItemRow
                   key={item.id}
                   item={item}
+                  bucketLabel={reviewDueBucketLabel(item, todayKey)}
                   actions={
                     <Button
                       variant="ghost"

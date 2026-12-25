@@ -35,6 +35,10 @@ import { RemindersWidget } from "@/features/dashboard/components/reminders-widge
 import { ManualStudyTimeModal } from "@/features/dashboard/components/manual-study-time-modal"
 import { DayDetailModal } from "@/features/dashboard/components/day-detail-modal"
 import { DailyPlanningView } from "@/features/planejamento/components/daily-planning-view"
+import {
+  goalBarWidthPercent,
+  goalPercentUncapped,
+} from "@/features/planejamento/lib/fase3a-numeros-honestos"
 import { alignHistoryToBlocks } from "@/application/dashboard/dashboard-identity"
 import { type StudyCycleBlock } from "@/features/planejamento/components/planning-view"
 import { STUDY_SESSION_SAVED_EVENT, shouldWidgetRefreshOnSaved } from "@/features/study-session/lib/study-session-events"
@@ -76,11 +80,9 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
   const weeklyHours = snapshot?.user?.weekly_study_hours
   const targetMins = weeklyHours ? weeklyHours * 60 : null
 
-  const pct = historyUnavailable
-    ? null
-    : targetMins
-      ? Math.min(100, Math.round((weeklyMins / targetMins) * 100))
-      : null
+  // Fase 3a item 2: regra única da home — percentual da meta sem teto
+  // (igual Questões/Metas); só a barra satura em 100%.
+  const pct = historyUnavailable ? null : goalPercentUncapped(weeklyMins, targetMins)
 
   if (colSpan === 1) {
     return (
@@ -89,8 +91,8 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
           <span className="text-[13px] font-semibold text-foreground">
             Tempo de estudo
           </span>
-          <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-            {pct === null ? "—" : formatPercentPtBr(pct)}
+          <span className="text-[11px] font-medium text-muted-foreground tabular-nums" title="Percentual da meta semanal, sem teto (a barra para em 100%)">
+            {pct === null ? "—" : `${formatPercentPtBr(pct)} da meta`}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 my-auto">
@@ -112,7 +114,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
         <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
-            style={{ width: `${pct ?? 0}%` }}
+            style={{ width: `${goalBarWidthPercent(pct)}%` }}
           />
         </div>
       </div>
@@ -127,7 +129,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
             Tempo de estudo semanal
           </span>
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
-            {pct === null ? "—" : `${formatPercentPtBr(pct)} Concluído`}
+            {pct === null ? "—" : `${formatPercentPtBr(pct)} da meta (sem teto)`}
           </span>
         </div>
         <div className="grid grid-cols-2 divide-x divide-border border-y border-border my-auto">
@@ -151,7 +153,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
         <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
-            style={{ width: `${pct ?? 0}%` }}
+            style={{ width: `${goalBarWidthPercent(pct)}%` }}
           />
         </div>
       </div>
@@ -188,7 +190,7 @@ export function WidgetTempoEstudo({ snapshot, colSpan }: DashboardWidgetProps) {
         </div>
         <div className="px-2.5 py-1.5">
           <span className="type-label block">
-            Progresso
+            Progresso da meta semanal (sem teto)
           </span>
           <span className="metric-value text-[17px] leading-5 text-foreground">{percentOrDash(pct)}</span>
         </div>
@@ -738,7 +740,12 @@ export function WidgetEstudosHoje({ snapshot, cycleBlocks }: DashboardWidgetProp
 
   return (
     <div className="w-full">
-      <DailyPlanningView blocks={cycleBlocks} history={alignedHistory} embedded={true} />
+      <DailyPlanningView
+        blocks={cycleBlocks}
+        history={alignedHistory}
+        embedded={true}
+        isLegacyPlan={snapshot?.planScope?.isLegacyPlan === true}
+      />
     </div>
   )
 }
@@ -767,12 +774,13 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
   // exibido como "resolvidas esta semana".
   const achieved = questoesUnavailable ? 0 : (snapshot?.analytics?.goals?.questions?.achieved ?? 0)
 
-  // Porcentagem REAL (sem travar em 100%, ex: 90 / 50 = 180%)
+  // Fase 3a item 2: mesma regra de toda a home — percentual da meta sem
+  // teto (90 / 50 = 180% aqui, em Metas e em horas); só a barra satura.
   const realPct =
-    !questoesUnavailable && !metaUnavailable && target && target > 0
-      ? Math.round((achieved / target) * 100)
+    !questoesUnavailable && !metaUnavailable
+      ? goalPercentUncapped(achieved, target)
       : null
-  const progressWidth = Math.min(100, realPct ?? 0)
+  const progressWidth = goalBarWidthPercent(realPct)
 
   // Diferença em relação à meta
   const diff = !questoesUnavailable && !metaUnavailable && target !== null ? achieved - target : null
@@ -832,8 +840,9 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
                 "text-[11px] font-medium tabular-nums transition-colors",
                 realPct >= 100 ? "text-foreground" : "text-muted-foreground",
               )}
+              title="Percentual da meta semanal, sem teto (a barra para em 100%)"
             >
-              {formatPercentPtBr(realPct)} da meta
+              {formatPercentPtBr(realPct)} da meta (sem teto)
             </span>
           ) : (
             <span className="text-[11px] font-semibold text-muted-foreground">
@@ -927,8 +936,9 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
               "text-xs font-medium tabular-nums",
               realPct >= 100 ? "text-foreground" : "text-muted-foreground",
             )}
+            title="Percentual da meta semanal, sem teto (a barra para em 100%)"
           >
-            {formatPercentPtBr(realPct)} da meta
+            {formatPercentPtBr(realPct)} da meta (sem teto)
           </span>
         ) : (
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
@@ -1004,7 +1014,7 @@ export function WidgetQuestoes({ snapshot, colSpan }: DashboardWidgetProps) {
 
       <div className="space-y-1 pt-1 border-t">
         <div className="flex justify-between text-xs font-semibold text-muted-foreground">
-          <span>Progresso semanal</span>
+          <span>Progresso semanal da meta (sem teto)</span>
           <span className="text-foreground tabular-nums font-semibold">
             {questoesUnavailable || metaUnavailable ? "—" : realPct !== null ? formatPercentPtBr(realPct) : "—"}
           </span>
@@ -1039,9 +1049,18 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
   const questionsUnavailable = profileFailed || historyFailed || attemptsFailed
   const daysUnavailable = profileFailed || historyFailed
 
-  const hoursPct = hoursUnavailable ? null : (goals?.weekly?.percentage ?? null)
-  const qPct = questionsUnavailable ? null : (goals?.questions?.percentage ?? null)
-  const daysPct = daysUnavailable ? null : (goals?.studyDays?.percentage ?? null)
+  // Fase 3a item 2: percentual recalculado de achieved/target, sem teto
+  // — o `percentage` do snapshot vem travado em 100% e fazia 90/50 ser
+  // 180% em Questões e 100% aqui. Só as barras saturam em 100%.
+  const hoursPct = hoursUnavailable
+    ? null
+    : goalPercentUncapped(goals?.weekly?.achieved, goals?.weekly?.target)
+  const qPct = questionsUnavailable
+    ? null
+    : goalPercentUncapped(goals?.questions?.achieved, goals?.questions?.target)
+  const daysPct = daysUnavailable
+    ? null
+    : goalPercentUncapped(goals?.studyDays?.achieved, goals?.studyDays?.target)
 
   const hoursText = hoursUnavailable ? "indisponível" : hoursPct === null ? "—" : formatPercentPtBr(hoursPct)
   const qText = questionsUnavailable ? "indisponível" : qPct === null ? "—" : formatPercentPtBr(qPct)
@@ -1051,7 +1070,7 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
     <div className="p-2.5 flex flex-col justify-between h-full space-y-1">
       <div className="flex min-h-6 items-center justify-between border-b pb-1">
         <span className="text-[13px] font-semibold text-foreground">
-          Metas de estudo semanal
+          Metas de estudo semanal (% da meta, sem teto)
         </span>
         {onOpenGoalsModal && (
           <button
@@ -1077,7 +1096,7 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
           <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
             <div
               className="bg-primary h-full rounded-full transition-all duration-300"
-              style={{ width: `${hoursPct ?? 0}%` }}
+              style={{ width: `${goalBarWidthPercent(hoursPct)}%` }}
             />
           </div>
         </div>
@@ -1090,7 +1109,7 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
           <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
             <div
               className="bg-primary h-full rounded-full transition-all duration-300"
-              style={{ width: `${qPct ?? 0}%` }}
+              style={{ width: `${goalBarWidthPercent(qPct)}%` }}
             />
           </div>
         </div>
@@ -1105,7 +1124,7 @@ export function WidgetMetasEstudo({ snapshot, onOpenGoalsModal }: DashboardWidge
           <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
             <div
               className="bg-primary h-full rounded-full transition-all duration-300"
-              style={{ width: `${daysPct ?? 0}%` }}
+              style={{ width: `${goalBarWidthPercent(daysPct)}%` }}
             />
           </div>
         </div>
@@ -1387,7 +1406,7 @@ export function WidgetUltimasAtividades({ snapshot, colSpan }: DashboardWidgetPr
 // ─────────────────────────────────────────────────────────────────────────────
 // 12. WIDGET: Conquistas & Marcos
 // ─────────────────────────────────────────────────────────────────────────────
-export function WidgetConquistas({ snapshot, colSpan }: DashboardWidgetProps) {
+export function WidgetConquistas({ snapshot }: DashboardWidgetProps) {
   // Fase I.9: totalMinutes/consecutiveStreak vêm de rawHistory; totalQuestions
   // vem de rawHistory + question_attempts combinados (performanceByPeriod.TOTAL
   // em dashboard.service.ts). Se qualquer uma dessas leituras falhou, os marcos
@@ -1423,7 +1442,9 @@ export function WidgetConquistas({ snapshot, colSpan }: DashboardWidgetProps) {
         </p>
       ) : (
         <ul className="my-auto">
-          {badges.slice(0, colSpan === 1 ? 2 : 4).map((b, idx) => (
+          {/* Fase 3 (fechamento): lista TODOS os marcos do contador — antes
+              o widget estreito cortava em 2 e o contador dizia "3 / 4". */}
+          {badges.map((b, idx) => (
             <li
               key={idx}
               className="flex items-center justify-between gap-2 border-b border-border/70 py-1 text-[13px] last:border-b-0"
@@ -1739,10 +1760,10 @@ export function WidgetCalendario({ snapshot, colSpan }: DashboardWidgetProps) {
           const isToday = isCurrentMonth && dateKey === todayStr
           const mins = getMinutesForDay(day)
           const intensityClass = getIntensityClass(mins)
+          // Fase 3a item 2: percentual da meta diária sem teto, igual
+          // aos demais widgets da home.
           const goalPct =
-            dailyTargetMinutes && mins > 0
-              ? Math.min(100, Math.round((mins / dailyTargetMinutes) * 100))
-              : null
+            mins > 0 ? goalPercentUncapped(mins, dailyTargetMinutes) : null
 
           return (
             <button
@@ -1858,7 +1879,7 @@ export const WIDGET_REGISTRY: Record<
   },
   desempenho: {
     name: "Desempenho Geral",
-    description: "Métricas de acurácia, taxa de acertos e acertos vs erros.",
+    description: "Métricas de acurácia, taxa de acertos e acertos e erros.",
     defaultSpan: 1,
     component: WidgetDesempenho,
   },

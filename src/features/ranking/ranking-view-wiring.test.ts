@@ -22,8 +22,9 @@ describe("ranking-view — wiring seguro", () => {
   it("avatar não lê foto do navegador; foto só a do servidor", () => {
     assert.equal(view.includes("localStorage"), false)
     assert.equal(view.includes("mentor_user_avatar"), false)
-    assert.match(view, /const avatarSrc = student\.avatar \|\| null/)
-    assert.match(view, /initialsForName\(student\.name\)/)
+    // Fase 3E: foto do servidor, mas genérica/silhueta cai para iniciais
+    assert.match(view, /const avatarSrc = displayableAvatarUrl\(student\.avatar\)/)
+    assert.match(view, /initialsForName\(cleanStudentName\(student\.name\)\)/)
   })
 
   it("erro cru não vai para a tela nem para o toast", () => {
@@ -59,15 +60,16 @@ describe("ranking-view — wiring seguro", () => {
       view.indexOf("Histórico de Campeões"),
       view.indexOf("function ordinalLabelFor"),
     )
-    // 1º e 2º/3º usam o mesmo tamanho/peso de nome, com title completo
+    // 1º, 2º/3º e lista (4º+) usam o mesmo tamanho/peso de nome (fase 3E:
+    // a lista buscada passou a ser renderizada), com title completo
     assert.equal(
       champions.match(/truncate text-sm font-semibold/g)?.length,
-      2,
+      3,
     )
     assert.match(champions, /title=\{cleanStudentName\(champion\.name\)\}/)
     assert.match(champions, /title=\{cleanStudentName\(student\.name\)\}/)
-    // tempo dos três lugares fica numa linha só
-    assert.equal(champions.match(/whitespace-nowrap/g)?.length, 2)
+    // tempo de campeão, pódio e lista fica numa linha só
+    assert.equal(champions.match(/whitespace-nowrap/g)?.length, 3)
   })
 })
 
@@ -75,7 +77,8 @@ describe("public-study-profile-modal — wiring seguro", () => {
   it("não recebe nem prefere foto por prop; foto só a da ação", () => {
     assert.equal(modal.includes("initialAvatar"), false)
     assert.equal(view.includes("initialAvatar"), false)
-    assert.match(modal, /currentProfile\.avatarUrl \|\| null/)
+    // Fase 3E: foto da ação, genérica/silhueta filtrada para iniciais
+    assert.match(modal, /displayableAvatarUrl\(currentProfile\.avatarUrl\)/)
   })
 
   it("perfil privado mostra cabeçalho genérico, sem nome/foto reais", () => {
@@ -83,7 +86,8 @@ describe("public-study-profile-modal — wiring seguro", () => {
     // garantia é a mesma — privado força nome/iniciais/cor genéricos
     // por cima de qualquer prop ou perfil carregado.
     assert.match(modal, /if \(isPrivate\) \{\s*displayName = "Estudante"\s*initials = "ES"\s*bgColor = "bg-slate-500"\s*\}/)
-    assert.match(modal, /const avatarUrl = !isPrivate/)
+    // Fase 3E: rawAvatarUrl segue o mesmo corte do privado
+    assert.match(modal, /const rawAvatarUrl = !isPrivate/)
     assert.match(modal, /!isPrivate && initialRank/)
   })
 

@@ -46,8 +46,6 @@ import {
 } from "@/components/ui/select"
 
 import {
-  formatDuration,
-  minutesToSeconds,
   getMetricValue,
   calculateDistanceAhead,
   formatDistance,
@@ -68,7 +66,10 @@ import {
   type PodiumSlot,
   buildPodiumSlots,
   formatRankingDisplayName,
+  formatRankingHoursLabel,
 } from "@/features/ranking/lib/ranking-display"
+import { displayableAvatarUrl } from "@/lib/avatar-display"
+import { formatGoalMinutes } from "@/lib/format-duration"
 import { initialsForName } from "@/lib/initials"
 import { daysAgoKeyInSaoPaulo, getDayInSaoPaulo } from "@/lib/sao-paulo"
 import { getSaoPauloWeekRange } from "@/lib/study-time-calculator"
@@ -185,7 +186,7 @@ function metricLabelFor(metric: RankingMetric): string {
 }
 
 function metricValueFor(student: RankingStudent, metric: RankingMetric): string {
-  if (metric === "TEMPO") return student.hours
+  if (metric === "TEMPO") return formatRankingHoursLabel(student.hours)
   if (metric === "QUESTOES") return pluralize(student.questions, "questão", "questões")
   return pluralize(student.pages, "página", "páginas")
 }
@@ -197,7 +198,7 @@ function accumulatedLabel(student: RankingStudent | null | undefined, metric: Ra
     return `${pluralize(student.questions, "questão", "questões")} ${pluralWord(student.questions, "acumulada", "acumuladas")}`
   if (metric === "PAGINAS")
     return `${pluralize(student.pages, "página", "páginas")} ${pluralWord(student.pages, "acumulada", "acumuladas")}`
-  return `${student.hours} acumulados`
+  return `${formatRankingHoursLabel(student.hours)} acumulados`
 }
 
 // Valor numérico da métrica (para cálculos de distância/progresso)
@@ -206,7 +207,9 @@ function metricNumber(student: RankingStudent, metric: RankingMetric): number {
 }
 
 function formatGoalTime(minutes: number): string {
-  return formatDuration(minutesToSeconds(minutes))
+  // Fase 3E: meta semanal sempre em h/min (29h), nunca "1d 5h" — o
+  // formatador do ranking-engine converte 24h+ em dias.
+  return formatGoalMinutes(minutes)
 }
 
 function Avatar({
@@ -223,7 +226,9 @@ function Avatar({
   // usuário, ela podia ser de outra conta neste aparelho ou ignorar a
   // escolha de usar iniciais. Sem foto do servidor, iniciais do nome.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const avatarSrc = student.avatar || null
+  // Fase 3E: foto genérica/silhueta cai para as iniciais, como nas
+  // outras telas — placeholder não é foto da pessoa.
+  const avatarSrc = displayableAvatarUrl(student.avatar)
 
   if (avatarSrc && failedSrc !== avatarSrc) {
     return (
@@ -242,7 +247,7 @@ function Avatar({
     <div
       className={`${sizeClass} font-semibold rounded-full flex items-center justify-center text-white flex-shrink-0 ${student.bgColor}`}
     >
-      {initialsForName(student.name)}
+      {initialsForName(cleanStudentName(student.name))}
     </div>
   )
 }
@@ -603,7 +608,7 @@ export function RankingView() {
         <MetricSummaryCard
           icon={Timer}
           label="Tempo Estudado"
-          value={data?.userStats.tempo?.hours || "0min"}
+          value={formatRankingHoursLabel(data?.userStats.tempo?.hours) || "0min"}
           caption="no período selecionado"
           highlight={activeTab === "TEMPO"}
         />
@@ -1869,7 +1874,7 @@ function WeeklyWinnersCard({
                       : "text-muted-foreground"
                   }`}
                 >
-                  {champion.hours}
+                  {formatRankingHoursLabel(champion.hours)}
                 </span>
               </div>
             )
@@ -1897,7 +1902,34 @@ function WeeklyWinnersCard({
                   {cleanStudentName(student.name)}
                 </span>
               </div>
-              <span className="shrink-0 whitespace-nowrap text-xs font-medium leading-tight text-muted-foreground tabular-nums">{student.hours}</span>
+              <span className="shrink-0 whitespace-nowrap text-xs font-medium leading-tight text-muted-foreground tabular-nums">{formatRankingHoursLabel(student.hours)}</span>
+            </div>
+          ))}
+          {/* Fase 3E: a lista (4º em diante) já era buscada e guardada,
+              mas nunca renderizada — o card mostrava só o pódio. Agora
+              todos os itens buscados da semana aparecem. */}
+          {current.list.map((student) => (
+            <div
+              key={student.id || student.rank}
+              role="button"
+              tabIndex={0}
+              aria-label={`Ver perfil de estudos de ${cleanStudentName(student.name)}`}
+              onClick={() => onSelectStudent?.(student)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault()
+                  onSelectStudent?.(student)
+                }
+              }}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-muted/20 cursor-pointer group hover:bg-muted/40 transition-all focus:outline-none focus:ring-1 focus:ring-primary"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="w-6 shrink-0 text-center text-[11px] font-bold uppercase leading-tight tracking-wide text-muted-foreground">{student.rank}º</span>
+                <span className="min-w-0 truncate text-sm font-semibold leading-tight text-foreground transition-colors group-hover:text-primary" title={cleanStudentName(student.name)}>
+                  {cleanStudentName(student.name)}
+                </span>
+              </div>
+              <span className="shrink-0 whitespace-nowrap text-xs font-medium leading-tight text-muted-foreground tabular-nums">{formatRankingHoursLabel(student.hours)}</span>
             </div>
           ))}
         </div>

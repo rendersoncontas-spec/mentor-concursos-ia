@@ -96,6 +96,12 @@ export interface AchievementFactsInput {
   overallAccuracy: number
   reviews: number
   simulados: number
+  /**
+   * Fase 3B (item 3): média ÚNICA de simulados = acertos totais ÷ questões
+   * totais × 100 (inteiro), a mesma de Simulados e do Mentor — nunca a
+   * média simples dos percentuais de cada simulado. Ver
+   * `simuladoAverageScore`.
+   */
   simuladoAvgScore: number
   plans: number
   sessions: number
@@ -112,6 +118,34 @@ export interface AchievementFactsInput {
   replanRecoveredCount: number
   editalTopicsTotal: number
   editalTopicsStudied: number
+}
+
+/**
+ * Fase 3B (item 3) — média de simulados das conquistas, definição única:
+ * Σ acertos ÷ Σ questões × 100 (inteiro, como os demais fatos), igual à
+ * "Média de acertos" de Simulados (computePanelStats) e à do Mentor.
+ * Antes era a média simples dos percentuais (um simulado de 10 questões
+ * pesava igual a um de 100: 90% aqui contra 82% em Simulados).
+ *
+ * `score_percentage` NÃO entra: percentual solto, sem acertos/questões,
+ * não tem peso honesto nessa soma. Linha sem questões válidas fica fora
+ * da média (a contagem de simulados é fato separado); sem nenhuma linha
+ * válida, 0 — o mesmo zero legítimo de "sem simulados" nos fatos.
+ */
+export function simuladoAverageScore(
+  rows: readonly { total_questions: number | null; total_correct: number | null }[],
+): number {
+  let questions = 0
+  let correct = 0
+  for (const row of rows) {
+    const q = Number(row.total_questions)
+    if (!Number.isFinite(q) || q <= 0) continue
+    const c = Number(row.total_correct ?? 0)
+    questions += q
+    correct += Number.isFinite(c) ? Math.min(q, Math.max(0, c)) : 0
+  }
+  if (questions <= 0) return 0
+  return Math.round((correct / questions) * 100)
 }
 
 /** Recorde de sequência usado na avaliação (nunca menor que a atual). */

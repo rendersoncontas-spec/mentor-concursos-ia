@@ -270,8 +270,10 @@ export function StudyCalendar({
               0,
             )
 
-            const hasData = daySessions.length > 0
-            const intensityClass = getIntensityClass(totalMinutes)
+            // Fase 3D: carregando, nenhum dia afirma "nenhum estudo" nem
+            // mostra dado (a lista pode ser do mês anterior em memória).
+            const hasData = !isLoading && daySessions.length > 0
+            const intensityClass = getIntensityClass(hasData ? totalMinutes : 0)
             const dayColors = Array.from(
               new Set(
                 daySessions.map((s) =>
@@ -279,6 +281,10 @@ export function StudyCalendar({
                 ),
               ),
             ).slice(0, 4)
+            let dayStatus = "Nenhum estudo."
+            if (isLoading) dayStatus = "Carregando…"
+            else if (hasData)
+              dayStatus = `${formatDurationMinutes(totalMinutes)} ${pluralWord(Math.round(totalMinutes), "estudado", "estudados")} em ${pluralize(daySessions.length, "sessão", "sessões")}.`
 
             return (
               <button
@@ -292,7 +298,7 @@ export function StudyCalendar({
                   ${isToday ? "ring-2 ring-inset ring-primary z-10" : ""}
                   ${!hasData ? "cursor-default opacity-85" : "cursor-pointer"}
                 `}
-                aria-label={`${day} de ${MONTH_NAMES[currentMonth - 1]} de ${currentYear}. ${hasData ? `${formatDurationMinutes(totalMinutes)} ${pluralWord(Math.round(totalMinutes), "estudado", "estudados")} em ${pluralize(daySessions.length, "sessão", "sessões")}.` : "Nenhum estudo."}`}
+                aria-label={`${day} de ${MONTH_NAMES[currentMonth - 1]} de ${currentYear}. ${dayStatus}`}
               >
                 <div className="flex items-center justify-between w-full mb-1.5">
                   <span
@@ -364,7 +370,10 @@ export function StudyCalendar({
             </div>
             <div className="bg-muted/30 rounded-lg p-3 text-center border">
               <div className="type-label">Acertos</div>
-              <div className="text-lg font-semibold text-emerald-700 dark:text-emerald-400">{dayTotalCorrect}</div>
+              {/* Sem questões no dia, acertos não tem base: "—", não 0. */}
+              <div className="text-lg font-semibold text-emerald-700 dark:text-emerald-400">
+                {dayTotalQuestions > 0 ? dayTotalCorrect : "—"}
+              </div>
             </div>
           </div>
 

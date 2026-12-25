@@ -142,6 +142,7 @@ describe("Estado vazio — nada é inventado", () => {
       upcoming: 0,
       suspended: 0,
       archived: 0,
+      newDueNow: 0,
     })
     assert.deepEqual(overview.due, [])
     assert.deepEqual(overview.upcoming, [])
@@ -283,6 +284,7 @@ describe("Fila — atrasadas → hoje → novas", () => {
       upcoming: 0,
       suspended: 0,
       archived: 0,
+      newDueNow: 1,
     })
     assert.deepEqual(
       overview.due.map((item) => item.id),

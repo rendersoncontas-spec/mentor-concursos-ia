@@ -29,6 +29,8 @@ export type HeaderPlanTarget = {
   planId: string
   planItemId: string
   remainingMinutes: number
+  /** Fase 3a item 4: plano legado sem vínculo — vale, mas rotulado. */
+  isLegacyPlan?: boolean
 }
 
 export function buildHeaderCycleTarget(overview: CycleOverview | null): HeaderCycleTarget | null {
@@ -87,6 +89,7 @@ export function buildHeaderPlanTarget(
       planId: overview.planId,
       planItemId: block.id,
       remainingMinutes,
+      isLegacyPlan: overview.isLegacyPlan === true,
     }
   }
   return null
@@ -123,7 +126,11 @@ export const HEADER_LOAD_ERROR_REASON =
 function planSession(target: HeaderPlanTarget): HeaderStartDecision {
   return {
     kind: "START",
-    message: `Estudo do planejamento iniciado: ${target.disciplineName}`,
+    // Fase 3a item 4: legado rotulado também no topo, nunca como plano
+    // do concurso atual.
+    message: target.isLegacyPlan
+      ? `Estudo do plano legado (sem vínculo com concurso) iniciado: ${target.disciplineName}`
+      : `Estudo do planejamento iniciado: ${target.disciplineName}`,
     session: {
       disciplineName: target.disciplineName,
       disciplineId: target.disciplineId,

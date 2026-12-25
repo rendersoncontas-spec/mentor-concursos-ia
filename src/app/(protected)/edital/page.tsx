@@ -2,7 +2,10 @@
 
 import { FileText, GraduationCap } from "lucide-react"
 
-import { getEditalTopicsForUser } from "@/application/disciplines/disciplines.service"
+import {
+  getEditalStudyStatsForUser,
+  getEditalTopicsForUser,
+} from "@/application/disciplines/disciplines.service"
 import {
   type DisciplineData,
   EditalAccordion,
@@ -27,13 +30,25 @@ async function getActiveConcursoData() {
     if (!user) return null
 
     const data = await getEditalTopicsForUser(supabase, user.id)
+    // Fase 3C: questões/sessões/último estudo vêm do histórico real
+    // (mesma conta dos cartões de Disciplinas), não dos campos zerados
+    // gravados no JSON dos tópicos. `null` = leitura falhou: a tela
+    // mostra indisponível, nunca zero fingido.
+    const studyStats = await getEditalStudyStatsForUser(
+      supabase,
+      user.id,
+      data.disciplines,
+      data.target?.id ?? null,
+    )
     const editalData: DisciplineData[] = data.disciplines.map((disc) => ({
       id: disc.disciplineId,
       name: disc.name,
       color: disc.color,
+      studyStats: studyStats?.[disc.disciplineId] ?? null,
       topics: disc.topics.map((topic) => ({
         ...topic,
         link: topic.link ?? null,
+        studyStats: studyStats?.[disc.disciplineId]?.topics[topic.id] ?? null,
       })) as TopicItem[],
     }))
 
@@ -48,6 +63,7 @@ async function getActiveConcursoData() {
       // do Mentor (getEditalTopicsForUser): a tela já nasce com a marcação
       // certa, sem depender de uma segunda leitura no cliente.
       completedTopics: data.completedTopics,
+      studyStatsUnavailable: studyStats === null,
     }
   } catch {
     return null
@@ -107,6 +123,7 @@ export default async function EditalPage() {
             initialCompletedTopics={active.completedTopics}
             activeTargetName={active.name}
             activeTargetId={active.id ?? undefined}
+            studyStatsUnavailable={active.studyStatsUnavailable}
           />
         )}
       </div>

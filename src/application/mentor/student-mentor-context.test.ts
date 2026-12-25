@@ -63,7 +63,7 @@ function input(partial: Partial<MentorContextInput> = {}): MentorContextInput {
     now: NOW,
     stats: stats(),
     cycle: { status: "NO_DATA", overview: null },
-    profileGoals: { status: "OK", weeklyStudyHours: null, weeklyQuestionsGoal: 100, weeklyStudyDaysGoal: 6 },
+    profileGoals: { status: "OK", weeklyStudyHours: null, weeklyQuestionsGoal: null, weeklyStudyDaysGoal: null },
     target: { status: "NO_DATA", examName: null, examDate: null },
     sources: ["teste"],
     ...partial,
@@ -93,12 +93,12 @@ describe("usuário novo", () => {
     assert.deepEqual(c.disciplines, [])
   })
 
-  it("metas padrão do banco (100 questões, 6 dias) não contam como meta do aluno", () => {
-    const c = build()
-    assert.equal(c.goals.weeklyQuestions, null)
-    assert.equal(c.goals.weeklyDays, null)
-    assert.equal(c.goals.status, "NO_DATA")
-    assert.equal(c.goals.notes.length, 2)
+  it("fase3b: metas reais de 100 questões e 6 dias contam como meta do aluno", () => {
+    const c = build({ profileGoals: { status: "OK", weeklyStudyHours: null, weeklyQuestionsGoal: 100, weeklyStudyDaysGoal: 6 } })
+    assert.equal(c.goals.weeklyQuestions?.target, 100)
+    assert.equal(c.goals.weeklyDays?.target, 6)
+    assert.equal(c.goals.status, "OK")
+    assert.equal(c.goals.notes.length, 0)
   })
 })
 

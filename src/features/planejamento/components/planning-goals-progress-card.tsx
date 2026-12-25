@@ -8,6 +8,10 @@ import { toast } from "sonner"
 import { type PeriodGoalData } from "@/application/study-plan/replan/adaptive-replan.service"
 import { type PeriodFilter as ServicePeriodFilter } from "@/application/study-plan/replan/adaptive-replan.service"
 import { Button } from "@/components/ui/button"
+import {
+  buildDisciplineGoalRows,
+  goalBarWidthPercent,
+} from "@/features/planejamento/lib/fase3a-numeros-honestos"
 import { usePlanningActionsRef } from "@/features/planejamento/planning-actions"
 
 import { type StudyCycleBlock } from "./planning-view"
@@ -124,28 +128,15 @@ export function PlanningGoalsProgressCard({
       })
     }
   })
-  const totalCycleMinutes = blocks.reduce((acc, b) => acc + b.durationMinutes, 0)
-  const disciplineGoals = Array.from(disciplineMap.values()).map((d) => {
-    // Usar dados reais do período quando disponíveis
-    const targetMinutes = periodGoal
-      ? Math.round((d.totalDuration / Math.max(1, totalCycleMinutes)) * periodGoal.goalMinutes)
-      : d.totalDuration
-    const studiedMinutes = periodGoal
-      ? Math.round((d.totalStudied / Math.max(1, totalCycleMinutes)) * periodGoal.studiedMinutes)
-      : d.totalStudied
-    const missingMinutes = Math.max(0, targetMinutes - studiedMinutes)
-    const percentage =
-      targetMinutes > 0 ? Math.min(100, Math.round((studiedMinutes / targetMinutes) * 100)) : 0
-    return {
-      id: d.id,
-      name: d.name,
-      color: d.color,
-      targetMinutes,
-      studiedMinutes,
-      missingMinutes,
-      percentage,
-    }
-  })
+  // Fase 3a item 1: rateio com denominador certo (estudado pela
+  // participação no estudado dos blocos) e soma das linhas fechando com
+  // o cabeçalho. Antes, 50% do ciclo x 50% da meta virava 25% na linha.
+  const disciplineGoals = buildDisciplineGoalRows(
+    Array.from(disciplineMap.values()),
+    periodGoal
+      ? { goalMinutes: periodGoal.goalMinutes, studiedMinutes: periodGoal.studiedMinutes }
+      : null,
+  )
 
   // Usar dados REAIS do banco quando disponíveis, fallback para cálculo local
   const totalTargetMinutes = periodGoal?.goalMinutes
@@ -242,7 +233,8 @@ export function PlanningGoalsProgressCard({
               {totalPercentage.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
             </div>
             <p className="text-xs text-muted-foreground font-medium">
-              Tempo total cumprido em {periodGoal?.periodLabel || getDateRangeLabel()}
+              Tempo total cumprido em {periodGoal?.periodLabel || getDateRangeLabel()} —
+              percentual da meta, sem teto (a barra para em 100%)
             </p>
           </div>
 
@@ -319,14 +311,15 @@ export function PlanningGoalsProgressCard({
                 <div className="flex-1 bg-muted rounded-full h-1.5 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-700 ${getProgressBarClass(isCompleted, d.percentage)}`}
-                    style={{ width: `${d.percentage}%` }}
+                    style={{ width: `${goalBarWidthPercent(d.percentage)}%` }}
                   />
                 </div>
 
                 <span
                   className="text-xs font-semibold tabular-nums min-w-[48px] text-right text-foreground"
+                  title="Percentual da meta da disciplina, sem teto (a barra para em 100%)"
                 >
-                  {d.percentage}%
+                  {d.percentage}% da meta
                 </span>
               </div>
 

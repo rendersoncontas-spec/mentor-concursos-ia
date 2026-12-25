@@ -459,9 +459,36 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
     () => computeComparisons(buckets, now, TIMEZONE, weekStartDay),
     [buckets, now, weekStartDay],
   )
+  // Fase 3C: Planejado × Realizado é a semana ATUAL contra a meta do
+  // plano — não pode herdar o filtro de período/disciplina/tipo da
+  // tela (período de 7 dias cortava o começo da semana; filtro de
+  // disciplina comparava uma disciplina com a meta inteira). Os
+  // buckets daqui são do histórico sem filtro, cobrindo a série de 28
+  // dias e a semana inteira (inclusive dia futuro dentro da semana,
+  // como o Dashboard conta). É o que faz "Questões da semana" bater
+  // com o Dashboard.
+  const planningBuckets = useMemo(() => {
+    const today = todayKey(now, TIMEZONE)
+    const weekStart = weekStartKeyOf(today, weekStartDay) ?? today
+    const keys = new Set<string>()
+    for (let i = 27; i >= 0; i--) {
+      const k = addDaysToKey(today, -i)
+      if (k) keys.add(k)
+    }
+    for (let i = 0; i < 7; i++) {
+      const k = addDaysToKey(weekStart, i)
+      if (k) keys.add(k)
+    }
+    return buildDayBucketsFromKeys(
+      payload?.sessions ?? [],
+      payload?.attempts ?? [],
+      [...keys].sort(),
+      TIMEZONE,
+    )
+  }, [payload, now, weekStartDay])
   const planning = useMemo(
-    () => computePlanning(payload?.activePlan ?? null, buckets, now, TIMEZONE, weekStartDay),
-    [payload?.activePlan, buckets, now, weekStartDay],
+    () => computePlanning(payload?.activePlan ?? null, planningBuckets, now, TIMEZONE, weekStartDay),
+    [payload?.activePlan, planningBuckets, now, weekStartDay],
   )
   const edital = useMemo(
     () => computeEditalCoverage(payload?.userDisciplines ?? [], disciplineStats, registry, now),
@@ -711,10 +738,10 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             value: focusStats.average === null ? "—" : `${Math.round(focusStats.average)}%`,
           },
           {
-            label: "Sequência atual",
+            label: "Sequência atual (no período)",
             value: `${streaks.current} ${streaks.current === 1 ? "dia" : "dias"}`,
           },
-          { label: "Maior sequência", value: pluralize(streaks.longest, "dia", "dias") },
+          { label: "Maior sequência (no período)", value: pluralize(streaks.longest, "dia", "dias") },
         ],
         disciplines: disciplineStats.map((d) => ({
           name: d.name,
@@ -1130,7 +1157,14 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           </div>
         </SectionCard>
 
-        <SectionCard title="Constância" subtitle="Sequência e frequência">
+        {/* Fase 3C: a sequência sai dos buckets filtrados — o escopo
+            vai no subtítulo para não contradizer o recorde do
+            histórico inteiro (ex.: maior sequência de 47 dias fora do
+            período de 90 dias/filtro não aparece aqui). */}
+        <SectionCard
+          title="Constância"
+          subtitle={`Sequência e frequência no período selecionado (${exportPeriodLabel})${exportFiltersLabel ? ` · ${exportFiltersLabel}` : ""}`}
+        >
           <div className="text-sm space-y-1.5">
             <div className="flex justify-between items-center">
               <span className="text-muted-foreground">Sequência atual</span>
@@ -1139,7 +1173,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Maior sequência</span>
+              <span className="text-muted-foreground">Maior sequência no período</span>
               <span className="font-semibold">{pluralize(streaks.longest, "dia", "dias")}</span>
             </div>
             <div className="flex justify-between">
@@ -1206,7 +1240,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
       {/* ===================== TÓPICOS ===================== */}
       <SectionCard
         title="Matérias (tópicos)"
-        subtitle="Agrupados por tema registrado nas sessões — classificação pela mesma regra das disciplinas"
+        subtitle="Agrupados por tema registrado nas sessões no período — tempo é a duração dessas sessões; classificação pela mesma regra das disciplinas"
       >
         {topicStats.length === 0 ? (
           <EmptyState title="Sem tópicos" message="Registre tópicos nas sessões (ex.: “Controle de Constitucionalidade”) para ver o desempenho por assunto." />
@@ -1481,7 +1515,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
               <Metric
                 label="Realizado na semana"
                 value={formatDurationRaw(planning.actualWeekMinutes)}
-                hint={pluralize(planning.actualWeekDays, "dia", "dias")}
+                hint={`${pluralize(planning.actualWeekDays, "dia", "dias")} · semana atual`}
               />
               <Metric
                 label="Aderência"
@@ -1495,8 +1529,8 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                 value={String(planning.actualWeekQuestions)}
                 hint={
                   planning.weeklyTargetQuestions > 0
-                    ? `meta ${planning.weeklyTargetQuestions}`
-                    : "sem meta"
+                    ? `meta ${planning.weeklyTargetQuestions} · semana atual, mesma conta do Dashboard`
+                    : "sem meta · semana atual, mesma conta do Dashboard"
                 }
               />
             </MetricStrip>
@@ -1581,8 +1615,10 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                 value={`${edital.topicsCompleted}/${edital.topicsTotal}`}
                 hint={edital.topicsTotal > 0 ? "cobertura por tópicos do edital" : "sem tópicos cadastrados"}
               />
-              <Metric label="Em estudo" value={edital.studying} hint="status EM_ESTUDO" />
-              <Metric label="Não iniciadas" value={edital.notStarted} hint="status NOT_STARTED" />
+              {/* Fase 3C: rótulo em pt-BR — o código cru do status
+                  (EM_ESTUDO/NOT_STARTED) não vai para a tela. */}
+              <Metric label="Em estudo" value={edital.studying} hint="disciplinas em estudo" />
+              <Metric label="Não iniciadas" value={edital.notStarted} hint="disciplinas não iniciadas" />
             </MetricStrip>
             <div role="region" aria-label="Disciplinas do edital (tabela rolável)" tabIndex={0} className="max-h-72 overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
               <table className="w-full text-xs min-w-[480px]">
@@ -1634,10 +1670,10 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
 
       {/* ===================== RESUMOS ===================== */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <SectionCard title="Resumo semanal" subtitle="Últimos 7 dias vs os 7 anteriores">
+        <SectionCard title="Resumo semanal" subtitle="Últimos 7 dias em relação aos 7 anteriores">
           <ReportTable rows={weeklyReport} />
         </SectionCard>
-        <SectionCard title="Resumo mensal" subtitle="Mês corrido vs mês anterior completo">
+        <SectionCard title="Resumo mensal" subtitle="Mês corrido em relação ao mês anterior completo">
           <ReportTable rows={monthlyReport} />
         </SectionCard>
       </div>

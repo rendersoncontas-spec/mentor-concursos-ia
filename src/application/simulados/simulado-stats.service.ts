@@ -640,6 +640,87 @@ export function buildSubjectAnalysis(input: SimuladoRecord[]): SimuladoSubjectAn
     )
 }
 
+/** Rótulo honesto do resíduo sem matéria — nunca vira uma disciplina inventada. */
+export const UNDETAILED_SUBJECT_LABEL = "Questões sem matéria informada"
+
+export interface SimuladoUndetailedBreakdown {
+  disciplineName: typeof UNDETAILED_SUBJECT_LABEL
+  totalQuestions: number
+  totalCorrect: number
+  accuracy: number | null
+  /** Simulados que contribuíram com resíduo (sem detalhamento ou parcial). */
+  simuladosCount: number
+}
+
+export interface SimuladoSubjectBreakdown {
+  subjects: SimuladoSubjectAnalysis[]
+  /** null quando todo o total já está detalhado por matéria. */
+  undetailed: SimuladoUndetailedBreakdown | null
+  /** Soma das matérias detalhadas. */
+  detailedQuestions: number
+  detailedCorrect: number
+  /** Total dos registros (o mesmo denominador da média geral). */
+  totalQuestions: number
+  totalCorrect: number
+}
+
+/**
+ * Fase 3B (item 5-parcial) — desempenho por matéria que SOMA o total.
+ *
+ * `buildSubjectAnalysis` só enxerga matérias detalhadas: um simulado sem
+ * detalhamento (ou com detalhamento parcial) sumia da lista e a soma das
+ * matérias ficava menor que o total do painel (ao vivo: total 40/29,
+ * detalhamento 20/13). Aqui o resíduo de cada registro
+ * (total − soma das matérias) entra numa linha própria, rotulada
+ * "Questões sem matéria informada" — sem inventar disciplina e FORA de
+ * `subjects`, para gargalos/atenção continuarem só com matérias reais.
+ * Com dados consistentes: detailed + undetailed = total, em questões e
+ * acertos. Resíduo negativo (matérias somando mais que o total, dado
+ * inconsistente) não vira linha negativa: a divergência fica visível na
+ * comparação detailed × total de quem exibe.
+ */
+export function buildSubjectBreakdown(input: SimuladoRecord[]): SimuladoSubjectBreakdown {
+  const subjects = buildSubjectAnalysis(input)
+  const detailedQuestions = subjects.reduce((acc, s) => acc + s.totalQuestions, 0)
+  const detailedCorrect = subjects.reduce((acc, s) => acc + s.totalCorrect, 0)
+  const totalQuestions = input.reduce((acc, r) => acc + r.totalQuestions, 0)
+  const totalCorrect = input.reduce((acc, r) => acc + r.totalCorrect, 0)
+
+  let undetailedQuestions = 0
+  let undetailedCorrect = 0
+  let undetailedSimulados = 0
+  for (const record of input) {
+    const subjectQuestions = record.subjects.reduce((acc, s) => acc + s.questionsCount, 0)
+    const subjectCorrect = record.subjects.reduce((acc, s) => acc + s.correctCount, 0)
+    const residualQuestions = record.totalQuestions - subjectQuestions
+    if (residualQuestions <= 0) continue
+    const residualCorrect = record.totalCorrect - subjectCorrect
+    undetailedQuestions += residualQuestions
+    // Acertos do resíduo presos a [0, questões do resíduo]: dado inconsistente
+    // não gera percentual acima de 100% nem negativo na linha rotulada.
+    undetailedCorrect += Math.min(residualQuestions, Math.max(0, residualCorrect))
+    undetailedSimulados += 1
+  }
+
+  return {
+    subjects,
+    undetailed:
+      undetailedQuestions > 0
+        ? {
+            disciplineName: UNDETAILED_SUBJECT_LABEL,
+            totalQuestions: undetailedQuestions,
+            totalCorrect: undetailedCorrect,
+            accuracy: accuracyOf(undetailedCorrect, undetailedQuestions),
+            simuladosCount: undetailedSimulados,
+          }
+        : null,
+    detailedQuestions,
+    detailedCorrect,
+    totalQuestions,
+    totalCorrect,
+  }
+}
+
 /** Matérias fracas (band FRACO ou ATENCAO), ordenadas da pior para a melhor. */
 export function findWeakSubjects(
   analysis: SimuladoSubjectAnalysis[],

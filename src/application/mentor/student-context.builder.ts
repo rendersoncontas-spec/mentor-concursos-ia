@@ -1,4 +1,13 @@
-import { buildSubjectAnalysis, computePanelStats, findBottlenecks } from "@/application/simulados/simulado-stats.service"
+import { 
+  buildSubjectAnalysis,
+  computePanelStats,
+  computeWeightedPanelStats,
+  computeWeightedResult,
+  effectiveAccuracy,
+  findBottlenecks,
+  hasWeightedSubjects,
+  sortRecordsChronologically,
+ } from "@/application/simulados/simulado-stats.service"
 import { buildStudyPerformance, type StudySessionLite } from "@/application/simulados/study-performance"
 import {
   aggregateBuckets,
@@ -57,7 +66,11 @@ import { buildMentorInsights, buildRecommendationCandidates, computeContextQuali
  * As disciplinas chegam na identidade canônica (payload das Estatísticas, G2.13).
  */
 
-/** Padrões do banco em `profiles` (igual ao padrão ⇒ não dá para afirmar que o aluno escolheu). */
+/**
+ * Valores que coincidem com o padrão do banco em `profiles`. Fase 3B:
+ * 100 questões/6 dias são as metas REAIS do aluno — estas constantes só
+ * documentam a coincidência; buildGoals NÃO descarta mais por igualdade.
+ */
 export const PROFILE_DEFAULT_WEEKLY_QUESTIONS_GOAL = 100
 export const PROFILE_DEFAULT_WEEKLY_DAYS_GOAL = 6
 
@@ -196,17 +209,66 @@ export function buildStudentMentorContext(input: MentorContextInput): StudentMen
     const panel = computePanelStats(records)
     const bottlenecks = findBottlenecks(subjectAnalysis, panel.averageAccuracy)
     const primary = bottlenecks.primary
+    // Fase 3B (item 3): ponderada/máxima/corte/CEBRASPE quando existirem.
+    // Sem peso ≠ 1, sem máxima/corte e sem CEBRASPE, weighted é null —
+    // a ponderada seria só a média simples com outro nome.
+    const chronological = sortRecordsChronologically(records)
+    const lastRecord = chronological[chronological.length - 1]
+    const anyWeightedSubjects = records.some((r) => hasWeightedSubjects(r.subjects))
+    const hasWeightedInfo =
+      anyWeightedSubjects ||
+      records.some(
+        (r) =>
+          (r.maxScore !== null && r.maxScore !== undefined && Number.isFinite(r.maxScore) && r.maxScore > 0) ||
+          (r.cutoffScore !== null && r.cutoffScore !== undefined && Number.isFinite(r.cutoffScore) && r.cutoffScore >= 0) ||
+          r.scoringRule === "CEBRASPE",
+      )
+    const weightedPanel = hasWeightedInfo ? computeWeightedPanelStats(records) : null
+    const lastWeighted = hasWeightedInfo && lastRecord ? computeWeightedResult(lastRecord) : null
     simulations = {
       status: "OK",
       count: panel.totalSimulados,
       averageAccuracy: panel.averageAccuracy,
+      totalQuestions: panel.totalQuestions,
+      totalCorrect: panel.totalCorrect,
+      weighted:
+        weightedPanel && lastRecord && lastWeighted
+          ? {
+              averageAccuracy: weightedPanel.averageWeightedAccuracy,
+              lastAccuracy: lastWeighted.weightedAccuracy,
+              lastScore: lastWeighted.weightedScore,
+              lastMaxScore:
+                lastRecord.maxScore !== null && lastRecord.maxScore !== undefined && Number.isFinite(lastRecord.maxScore) && lastRecord.maxScore > 0
+                  ? lastRecord.maxScore
+                  : null,
+              lastCutoffScore:
+                lastRecord.cutoffScore !== null && lastRecord.cutoffScore !== undefined && Number.isFinite(lastRecord.cutoffScore) && lastRecord.cutoffScore >= 0
+                  ? lastRecord.cutoffScore
+                  : null,
+              lastCutoffAccuracy: lastWeighted.cutoffAccuracy,
+              lastScoringRule: lastRecord.scoringRule,
+              lastNetAccuracy:
+                lastRecord.scoringRule === "CEBRASPE"
+                  ? (lastRecord.netAccuracy ??
+                    effectiveAccuracy({
+                      totalQuestions: lastRecord.totalQuestions,
+                      totalCorrect: lastRecord.totalCorrect,
+                      totalWrong: lastRecord.totalWrong,
+                      scoringRule: lastRecord.scoringRule,
+                      penaltyPerWrong: lastRecord.penaltyPerWrong,
+                      penaltyScore: lastRecord.penaltyScore,
+                    }))
+                  : null,
+              hasWeightedSubjects: anyWeightedSubjects,
+            }
+          : null,
       firstAccuracy: panel.firstAccuracy,
       lastAccuracy: panel.lastAccuracy,
       bestAccuracy: panel.bestAccuracy,
       worstAccuracy: panel.worstAccuracy,
       firstToLastPp: panel.firstToLastPp,
       trend: panel.trend,
-      lastDate: records.map((r) => r.simuladoDate).sort().at(-1) ?? null,
+      lastDate: lastRecord?.simuladoDate ?? null,
       bottleneck: primary
         ? {
             disciplineId: primary.disciplineId,
@@ -414,6 +476,9 @@ function emptySimulations(status: MentorSectionStatus): MentorSimulationsSection
     status,
     count: null,
     averageAccuracy: null,
+    totalQuestions: null,
+    totalCorrect: null,
+    weighted: null,
     firstAccuracy: null,
     lastAccuracy: null,
     bestAccuracy: null,
@@ -466,20 +531,18 @@ function buildGoals(
     }
   }
 
+  // Fase 3B (item 3): 100 questões e 6 dias são as metas REAIS do aluno.
+  // Coincidir com o padrão do banco não descarta mais a meta.
   let weeklyQuestions: MentorGoalsSection["weeklyQuestions"] = null
   const q = profile.weeklyQuestionsGoal
-  if (q && q > 0 && q !== PROFILE_DEFAULT_WEEKLY_QUESTIONS_GOAL) {
+  if (q && q > 0) {
     weeklyQuestions = { target: q, realized: weekQuestions, difference: weekQuestions - q, unit: "questions" }
-  } else if (q === PROFILE_DEFAULT_WEEKLY_QUESTIONS_GOAL) {
-    notes.push("Meta de questões igual ao padrão do sistema (100): não tratada como meta do aluno.")
   }
 
   let weeklyDays: MentorGoalsSection["weeklyDays"] = null
   const d = profile.weeklyStudyDaysGoal
-  if (d && d > 0 && d !== PROFILE_DEFAULT_WEEKLY_DAYS_GOAL) {
+  if (d && d > 0) {
     weeklyDays = { target: d, realized: weekDays, difference: weekDays - d, unit: "days" }
-  } else if (d === PROFILE_DEFAULT_WEEKLY_DAYS_GOAL) {
-    notes.push("Meta de dias igual ao padrão do sistema (6): não tratada como meta do aluno.")
   }
 
   const any = weeklyStudy || weeklyQuestions || weeklyDays

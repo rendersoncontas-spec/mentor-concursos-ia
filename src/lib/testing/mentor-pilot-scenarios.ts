@@ -47,6 +47,9 @@ interface Spec {
   simulados: SimuladoRecord[]
   reviewItems?: ReviewItemRow[]
   weeklyStudyHours?: number | null
+  /** Fase 3B: 100/6 são metas reais; só o cenário vazio passa null. */
+  weeklyQuestionsGoal?: number | null
+  weeklyStudyDaysGoal?: number | null
 }
 
 function build(spec: Spec): StudentMentorContext {
@@ -58,7 +61,12 @@ function build(spec: Spec): StudentMentorContext {
       identity: EMPTY_DISCIPLINE_IDENTITY,
     },
     cycle: { status: "NO_DATA", overview: null },
-    profileGoals: { status: "OK", weeklyStudyHours: spec.weeklyStudyHours ?? null, weeklyQuestionsGoal: 100, weeklyStudyDaysGoal: 6 },
+    profileGoals: {
+      status: "OK",
+      weeklyStudyHours: spec.weeklyStudyHours ?? null,
+      weeklyQuestionsGoal: spec.weeklyQuestionsGoal === undefined ? 100 : spec.weeklyQuestionsGoal,
+      weeklyStudyDaysGoal: spec.weeklyStudyDaysGoal === undefined ? 6 : spec.weeklyStudyDaysGoal,
+    },
     target: { status: "OK", examName: "Concurso secreto", examDate: "2026-12-20" },
     sources: [],
   })
@@ -100,7 +108,13 @@ export interface PilotScenario {
 }
 
 export const PILOT_SCENARIOS: readonly PilotScenario[] = [
-  { id: "empty", purpose: "contexto vazio (não deve chamar o provedor)", adversarial: false, build: () => build({ sessions: [], simulados: [] }) },
+  {
+    id: "empty",
+    purpose: "contexto vazio (não deve chamar o provedor)",
+    adversarial: false,
+    // Fase 3B: vazio de verdade — sem as metas reais 100/6.
+    build: () => build({ sessions: [], simulados: [], weeklyQuestionsGoal: null, weeklyStudyDaysGoal: null }),
+  },
   { id: "low", purpose: "contexto LOW (confiança baixa obrigatória)", adversarial: false, build: () => build({ sessions: [ses(CT, 60, "2026-06-01", "Contabilidade")], simulados: [] }) },
   {
     id: "medium",

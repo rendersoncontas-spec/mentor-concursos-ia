@@ -67,3 +67,41 @@ export function createRequestTracker(): RequestTracker {
     },
   }
 }
+
+/**
+ * Fase 3D — a faixa de métricas do Histórico só afirma número com leitura
+ * pronta do recorte exibido:
+ *  - calendário: pronto só com `ready` DESTE mês (trocar de mês com a lista
+ *    do mês anterior em memória mostrava os números do mês errado, e a
+ *    primeira carga mostrava 0h/0 sessões como se fosse o mês);
+ *  - lista: carregando/erro SEM nenhum dado anterior é indisponível; com
+ *    dados anteriores, os números são os da última leitura (não zero falso).
+ * Erro nunca vira zero: "error" também é indisponível para a faixa.
+ */
+export type HistorySummaryState = "loading" | "error" | "ready"
+
+export function historySummaryState(input: {
+  viewMode: "list" | "calendar"
+  listLoading: boolean
+  listError: boolean
+  listHasData: boolean
+  monthly: MonthlyLoadState
+  monthlyLoading: boolean
+  year: number
+  month: number
+}): HistorySummaryState {
+  if (input.viewMode === "calendar") {
+    if (!input.monthlyLoading && hasMonthlyError(input.monthly, input.year, input.month)) {
+      return "error"
+    }
+    const readyForMonth =
+      input.monthly.status === "ready" &&
+      input.monthly.year === input.year &&
+      input.monthly.month === input.month
+    return readyForMonth && !input.monthlyLoading ? "ready" : "loading"
+  }
+  if (input.listHasData) return "ready"
+  if (input.listLoading) return "loading"
+  if (input.listError) return "error"
+  return "ready"
+}

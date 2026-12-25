@@ -73,7 +73,14 @@ function contextFor(kind: "empty" | "low" | "full", extraMinutes = 0): StudentMe
       activePlan: null, activePlanError: false, weekStartDay: 1, simulados, identity: EMPTY_DISCIPLINE_IDENTITY,
     },
     cycle: { status: "NO_DATA", overview: null },
-    profileGoals: { status: "OK", weeklyStudyHours: kind === "full" ? 15 : null, weeklyQuestionsGoal: 100, weeklyStudyDaysGoal: 6 },
+    // Fase 3B: 100/6 são metas reais — o cenário "empty" precisa ser vazio
+    // de verdade (sem meta), senão o contexto é LOW, não EMPTY.
+    profileGoals: {
+      status: "OK",
+      weeklyStudyHours: kind === "full" ? 15 : null,
+      weeklyQuestionsGoal: kind === "empty" ? null : 100,
+      weeklyStudyDaysGoal: kind === "empty" ? null : 6,
+    },
     target: { status: "OK", examName: "Concurso secreto", examDate: "2026-12-20" },
     sources: [],
   })

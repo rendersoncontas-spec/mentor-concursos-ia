@@ -4,7 +4,7 @@ import Link from "next/link"
 
 import { Compass } from "lucide-react"
 
-import { formatDurationRaw } from "@/application/study-analytics/engine/stats-engine"
+import { formatGoalMinutes } from "@/lib/format-duration"
 import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Metric, MetricStrip } from "@/components/ui/metric"
@@ -57,7 +57,7 @@ function ppText(v: number | null): string {
 }
 
 function minutesText(v: number | null): string {
-  return v === null ? "—" : formatDurationRaw(v)
+  return v === null ? "—" : formatGoalMinutes(v)
 }
 
 export function MentorOverview({ context, analysisSlot }: { context: StudentMentorContext; analysisSlot?: ReactNode }) {
@@ -82,9 +82,20 @@ export function MentorOverview({ context, analysisSlot }: { context: StudentMent
 
   const goal = goals.weeklyStudy
   const attention = simulations.bottleneck
-  const goalHint = goal
-    ? `${minutesText(goal.realized)} de ${minutesText(goal.target)} nesta semana`
-    : "Sem meta semanal de horas definida"
+  // Fase 3B: metas reais de questões/dias (100/6) aparecem junto da de horas.
+  const goalParts: string[] = []
+  if (goal) goalParts.push(`${minutesText(goal.realized)} de ${minutesText(goal.target)} nesta semana`)
+  if (goals.weeklyQuestions) goalParts.push(`${goals.weeklyQuestions.realized}/${goals.weeklyQuestions.target} questões`)
+  if (goals.weeklyDays) goalParts.push(`${goals.weeklyDays.realized}/${goals.weeklyDays.target} dias`)
+  const goalHint = goalParts.length > 0 ? goalParts.join(" · ") : "Sem meta semanal definida"
+  const weighted = simulations.weighted ?? null
+  const scoreText = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })
+  let goalValue = "—"
+  if (goal) goalValue = minutesText(goal.target)
+  else if (goals.weeklyQuestions) goalValue = `${goals.weeklyQuestions.target} questões`
+  const averageHint = simulations.count
+    ? `média de acertos${simulations.totalCorrect !== null && simulations.totalCorrect !== undefined && simulations.totalQuestions !== null && simulations.totalQuestions !== undefined ? ` (${simulations.totalCorrect}/${simulations.totalQuestions})` : ""} · ${pluralize(simulations.count, "simulado", "simulados")} · último ${pctText(simulations.lastAccuracy)}${weighted?.averageAccuracy !== null && weighted?.averageAccuracy !== undefined ? ` · ponderada ${pctText(weighted.averageAccuracy)}` : ""}`
+    : "Nenhum simulado registrado"
   let reviewsValue = "—"
   let reviewsHint = "Nenhuma revisão cadastrada"
   if (reviews.status === "OK") {
@@ -112,16 +123,8 @@ export function MentorOverview({ context, analysisSlot }: { context: StudentMent
             value={minutesText(study.last7?.minutes ?? null)}
             hint={study.last7 ? `${pluralize(study.last7.sessions, "sessão", "sessões")} em ${pluralize(study.last7.studiedDays, "dia", "dias")}` : "Sem estudos registrados"}
           />
-          <Metric
-            label="Meta semanal"
-            value={goal ? minutesText(goal.target) : "—"}
-            hint={goalHint}
-          />
-          <Metric
-            label="Simulados"
-            value={pctText(simulations.averageAccuracy)}
-            hint={simulations.count ? `média de ${pluralize(simulations.count, "simulado", "simulados")} · último ${pctText(simulations.lastAccuracy)}` : "Nenhum simulado registrado"}
-          />
+          <Metric label="Meta semanal" value={goalValue} hint={goalHint} />
+          <Metric label="Simulados" value={pctText(simulations.averageAccuracy)} hint={averageHint} />
           <Metric label="Revisões vencidas" value={reviewsValue} hint={reviewsHint} />
         </MetricStrip>
         <dl className="grid gap-4 px-4 py-4 sm:grid-cols-2">
@@ -154,6 +157,29 @@ export function MentorOverview({ context, analysisSlot }: { context: StudentMent
               )}
             </dd>
           </div>
+          {weighted && (weighted.lastScore !== null || weighted.lastCutoffScore !== null || weighted.lastNetAccuracy !== null) && (
+            <div>
+              <dt className="type-label">Nota ponderada (último simulado)</dt>
+              <dd className="mt-1 text-sm text-foreground">
+                {weighted.lastScore !== null && weighted.lastMaxScore !== null ? (
+                  <>
+                    <span className="font-semibold">
+                      {scoreText(weighted.lastScore)} de {scoreText(weighted.lastMaxScore)}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {weighted.lastCutoffScore !== null ? ` · corte ${scoreText(weighted.lastCutoffScore)}` : ""}
+                      {weighted.lastNetAccuracy !== null ? ` · CEBRASPE líquido ${pctText(weighted.lastNetAccuracy)}` : ""}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">
+                    {weighted.lastCutoffAccuracy !== null ? `Corte em ${pctText(weighted.lastCutoffAccuracy)} da máxima` : ""}
+                    {weighted.lastNetAccuracy !== null ? `CEBRASPE líquido ${pctText(weighted.lastNetAccuracy)}` : ""}
+                  </span>
+                )}
+              </dd>
+            </div>
+          )}
         </dl>
       </section>
 

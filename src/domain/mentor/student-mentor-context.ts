@@ -64,10 +64,40 @@ export interface MentorStudySection {
   daysSinceLastStudy: number | null
 }
 
+/**
+ * Fase 3B (item 3) — nota ponderada do Mentor, só quando ela EXISTE de
+ * verdade em algum simulado (peso ≠ 1, nota máxima/corte informados ou
+ * regra CEBRASPE). Sem isso é `null`: ponderada igual à simples não é
+ * informação nova e não deve ser exibida como se fosse outra nota.
+ * Os campos `last*` são do simulado mais recente (ordem cronológica).
+ */
+export interface MentorSimulationsWeighted {
+  /** Média ponderada de todos os simulados (Σ pontos ÷ Σ máximos). */
+  averageAccuracy: number | null
+  lastAccuracy: number | null
+  /** Nota ponderada na escala da prova; null sem nota máxima. */
+  lastScore: number | null
+  lastMaxScore: number | null
+  lastCutoffScore: number | null
+  /** Corte em % da máxima; null sem máxima ou sem corte. */
+  lastCutoffAccuracy: number | null
+  /** Regra do último simulado ("CEBRASPE", "PERCENTUAL", …). */
+  lastScoringRule: string | null
+  /** Aproveitamento líquido CEBRASPE do último (null fora da regra). */
+  lastNetAccuracy: number | null
+  hasWeightedSubjects: boolean
+}
+
 export interface MentorSimulationsSection {
   status: MentorSectionStatus
   count: number | null
+  /** Média ÚNICA: acertos totais ÷ questões totais (igual a Simulados/Conquistas). */
   averageAccuracy: number | null
+  /** Denominador/numerador da média única (opcionais: fixtures antigos). */
+  totalQuestions?: number | null
+  totalCorrect?: number | null
+  /** Ponderada/máxima/corte/CEBRASPE quando existirem; senão null/ausente. */
+  weighted?: MentorSimulationsWeighted | null
   firstAccuracy: number | null
   lastAccuracy: number | null
   bestAccuracy: number | null
@@ -127,9 +157,13 @@ export interface MentorGoalsSection {
   status: MentorSectionStatus
   /** Meta semanal de horas do perfil (sem valor padrão no banco → sempre do aluno). */
   weeklyStudy: (MentorGoal & { expectedByToday: number; daysElapsed: number }) | null
-  /** Só quando difere do padrão do banco (100); igual ao padrão não dá para afirmar que o aluno escolheu. */
+  /**
+   * Meta semanal de questões do perfil. Fase 3B: 100 é a meta REAL do
+   * aluno e entra como qualquer outro valor positivo — não é descartada
+   * por coincidir com o padrão do banco.
+   */
   weeklyQuestions: MentorGoal | null
-  /** Só quando difere do padrão do banco (6). */
+  /** Meta semanal de dias; 6 idem — meta real, sem descarte. */
   weeklyDays: MentorGoal | null
   notes: string[]
 }

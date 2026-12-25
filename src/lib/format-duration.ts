@@ -17,6 +17,15 @@ function pad2(value: number): string {
 }
 
 /**
+ * Horas com separador de milhar pt-BR (fase 3E): 1699 -> "1.699", para
+ * o total acumulado sair "1.699h47m" e não "1699h47m". Abaixo de mil
+ * horas o texto não muda — mudança aditiva para quem já exibe daqui.
+ */
+function groupedHours(hours: number): string {
+  return hours.toLocaleString("pt-BR", { maximumFractionDigits: 0 })
+}
+
+/**
  * Formata uma duração em SEGUNDOS como texto compacto, sem casas decimais.
  *
  * Exemplos: 0 → "0min"; 45 → "45s"; 60 → "1m"; 90 → "1m30s"; 600 → "10m";
@@ -36,9 +45,9 @@ export function formatDuration(totalSeconds: number): string {
     return seconds > 0 ? `${minutes}m${pad2(seconds)}s` : `${minutes}m`
   }
 
-  if (minutes === 0 && seconds === 0) return `${hours}h`
+  if (minutes === 0 && seconds === 0) return `${groupedHours(hours)}h`
 
-  const hoursAndMinutes = `${hours}h${pad2(minutes)}m`
+  const hoursAndMinutes = `${groupedHours(hours)}h${pad2(minutes)}m`
   return seconds > 0 ? `${hoursAndMinutes}${pad2(seconds)}s` : hoursAndMinutes
 }
 
@@ -94,6 +103,16 @@ export function formatPlanMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
   if (h === 0) return `${m} min`
-  if (m === 0) return `${h}h`
-  return `${h}h ${m} min`
+  if (m === 0) return `${groupedHours(h)}h`
+  return `${groupedHours(h)}h ${m} min`
+}
+
+/**
+ * Meta de estudo em MINUTOS sempre em h/min, nunca em dias (fase 3E):
+ * meta semanal de 29h saía "1d 5h" pelo formatador do ranking, que
+ * converte 24h+ em dias — para meta isso esconde o tamanho real.
+ * Exemplos: 0 -> "0min"; 90 -> "1h30m"; 1740 -> "29h".
+ */
+export function formatGoalMinutes(totalMinutes: number): string {
+  return formatDurationMinutes(totalMinutes)
 }

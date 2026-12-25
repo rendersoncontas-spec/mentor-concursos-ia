@@ -8,31 +8,33 @@
  * e capitalização do que já está no perfil.
  */
 
+import { formatDisplayName } from "../../../lib/display-name"
 import { initialsForName } from "../../../lib/initials"
 
 export { initialsForName }
 
-// Partículas que ficam minúsculas no meio do nome (padrão pt-BR).
-const LOWERCASE_PARTICLES = new Set(["da", "das", "de", "do", "dos", "e"])
-
 /**
- * Nome de exibição padronizado: espaços colapsados, cada palavra com
- * inicial maiúscula e resto minúsculo, partículas minúsculas no meio.
+ * Nome de exibição padronizado — a regra mora em `@/lib/display-name`
+ * (fonte única de header/perfil/conta/ranking, fase 3E); aqui só o
+ * nome antigo para quem já importava daqui não quebrar.
  * "renderson" -> "Renderson"; "MARIA DA SILVA" -> "Maria da Silva";
- * "lays" -> "Lays". Vazio/nulo -> "Estudante" (rótulo honesto, sem
- * inventar nome). Apelido escolhido pelo aluno segue a mesma regra.
+ * vazio/nulo -> "Estudante" (rótulo honesto, sem inventar nome).
  */
 export function formatRankingDisplayName(raw: string | null | undefined): string {
-  const cleaned = (raw ?? "").replace(/\s+/g, " ").trim()
-  if (!cleaned) return "Estudante"
-  return cleaned
-    .split(" ")
-    .map((word, index) => {
-      const lower = word.toLocaleLowerCase("pt-BR")
-      if (index > 0 && LOWERCASE_PARTICLES.has(lower)) return lower
-      return lower.charAt(0).toLocaleUpperCase("pt-BR") + lower.slice(1)
-    })
-    .join(" ")
+  return formatDisplayName(raw)
+}
+
+/**
+ * Rótulo de horas vindo do servidor com separador de milhar pt-BR
+ * (fase 3E): "1699h47min" -> "1.699h47min"; "1699h47" -> "1.699h47".
+ * Rótulo já formatado ou fora do padrão passa intacto.
+ */
+export function formatRankingHoursLabel(raw: string | null | undefined): string {
+  const label = (raw ?? "").trim()
+  const match = /^(\d{4,})(h.*)$/.exec(label)
+  if (!match) return label
+  const hours = Number(match[1])
+  return `${hours.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}${match[2]}`
 }
 
 /**
