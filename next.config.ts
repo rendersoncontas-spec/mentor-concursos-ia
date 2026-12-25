@@ -3,6 +3,7 @@ import type { NextConfig } from "next"
 import { withSentryConfig } from "@sentry/nextjs"
 
 import { LEGACY_ROUTE_REDIRECTS } from "./src/config/legacy-routes"
+import { securityHeaders } from "./src/config/security-headers"
 
 /**
  * G2.20 — páginas de harness E2E (`page.e2e.tsx`, em src/app/e2e-harness) só
@@ -26,6 +27,17 @@ const nextConfig: NextConfig = {
   // (ver src/config/legacy-routes.ts).
   async redirects() {
     return LEGACY_ROUTE_REDIRECTS.map((r) => ({ ...r }))
+  },
+  // Fase 1 de segurança (parte B): CSP e headers de segurança em todas
+  // as rotas (ver src/config/security-headers.ts, inclusive o resíduo
+  // do 'unsafe-inline' e os afrouxamentos só de desenvolvimento).
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: securityHeaders(process.env["NODE_ENV"] === "development"),
+      },
+    ]
   },
   // other Next.js config options can be added here
 }
