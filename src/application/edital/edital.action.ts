@@ -10,7 +10,11 @@ import {
 } from "@/domain/disciplines/discipline-naming"
 import { createClient } from "@/infrastructure/supabase/server"
 import { hideCatalogAliases, loadCatalogAliasIds } from "@/application/disciplines/discipline-aliases"
-import { mergeTopicsForPersistence } from "@/application/edital/edital-topics"
+import {
+  customEditalTopicsVersion,
+  isCustomEditalVersionCurrent,
+  mergeTopicsForPersistence,
+} from "@/application/edital/edital-topics"
 import {
   casWriteMainStudySource,
   MAIN_STUDY_SOURCE_CONFLICT_ERROR,
@@ -157,7 +161,14 @@ export async function saveCustomTopicsAction(
   targetId: string,
   disciplineId: string,
   topics: Array<{ id?: string; title?: string; link?: string | null }>,
-): Promise<{ success: boolean; error?: string }> {
+  /**
+   * Fase 2C (item 4): versão da lista que a tela exibiu antes da edição
+   * (`customEditalTopicsVersion`). Sem ela, só o CAS durante a action
+   * protege — uma aba aberta há horas sobrescreveria a lista nova.
+   * Com ela, lista velha é detectada e recusada sem gravar nada.
+   */
+  expectedVersion?: string,
+): Promise<{ success: boolean; error?: string; version?: string }> {
   try {
     const supabase = await createClient()
     const {
@@ -185,7 +196,17 @@ export async function saveCustomTopicsAction(
       write: ({ rawRead, nextRaw }) =>
         casWriteMainStudySource(supabase, { targetId, userId: user.id, rawRead, nextRaw }),
       mutate: ({ parsed }) => {
-        const currentTopics = JSON.stringify(parsed.customEdital[disciplineId] ?? [])
+        const currentList = parsed.customEdital[disciplineId] ?? []
+        // Fase 2C: a lista da tela precisa ainda ser a lista gravada.
+        // Aba velha (outra aba mexeu nesta disciplina depois que esta
+        // abriu) é recusada aqui, antes de qualquer escrita.
+        if (
+          expectedVersion !== undefined &&
+          !isCustomEditalVersionCurrent(currentList, expectedVersion)
+        ) {
+          return { kind: "error" as const, error: MAIN_STUDY_SOURCE_CONFLICT_ERROR }
+        }
+        const currentTopics = JSON.stringify(currentList)
         if (baselineTopics === null) {
           baselineTopics = currentTopics
         } else if (currentTopics !== baselineTopics) {
@@ -205,7 +226,8 @@ export async function saveCustomTopicsAction(
         return {
           kind: "write" as const,
           meta: { ...parsed.meta, customEdital },
-          result: null,
+          // Nova versão para a tela seguir editando sem recarregar.
+          result: customEditalTopicsVersion(customEdital[disciplineId], "full"),
         }
       },
     })
@@ -224,7 +246,7 @@ export async function saveCustomTopicsAction(
     if (outcome.status === "error") return { success: false, error: "Erro ao salvar tópicos." }
 
     await revalidateTopicMutation(user.id)
-    return { success: true }
+    return { success: true, version: outcome.result }
   } catch {
     return { success: false, error: "Erro interno." }
   }
@@ -237,7 +259,9 @@ export async function saveCustomTopicsAction(
 export async function saveDisciplineTopicsAction(
   disciplineId: string,
   topics: Array<{ id?: string; title: string; link?: string | null }>,
-): Promise<{ success: boolean; error?: string }> {
+  /** Fase 2C (item 4): versão da lista ao abrir o modal (escopo "titles"). */
+  expectedVersion?: string,
+): Promise<{ success: boolean; error?: string; version?: string }> {
   try {
     const supabase = await createClient()
     const {
@@ -269,7 +293,15 @@ export async function saveDisciplineTopicsAction(
           nextRaw,
         }),
       mutate: ({ parsed }) => {
-        const currentTopics = JSON.stringify(parsed.customEdital[disciplineId] ?? [])
+        const currentList = parsed.customEdital[disciplineId] ?? []
+        // Fase 2C: modal aberto sobre lista velha não sobrescreve a nova.
+        if (
+          expectedVersion !== undefined &&
+          !isCustomEditalVersionCurrent(currentList, expectedVersion)
+        ) {
+          return { kind: "error" as const, error: MAIN_STUDY_SOURCE_CONFLICT_ERROR }
+        }
+        const currentTopics = JSON.stringify(currentList)
         if (baselineTopics === null) {
           baselineTopics = currentTopics
         } else if (currentTopics !== baselineTopics) {
@@ -283,7 +315,7 @@ export async function saveDisciplineTopicsAction(
         return {
           kind: "write" as const,
           meta: { ...parsed.meta, customEdital },
-          result: null,
+          result: customEditalTopicsVersion(customEdital[disciplineId], "full"),
         }
       },
     })
@@ -302,7 +334,7 @@ export async function saveDisciplineTopicsAction(
     if (outcome.status === "error") return { success: false, error: "Erro ao salvar tópicos." }
 
     await revalidateTopicMutation(user.id)
-    return { success: true }
+    return { success: true, version: outcome.result }
   } catch {
     return { success: false, error: "Erro interno." }
   }

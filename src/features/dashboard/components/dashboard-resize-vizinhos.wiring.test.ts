@@ -44,7 +44,7 @@ describe("resize só do alvo — grade aplica e persiste só os alterados", () =
   })
 
   it("reordenar por arrastar/teclado continua no salvamento em lote", () => {
-    assert.match(widgetsGrid, /saveDashboardLayoutAction\(merged\)/)
+    assert.match(widgetsGrid, /saveDashboardLayoutAction\(merged, layoutVersionRef\.current\)/)
   })
 })
 
@@ -68,6 +68,6 @@ describe("resize só do alvo — servidor mescla sobre o layout atual", () => {
   })
 
   it("sucesso exige o destino que a leitura usa (tabela com linhas)", () => {
-    assert.match(layoutAction, /tableSaved \|\| \(!tableHadRows && profilesSaved\)/)
+    assert.match(layoutAction, /tableSaved \|\| \(!plan\.tableHadRows && profilesSaved\)/)
   })
 })

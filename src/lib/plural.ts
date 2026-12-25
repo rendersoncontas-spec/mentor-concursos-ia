@@ -1,5 +1,5 @@
 /**
- * Pluralização em português para contagens exibidas na UI.
+ * Pluralização em português para contagens exibidas na UI (fase 2).
  *
  * Antes cada tela interpolava o substantivo no plural (`${n} questões`),
  * o que produzia "1 questões", "1 dias", "1 sessões" quando a contagem

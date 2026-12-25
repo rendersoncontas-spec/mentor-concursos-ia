@@ -80,7 +80,7 @@ describe("persistência só do alvo", () => {
     const edited = resizeWidgetLayout(baseline, "questoes", 3)
 
     assert.deepEqual(diffWidgetLayoutChanges(baseline, edited), [
-      { widget_id: "questoes", col_span: 3 },
+      { widget_id: "questoes", col_span: 3, expected_col_span: 1 },
     ])
   })
 
@@ -94,7 +94,7 @@ describe("persistência só do alvo", () => {
     ]
     const edited = resizeWidgetLayout(baselineDoModal, "questoes", 3)
     const changes = diffWidgetLayoutChanges(baselineDoModal, edited)
-    assert.deepEqual(changes, [{ widget_id: "questoes", col_span: 3 }])
+    assert.deepEqual(changes, [{ widget_id: "questoes", col_span: 3, expected_col_span: 1 }])
 
     // Aplicar sobre o layout atual (vizinhos M) preserva os M.
     const atual = layoutComVizinhosM(1)
@@ -112,7 +112,7 @@ describe("persistência só do alvo", () => {
     const baseline = layoutComVizinhosM(3)
     const edited = resizeWidgetLayout(baseline, "questoes", 1)
     const changes = diffWidgetLayoutChanges(baseline, edited)
-    assert.deepEqual(changes, [{ widget_id: "questoes", col_span: 1 }])
+    assert.deepEqual(changes, [{ widget_id: "questoes", col_span: 1, expected_col_span: 3 }])
 
     const merged = applyWidgetLayoutChanges(layoutComVizinhosM(3), changes)
     assert.equal(spans(merged)["questoes"], 1)
@@ -124,7 +124,7 @@ describe("persistência só do alvo", () => {
     const baseline = layoutComVizinhosM(1)
     const edited = setWidgetVisibility(baseline, "ranking", false)
     assert.deepEqual(diffWidgetLayoutChanges(baseline, edited), [
-      { widget_id: "ranking", visible: false },
+      { widget_id: "ranking", visible: false, expected_visible: true },
     ])
   })
 

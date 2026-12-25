@@ -38,6 +38,67 @@ export const REPLAN_FORWARD_DAYS = 7
 export const FEATURE = "adaptive-planning"
 
 // ---------------------------------------------------------------------------
+// Fase 2D item 6 — escrita atomica/idempotente via RPC (migration
+// 20261225_fase2d_replan.sql). Enquanto a migration nao e aplicada, a RPC
+// ausente (PGRST202) cai no caminho legado com compensacao e erro honesto:
+// nunca sucesso falso, nunca apagar pendencia antes de garantir o substituto.
+// ---------------------------------------------------------------------------
+
+export interface ReplanRpcError {
+  code?: string
+  message?: string
+}
+
+export function isReplanRpcMissing(error: ReplanRpcError | null | undefined): boolean {
+  if (!error) return false
+  if (error.code === "PGRST202" || error.code === "42883") return true
+  const message = (error.message ?? "").toLowerCase()
+  return (
+    message.includes("could not find the function") ||
+    (message.includes("function") && message.includes("does not exist"))
+  )
+}
+
+/**
+ * Fingerprint deterministico da operacao (mesma entrada = mesmo valor,
+ * independente da ordem). Duas execucoes concorrentes calculadas do mesmo
+ * snapshot geram o mesmo fingerprint e a RPC aplica uma so vez; um retry
+ * legitimo apos desfazer volta a aplicar (evento revertido nao bloqueia).
+ */
+export function replanOperationFingerprint(parts: readonly string[]): string {
+  const canonical = [...parts].sort().join("|")
+  let hash1 = 0x811c9dc5
+  let hash2 = 0x01000193
+  for (let i = 0; i < canonical.length; i++) {
+    const code = canonical.charCodeAt(i)
+    hash1 = Math.imul(hash1 ^ code, 0x01000193) >>> 0
+    hash2 = Math.imul(hash2 + code, 0x85ebca6b) >>> 0
+  }
+  return `fase2d-${hash1.toString(16).padStart(8, "0")}${hash2.toString(16).padStart(8, "0")}`
+}
+
+async function callReplanRpc(
+  supabase: SupabaseClient,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<{ data: unknown; missing: boolean; error: ReplanRpcError | null }> {
+  const rpc = (supabase as { rpc?: unknown }).rpc
+  if (typeof rpc !== "function") return { data: null, missing: true, error: null }
+  const { data, error } = await (
+    rpc as (
+      fn: string,
+      params: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: ReplanRpcError | null }>
+  ).call(supabase, name, args)
+  if (error) return { data: null, missing: isReplanRpcMissing(error), error }
+  return { data, missing: false, error: null }
+}
+
+function rpcErrorMessage(error: ReplanRpcError | null, fallback: string): string {
+  return error?.message ? `${fallback} (${error.message})` : fallback
+}
+
+// ---------------------------------------------------------------------------
 // Meta de Estudo vs Carga Planejada
 // ---------------------------------------------------------------------------
 
@@ -365,7 +426,7 @@ async function loadActivePlan(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<{ plan: PlanRow; items: PlanItemRow[] } | null> {
-  const { data: plan } = await supabase
+  const { data: plan, error: planError } = await supabase
     .from("study_plans")
     .select("id, plan_type, generated_at, created_at")
     .eq("user_id", userId)
@@ -374,9 +435,12 @@ async function loadActivePlan(
     .limit(1)
     .maybeSingle()
 
+  // Fase 2D: erro de leitura nao e "sem plano" — propagar evita redistribuir
+  // (ou deixar de redistribuir) sobre um snapshot falso.
+  if (planError) throw new Error(`replan-plan-unavailable: ${planError.message ?? "plan read error"}`)
   if (!plan) return null
 
-  const { data: rawItems } = await supabase
+  const { data: rawItems, error: itemsError } = await supabase
     .from("study_plan_items")
     .select(
       `
@@ -387,6 +451,9 @@ async function loadActivePlan(
     .eq("study_plan_id", plan.id)
     .order("priority", { ascending: true })
 
+  if (itemsError) {
+    throw new Error(`replan-plan-unavailable: ${itemsError.message ?? "items read error"}`)
+  }
   const items: PlanItemRow[] = (
     (rawItems ?? []) as unknown as Array<{
       id: string
@@ -417,7 +484,7 @@ async function loadWindowBlocks(
   fromKey: string,
   toKey: string,
 ): Promise<DailyBlockRow[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("study_plan_daily_blocks")
     .select(
       "id, item_id, discipline_id, scheduled_date, duration_minutes, execution_order, status, origin, source_block_id, manual_pending_minutes, manual_close_at",
@@ -425,6 +492,9 @@ async function loadWindowBlocks(
     .eq("study_plan_id", planId)
     .gte("scheduled_date", fromKey)
     .lte("scheduled_date", toKey)
+  // Fase 2D: janela vazia por erro faria a janela duplicar BASE e a
+  // pendencia sumir do calculo. Erro propaga; quem chama decide.
+  if (error) throw new Error(`replan-window-unavailable: ${error.message ?? "blocks read error"}`)
   return (data ?? []) as DailyBlockRow[]
 }
 
@@ -434,7 +504,8 @@ async function loadSessions(
   sinceIso: string,
 ): Promise<ReplanSession[]> {
   // Fase F.1: paginado (antes cortado em 1.000 linhas com plano antigo).
-  // Erro → sem sessões, como antes.
+  // Fase 2D: erro NÃO vira "sem sessões" — isso inflaria a pendência com
+  // estudo já realizado e redistribuiria tempo fantasma. Propaga.
   const { data, error } = await fetchAllRowsPaged<SessionRow>(
     (withCount) =>
       supabase
@@ -448,7 +519,12 @@ async function loadSessions(
     ],
   )
 
-  return (error ? [] : data).map((r) => ({
+  if (error) {
+    throw new Error(
+      `replan-sessions-unavailable: ${(error as { message?: string }).message ?? "history read error"}`,
+    )
+  }
+  return data.map((r) => ({
     id: r.id,
     startedAt: r.started_at,
     disciplineId: r.discipline_id,
@@ -478,7 +554,7 @@ async function loadOverdueReviewsByDiscipline(
 }
 
 async function loadExamDaysLeft(supabase: SupabaseClient, userId: string): Promise<number | null> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("user_targets")
     .select("exam_date")
     .eq("user_id", userId)
@@ -487,6 +563,7 @@ async function loadExamDaysLeft(supabase: SupabaseClient, userId: string): Promi
     .limit(1)
     .maybeSingle()
 
+  if (error) throw new Error(`replan-exam-unavailable: ${error.message ?? "target read error"}`)
   const examDate = (data as { exam_date?: string | null } | null)?.exam_date
   if (!examDate) return null
   const today = new Date(`${todayKeyInSaoPaulo()}T00:00:00Z`)
@@ -546,20 +623,36 @@ export function selectBlocksForDate(
   return selected
 }
 
-export async function ensureDailyWindow(
+interface WindowWrites {
+  deletes: { id: string }[]
+  updates: { id: string; duration_minutes: number; expected_duration_minutes: number }[]
+  inserts: Record<string, unknown>[]
+  fromKey: string
+  toKey: string
+}
+
+/**
+ * Fase 2D: planeja as escritas da janela sem aplicar. Separar planejar de
+ * aplicar permite (a) aplicar tudo numa RPC/transacao, (b) no rebuild
+ * critico precalcular a base nova ANTES de apagar o futuro.
+ * `existingOverride` simula a janela apos o rebuild (so passado + concluidos).
+ */
+async function computeWindowWrites(
   supabase: SupabaseClient,
   userId: string,
   plan: PlanRow,
   items: PlanItemRow[],
   todayKey: string,
   availability: ReplanAvailability,
-  lookbackDays = REPLAN_LOOKBACK_DAYS,
-  forwardDays = REPLAN_FORWARD_DAYS,
-): Promise<void> {
+  lookbackDays: number,
+  forwardDays: number,
+  existingOverride?: DailyBlockRow[],
+): Promise<WindowWrites> {
   const fromKey = addDaysToKey(todayKey, -lookbackDays)
   const toKey = addDaysToKey(todayKey, forwardDays)
 
-  const existing = await loadWindowBlocks(supabase, plan.id, fromKey, toKey)
+  const existing =
+    existingOverride ?? (await loadWindowBlocks(supabase, plan.id, fromKey, toKey))
   const existingDates = new Set(existing.map((b) => b.scheduled_date))
 
   // 1. Buscar meta semanal do perfil e preferência de início da semana
@@ -591,13 +684,20 @@ export async function ensureDailyWindow(
   const defaultDailyGoalMinutes = Math.round(weeklyGoalMinutes / activeDaysCount)
 
   // 3. Tempo REAL estudado na semana atual (vindo exclusivamente de study_history)
-  const { data: weekHistoryData } = await supabase
+  const { data: weekHistoryData, error: weekHistoryError } = await supabase
     .from("study_history")
     .select("duration_minutes, started_at")
     .eq("user_id", userId)
     .gte("started_at", `${currentWeek.mondayKey}T00:00:00.000Z`)
     .lte("started_at", `${currentWeek.sundayKey}T23:59:59.999Z`)
     .not("duration_minutes", "is", null)
+
+  // Fase 2D: erro aqui subcontaria o estudado e podaria/inseriria errado.
+  if (weekHistoryError) {
+    throw new Error(
+      `ensure-window-unavailable: ${weekHistoryError.message ?? "history read error"}`,
+    )
+  }
 
   const realStudiedMinutesThisWeek = (weekHistoryData ?? []).reduce((acc, r) => {
     const row = r as { duration_minutes?: number; started_at?: string }
@@ -622,8 +722,11 @@ export async function ensureDailyWindow(
     maxDailyMinutesCap: MAX_DAILY_MINUTES_CAP,
   })
 
-  // 6. AJUSTE DE EXCESSO: Se existirem blocos pendentes não concluídos na semana que ultrapassam o teto,
-  // ajustamos/removemos os blocos excedentes (NUNCA tocando no passado ou em sessões concluídas).
+  const writes: WindowWrites = { deletes: [], updates: [], inserts: [], fromKey, toKey }
+
+  // 6. AJUSTE DE EXCESSO: podar somente blocos BASE pendentes (nunca passado,
+  // nunca concluido e — Fase 2D — nunca REAJUSTE/CRITICO: apagar redistribuido
+  // na janela perdia a pendencia que o replan tinha acabado de agendar).
   for (const dateKey of currentWeek.weekDays) {
     if (dateKey < todayKey) continue
 
@@ -631,41 +734,37 @@ export async function ensureDailyWindow(
     const isAvailable = remainingAvailableDaysInWeek.includes(dateKey)
     const targetForDay = isAvailable ? (weekDistribution.targetMinutesByDay[dateKey] ?? 0) : 0
 
-    const pendingBlocks = blocksOnDate.filter(
-      (b) => (b.status as string) === "PENDENTE" && (b.status as string) !== "CONCLUIDO_MANUAL",
+    const pendingBaseBlocks = blocksOnDate.filter(
+      (b) => b.status === "PENDENTE" && b.origin === "BASE",
     )
     const totalPlannedOnDay = blocksOnDate.reduce((acc, b) => acc + (b.duration_minutes || 0), 0)
 
     if (!isAvailable || targetForDay === 0) {
-      // Dia de plantão/bloqueado ou meta semanal já atingida: remover blocos pendentes não iniciados
-      const idsToDelete = pendingBlocks.map((b) => b.id)
-      if (idsToDelete.length > 0) {
-        await supabase.from("study_plan_daily_blocks").delete().in("id", idsToDelete)
-      }
+      // Dia de plantão/bloqueado ou meta semanal já atingida: remover BASE pendentes
+      for (const block of pendingBaseBlocks) writes.deletes.push({ id: block.id })
     } else if (totalPlannedOnDay > targetForDay) {
-      // Excedente no dia: podar blocos pendentes da cauda para não ultrapassar a meta restante
+      // Excedente no dia: podar BASE pendentes da cauda para caber no alvo
       let currentDaySum = totalPlannedOnDay
-      for (let i = pendingBlocks.length - 1; i >= 0; i--) {
-        const pb = pendingBlocks[i]
+      for (let i = pendingBaseBlocks.length - 1; i >= 0; i--) {
+        const pb = pendingBaseBlocks[i]
         if (!pb) continue
         if (currentDaySum <= targetForDay) break
 
         const excess = currentDaySum - targetForDay
         if (pb.duration_minutes <= excess) {
-          // Bloco inteiro é excedente
-          await supabase.from("study_plan_daily_blocks").delete().eq("id", pb.id)
+          writes.deletes.push({ id: pb.id })
           currentDaySum -= pb.duration_minutes
         } else {
-          // Reduz duração do bloco para caber exatamente no alvo do dia
           const newDuration = pb.duration_minutes - excess
           if (newDuration >= 15) {
-            await supabase
-              .from("study_plan_daily_blocks")
-              .update({ duration_minutes: newDuration })
-              .eq("id", pb.id)
+            writes.updates.push({
+              id: pb.id,
+              duration_minutes: newDuration,
+              expected_duration_minutes: pb.duration_minutes,
+            })
             currentDaySum -= excess
           } else {
-            await supabase.from("study_plan_daily_blocks").delete().eq("id", pb.id)
+            writes.deletes.push({ id: pb.id })
             currentDaySum -= pb.duration_minutes
           }
         }
@@ -674,7 +773,6 @@ export async function ensureDailyWindow(
   }
 
   // 7. INSERÇÃO DE NOVOS BLOCOS PARA DATAS QUE AINDA NÃO POSSUEM BLOCOS NA JANELA
-  const toInsert: Record<string, unknown>[] = []
   for (let d = -lookbackDays; d <= forwardDays; d++) {
     const dateKey = addDaysToKey(todayKey, d)
     if (existingDates.has(dateKey)) continue
@@ -682,13 +780,10 @@ export async function ensureDailyWindow(
 
     let targetMinutesForDate = 0
     if (dateKey >= currentWeek.mondayKey && dateKey <= currentWeek.sundayKey) {
-      // Semana atual: respeitar rigorosamente a meta restante da semana
       targetMinutesForDate = weekDistribution.targetMinutesByDay[dateKey] ?? 0
     } else if (dateKey > currentWeek.sundayKey) {
-      // Próxima semana: capacidade diária padrão baseada na meta semanal
       targetMinutesForDate = defaultDailyGoalMinutes
     } else {
-      // Passado: meta padrão diária
       targetMinutesForDate = defaultDailyGoalMinutes
     }
 
@@ -704,7 +799,7 @@ export async function ensureDailyWindow(
       const adjustedMinutes = Math.min(item.duration_minutes, Math.max(15, room))
       accumulated += adjustedMinutes
 
-      toInsert.push({
+      writes.inserts.push({
         user_id: userId,
         study_plan_id: plan.id,
         item_id: item.id,
@@ -718,12 +813,110 @@ export async function ensureDailyWindow(
     }
   }
 
-  if (toInsert.length > 0) {
-    const { error } = await supabase.from("study_plan_daily_blocks").insert(toInsert)
-    if (error) {
-      Sentry.captureException(error, { extra: { feature: FEATURE, step: "ensure_daily_window" } })
+  return writes
+}
+
+/**
+ * Aplica as escritas da janela: RPC atomica quando a migration existe;
+ * legado conferido (cada erro propaga — nada de prune/insert parcial
+ * silencioso) enquanto nao existe. Insert legado repetido por corrida pode
+ * esbarrar no indice unico (quando criado): o erro propaga e o retry
+ * enxerga a data ja existente e nao duplica.
+ */
+async function applyWindowWrites(
+  supabase: SupabaseClient,
+  userId: string,
+  plan: PlanRow,
+  todayKey: string,
+  writes: WindowWrites,
+): Promise<void> {
+  if (writes.deletes.length === 0 && writes.updates.length === 0 && writes.inserts.length === 0) {
+    return
+  }
+  const rpc = await callReplanRpc(supabase, "replan_apply_window", {
+    p_user_id: userId,
+    p_plan_id: plan.id,
+    p_today: todayKey,
+    p_from: writes.fromKey,
+    p_to: writes.toKey,
+    p_deletes: writes.deletes,
+    p_updates: writes.updates,
+    p_inserts: writes.inserts,
+  })
+  if (!rpc.missing) {
+    if (rpc.error) {
+      throw new Error(rpcErrorMessage(rpc.error, "ensure-window-unavailable"))
+    }
+    return
+  }
+
+  for (const del of writes.deletes) {
+    const { error } = await supabase
+      .from("study_plan_daily_blocks")
+      .delete()
+      .eq("id", del.id)
+      .eq("user_id", userId)
+      .eq("study_plan_id", plan.id)
+      .eq("origin", "BASE")
+      .eq("status", "PENDENTE")
+      .gte("scheduled_date", todayKey)
+    if (error) throw new Error(`ensure-window-unavailable: ${error.message ?? "prune error"}`)
+  }
+  for (const upd of writes.updates) {
+    const { data, error } = await supabase
+      .from("study_plan_daily_blocks")
+      .update({ duration_minutes: upd.duration_minutes })
+      .eq("id", upd.id)
+      .eq("user_id", userId)
+      .eq("study_plan_id", plan.id)
+      .eq("origin", "BASE")
+      .eq("status", "PENDENTE")
+      .eq("duration_minutes", upd.expected_duration_minutes)
+      .select("id")
+    if (error) throw new Error(`ensure-window-unavailable: ${error.message ?? "prune error"}`)
+    if (!data || data.length === 0) {
+      // CAS perdeu: so e retry seguro se ja esta no valor alvo.
+      const { data: current, error: readError } = await supabase
+        .from("study_plan_daily_blocks")
+        .select("duration_minutes")
+        .eq("id", upd.id)
+        .eq("user_id", userId)
+        .maybeSingle()
+      if (readError || current?.duration_minutes !== upd.duration_minutes) {
+        throw new Error("ensure-window-unavailable: conflito de duracao na janela")
+      }
     }
   }
+  if (writes.inserts.length > 0) {
+    const { error } = await supabase.from("study_plan_daily_blocks").insert(writes.inserts)
+    if (error) {
+      Sentry.captureException(error, { extra: { feature: FEATURE, step: "ensure_daily_window" } })
+      throw new Error(`ensure-window-unavailable: ${error.message ?? "insert error"}`)
+    }
+  }
+}
+
+export async function ensureDailyWindow(
+  supabase: SupabaseClient,
+  userId: string,
+  plan: PlanRow,
+  items: PlanItemRow[],
+  todayKey: string,
+  availability: ReplanAvailability,
+  lookbackDays = REPLAN_LOOKBACK_DAYS,
+  forwardDays = REPLAN_FORWARD_DAYS,
+): Promise<void> {
+  const writes = await computeWindowWrites(
+    supabase,
+    userId,
+    plan,
+    items,
+    todayKey,
+    availability,
+    lookbackDays,
+    forwardDays,
+  )
+  await applyWindowWrites(supabase, userId, plan, todayKey, writes)
 }
 
 // ---------------------------------------------------------------------------
@@ -818,13 +1011,18 @@ export async function runAdaptiveReplanning(
     }
 
     // Buscar tempo estudado por data para descontar da capacidade futura
-    const { data: futureHistoryData } = await supabase
+    const { data: futureHistoryData, error: futureHistoryError } = await supabase
       .from("study_history")
       .select("duration_minutes, started_at")
       .eq("user_id", userId)
       .gte("started_at", `${todayKey}T00:00:00Z`)
       .lte("started_at", `${addDaysToKey(todayKey, REPLAN_FORWARD_DAYS)}T23:59:59Z`)
 
+    if (futureHistoryError) {
+      throw new Error(
+        `replan-history-unavailable: ${futureHistoryError.message ?? "history read error"}`,
+      )
+    }
     const studiedByDateFuture = new Map<string, number>()
     for (const row of (futureHistoryData ?? []) as Array<{
       duration_minutes: number
@@ -964,21 +1162,58 @@ export async function runAdaptiveReplanning(
     }
 
     // ---------------------------------------------------------------
-    // Persistência do reajuste (somente FUTURO)
+    // Persistência do reajuste (somente FUTURO) — Fase 2D: atomica via RPC
+    // (evento + assignments + rebuild critico numa transacao, fingerprint
+    // anti-duplicacao). Legado: evento primeiro conferido, assignments
+    // conferidos e compensacao total em falha; critico legado NAO apaga o
+    // futuro (redistribui sobre a janela existente) para nunca perder a
+    // pendencia se a reconstrucao falhar no meio.
     // ---------------------------------------------------------------
+    const assignmentRows = Object.entries(result.assignmentsByDate).flatMap(([date, assignments]) =>
+      assignments.map((assignment) => ({
+        scheduled_date: date,
+        minutes: assignment.minutes,
+        item_id: assignment.itemId,
+        discipline_id: assignment.disciplineId,
+        source_block_id: assignment.pendingBlockId,
+      })),
+    )
+    const distributedDays = Object.values(result.assignmentsByDate).filter(
+      (a) => a.length > 0,
+    ).length
+    const fingerprint = replanOperationFingerprint([
+      "redistribution",
+      plan.id,
+      todayKey,
+      result.critical ? "critical" : "normal",
+      ...assignmentRows.map(
+        (a) => `${a.source_block_id}|${a.scheduled_date}|${a.minutes}`,
+      ),
+    ])
+    const eventPayload = {
+      trigger: args.trigger,
+      reason: result.reason,
+      pending_minutes: result.totalPendingMinutes,
+      pending_blocks: result.pendingBlocks.length,
+      redistributed_days: distributedDays,
+      unscheduled_minutes: result.unscheduledMinutes,
+      critical: result.critical,
+      details: {
+        assignmentsByDate: result.assignmentsByDate,
+        operation_fingerprint: fingerprint,
+      },
+    }
+
+    // Base nova do rebuild critico precalculada ANTES de qualquer delete:
+    // simula a janela pos-rebuild (passado + concluidos/manuais preservados).
+    let criticalBaseInserts: Record<string, unknown>[] = []
     if (result.critical) {
-      // Recuperação crítica: regenera a janela futura do zero (sem tocar no passado)
-      const { error: delError } = await supabase
-        .from("study_plan_daily_blocks")
-        .delete()
-        .eq("study_plan_id", plan.id)
-        .gte("scheduled_date", todayKey)
-      if (delError) {
-        Sentry.captureException(delError, {
-          extra: { feature: FEATURE, step: "critical_rebuild_delete" },
-        })
-      }
-      await ensureDailyWindow(
+      const preserved = windowBlocks.filter(
+        (b) =>
+          b.scheduled_date < todayKey ||
+          (b.status !== "PENDENTE" && b.status !== "EM_ANDAMENTO"),
+      )
+      const writes = await computeWindowWrites(
         supabase,
         userId,
         plan,
@@ -987,7 +1222,72 @@ export async function runAdaptiveReplanning(
         availability,
         0,
         REPLAN_FORWARD_DAYS,
+        preserved,
       )
+      criticalBaseInserts = writes.inserts
+    }
+
+    const rpc = await callReplanRpc(supabase, "replan_apply_redistribution", {
+      p_user_id: userId,
+      p_plan_id: plan.id,
+      p_today: todayKey,
+      p_critical: result.critical,
+      p_event: eventPayload,
+      p_assignments: assignmentRows,
+      p_base_inserts: criticalBaseInserts,
+    })
+
+    if (!rpc.missing) {
+      if (rpc.error) {
+        Sentry.captureException(rpc.error, {
+          extra: { feature: FEATURE, step: "redistribution_rpc" },
+        })
+        return {
+          ran: false,
+          reason: "persistence_error",
+          eventId: null,
+          pendingMinutes: result.totalPendingMinutes,
+          pendingBlocks: result.pendingBlocks.length,
+          distributedDays: 0,
+          unscheduledMinutes: result.unscheduledMinutes,
+          critical: result.critical,
+          message:
+            "Não foi possível salvar o reajuste. A pendência foi mantida e pode tentar de novo.",
+        }
+      }
+      const data = rpc.data as { event_id?: string; duplicate?: boolean } | null
+      return {
+        ran: true,
+        reason: result.reason,
+        eventId: data?.event_id ?? null,
+        pendingMinutes: result.totalPendingMinutes,
+        pendingBlocks: result.pendingBlocks.length,
+        distributedDays,
+        unscheduledMinutes: result.unscheduledMinutes,
+        critical: result.critical,
+        message: buildReplanMessage(result.totalPendingMinutes, distributedDays),
+      }
+    }
+
+    // ---- Legado (migration ainda nao aplicada), com compensacao ----
+    // Merge planejado a partir do snapshot: registrado no details para o
+    // desfazer decrementar exatamente o que foi somado.
+    const plannedMerges: { block_id: string; minutes: number; previous_duration: number }[] = []
+    for (const row of assignmentRows) {
+      const existingRedist = windowBlocks.find(
+        (b) =>
+          b.source_block_id === row.source_block_id &&
+          b.scheduled_date === row.scheduled_date &&
+          (b.origin === "REAJUSTE" || b.origin === "CRITICO") &&
+          b.status === "PENDENTE",
+      )
+      if (existingRedist) {
+        plannedMerges.push({
+          block_id: existingRedist.id,
+          minutes: row.minutes,
+          previous_duration: existingRedist.duration_minutes,
+        })
+      }
     }
 
     const eventInsert = await supabase
@@ -999,76 +1299,129 @@ export async function runAdaptiveReplanning(
         reason: result.reason,
         pending_minutes: result.totalPendingMinutes,
         pending_blocks: result.pendingBlocks.length,
-        redistributed_days: Object.values(result.assignmentsByDate).filter((a) => a.length > 0)
-          .length,
+        redistributed_days: distributedDays,
         unscheduled_minutes: result.unscheduledMinutes,
         critical: result.critical,
-        details: { assignmentsByDate: result.assignmentsByDate },
+        details: {
+          assignmentsByDate: result.assignmentsByDate,
+          operation_fingerprint: fingerprint,
+          merges: plannedMerges,
+          ...(result.critical ? { critical_rebuild_deferred: true } : {}),
+        },
       })
       .select("id")
       .single()
 
-    const eventId = eventInsert.error
-      ? null
-      : ((eventInsert.data as { id: string } | null)?.id ?? null)
-    if (eventInsert.error) {
-      Sentry.captureException(eventInsert.error, {
+    if (eventInsert.error || !eventInsert.data) {
+      // Sem evento nao ha desfazer nem rastreio: nao grava assignment nenhum.
+      Sentry.captureException(eventInsert.error ?? new Error("event insert sem retorno"), {
         extra: { feature: FEATURE, step: "event_insert" },
       })
+      return {
+        ran: false,
+        reason: "persistence_error",
+        eventId: null,
+        pendingMinutes: result.totalPendingMinutes,
+        pendingBlocks: result.pendingBlocks.length,
+        distributedDays: 0,
+        unscheduledMinutes: result.unscheduledMinutes,
+        critical: result.critical,
+        message:
+          "Não foi possível salvar o reajuste. A pendência foi mantida e pode tentar de novo.",
+      }
     }
+    const eventId = (eventInsert.data as { id: string }).id
 
-    // Cria (ou mescla) blocos REAJUSTE nos dias futuros.
-    // REGRA DE OURO: toda redistribuição possui source_block_id apontando para
-    // o bloco ORIGINAL — NUNCA é mesclada em um bloco BASE (isso apagava o
-    // rastreio e fazia a pendência renascer como nova origem). Re-execuções do
-    // algoritmo mesclam no mesmo bloco REAJUSTE (source_block_id + data),
-    // garantindo IDEMPOTÊNCIA: uma pendência nunca gera outra pendência.
-    for (const [date, assignments] of Object.entries(result.assignmentsByDate)) {
-      for (const assignment of assignments) {
-        const existingRedist = windowBlocks.find(
-          (b) =>
-            b.source_block_id === assignment.pendingBlockId &&
-            b.scheduled_date === date &&
-            (b.origin === "REAJUSTE" || b.origin === "CRITICO"),
-        )
-        if (existingRedist) {
-          const { error } = await supabase
-            .from("study_plan_daily_blocks")
-            .update({
-              duration_minutes: existingRedist.duration_minutes + assignment.minutes,
-            })
-            .eq("id", existingRedist.id)
-          if (error) {
-            Sentry.captureException(error, {
-              extra: { feature: FEATURE, step: "assignment_merge", date },
-            })
-          }
-        } else {
-          const { error } = await supabase.from("study_plan_daily_blocks").insert({
+    const insertedBlockIds: string[] = []
+    const appliedMerges: typeof plannedMerges = []
+    let persistenceError: { message?: string } | null = null
+
+    for (const row of assignmentRows) {
+      const merge = plannedMerges.find(
+        (m) =>
+          windowBlocks.find((b) => b.id === m.block_id)?.source_block_id ===
+            row.source_block_id &&
+          windowBlocks.find((b) => b.id === m.block_id)?.scheduled_date === row.scheduled_date,
+      )
+      if (merge) {
+        const { data, error } = await supabase
+          .from("study_plan_daily_blocks")
+          .update({ duration_minutes: merge.previous_duration + merge.minutes })
+          .eq("id", merge.block_id)
+          .eq("user_id", userId)
+          .eq("duration_minutes", merge.previous_duration)
+          .select("id")
+        if (error || !data || data.length === 0) {
+          persistenceError = error ?? { message: "merge perdeu CAS" }
+          break
+        }
+        appliedMerges.push(merge)
+      } else {
+        const { data, error } = await supabase
+          .from("study_plan_daily_blocks")
+          .insert({
             user_id: userId,
             study_plan_id: plan.id,
-            item_id: assignment.itemId,
-            discipline_id: assignment.disciplineId,
-            scheduled_date: date,
-            duration_minutes: assignment.minutes,
+            item_id: row.item_id,
+            discipline_id: row.discipline_id,
+            scheduled_date: row.scheduled_date,
+            duration_minutes: row.minutes,
             execution_order: 1,
             status: "PENDENTE",
             origin: result.critical ? "CRITICO" : "REAJUSTE",
-            source_block_id: assignment.pendingBlockId,
+            source_block_id: row.source_block_id,
             replan_event_id: eventId,
           })
-          if (error) {
-            Sentry.captureException(error, {
-              extra: { feature: FEATURE, step: "assignment_insert", date },
-            })
-          }
+          .select("id")
+          .single()
+        if (error || !data) {
+          persistenceError = error ?? { message: "assignment insert sem retorno" }
+          break
         }
+        insertedBlockIds.push((data as { id: string }).id)
       }
     }
 
-    const distributedDays = Object.values(result.assignmentsByDate).filter(
-      (a) => a.length > 0,
-    ).length
+    if (persistenceError) {
+      // Compensacao: desfaz o parcial para o retry recomputar do mesmo
+      // estado (sem pendencia duplicada nem perdida).
+      Sentry.captureException(persistenceError, {
+        extra: { feature: FEATURE, step: "assignment_persistence" },
+      })
+      for (const merge of appliedMerges) {
+        await supabase
+          .from("study_plan_daily_blocks")
+          .update({ duration_minutes: merge.previous_duration })
+          .eq("id", merge.block_id)
+          .eq("user_id", userId)
+          .eq("duration_minutes", merge.previous_duration + merge.minutes)
+      }
+      if (insertedBlockIds.length > 0) {
+        await supabase
+          .from("study_plan_daily_blocks")
+          .delete()
+          .in("id", insertedBlockIds)
+          .eq("user_id", userId)
+      }
+      await supabase
+        .from("study_plan_replan_events")
+        .delete()
+        .eq("id", eventId)
+        .eq("user_id", userId)
+      return {
+        ran: false,
+        reason: "persistence_error",
+        eventId: null,
+        pendingMinutes: result.totalPendingMinutes,
+        pendingBlocks: result.pendingBlocks.length,
+        distributedDays: 0,
+        unscheduledMinutes: result.unscheduledMinutes,
+        critical: result.critical,
+        message:
+          "Não foi possível salvar o reajuste. A pendência foi mantida e pode tentar de novo.",
+      }
+    }
+
     return {
       ran: true,
       reason: result.reason,
@@ -1120,70 +1473,135 @@ export async function closeBlockManually(
   realizedMinutes: number,
 ): Promise<{ ok: boolean; error?: string }> {
   try {
+    if (
+      !blockId ||
+      !Number.isFinite(plannedMinutes) ||
+      !Number.isFinite(realizedMinutes) ||
+      plannedMinutes < 0 ||
+      realizedMinutes < 0
+    ) {
+      return { ok: false, error: "Dados do bloco inválidos." }
+    }
     const today = todayKeyInSaoPaulo()
+    const pending = pendingOf(Math.max(0, plannedMinutes), Math.max(0, realizedMinutes))
 
-    // 1. Tenta buscar pelo ID direto em study_plan_daily_blocks
-    let { data: block } = await supabase
-      .from("study_plan_daily_blocks")
-      .select("id, user_id, status, scheduled_date")
-      .eq("id", blockId)
-      .maybeSingle()
+    // Resolve plano/item reais: sem isso nao ha como inserir um fechamento
+    // valido (o insert legado sem study_plan_id/discipline_id falhava sempre
+    // e o erro era engolido com ok:true).
+    const loaded = await loadActivePlan(supabase, userId)
+    const item = loaded?.items.find((i) => i.id === blockId) ?? null
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(blockId)
 
-    // 2. Se não achou, tenta buscar por item_id na data de hoje
-    if (!block) {
-      const { data: byItem } = await supabase
-        .from("study_plan_daily_blocks")
-        .select("id, user_id, status, scheduled_date")
-        .eq("user_id", userId)
-        .eq("item_id", blockId)
-        .eq("scheduled_date", today)
-        .maybeSingle()
-      if (byItem) block = byItem
+    const rpc = await callReplanRpc(supabase, "replan_close_block", {
+      p_user_id: userId,
+      p_block_id: isUuid && !item ? blockId : null,
+      p_plan_id: loaded?.plan.id ?? null,
+      p_item_id: item?.id ?? (isUuid ? blockId : null),
+      p_today: today,
+      p_planned_minutes: Math.round(plannedMinutes),
+      p_pending_minutes: pending,
+    })
+    if (!rpc.missing) {
+      if (rpc.error) {
+        Sentry.captureException(rpc.error, { extra: { feature: FEATURE, step: "close_block_rpc" } })
+        return { ok: false, error: "Erro ao concluir o bloco. Tente de novo." }
+      }
+      if (rpc.data === "closed" || rpc.data === "already_closed") return { ok: true }
+      return { ok: false, error: "Bloco não encontrado para concluir." }
     }
 
-    if (block) {
-      const row = block as {
+    // ---- Legado conferido ----
+    let block: { id: string; user_id: string; status: string; scheduled_date: string } | null =
+      null
+    if (isUuid && !item) {
+      const { data, error } = await supabase
+        .from("study_plan_daily_blocks")
+        .select("id, user_id, status, scheduled_date")
+        .eq("id", blockId)
+        .eq("user_id", userId)
+        .maybeSingle()
+      if (error) return { ok: false, error: "Erro ao concluir o bloco. Tente de novo." }
+      block = data as {
         id: string
         user_id: string
         status: string
         scheduled_date: string
-      }
-      if (row.user_id === userId) {
-        const pending = pendingOf(Math.max(0, plannedMinutes), Math.max(0, realizedMinutes))
-        await supabase
-          .from("study_plan_daily_blocks")
-          .update({
-            status: "CONCLUIDO_MANUAL",
-            manual_pending_minutes: pending,
-            manual_close_at: new Date().toISOString(),
-          })
-          .eq("id", row.id)
-      }
-    } else {
-      // Se ainda não existia o bloco diário persistido, insere com status CONCLUIDO_MANUAL
-      try {
-        await supabase
-          .from("study_plan_daily_blocks")
-          .insert({
-            user_id: userId,
-            item_id: blockId.startsWith("blk_") ? null : blockId,
-            scheduled_date: today,
-            duration_minutes: plannedMinutes,
-            status: "CONCLUIDO_MANUAL",
-            manual_pending_minutes: 0,
-            manual_close_at: new Date().toISOString(),
-          })
-      } catch {
-        /* noop */
-      }
+      } | null
+    }
+    if (!block && (item || isUuid)) {
+      const { data, error } = await supabase
+        .from("study_plan_daily_blocks")
+        .select("id, user_id, status, scheduled_date")
+        .eq("user_id", userId)
+        .eq("item_id", item?.id ?? blockId)
+        .eq("scheduled_date", today)
+        .order("execution_order", { ascending: true })
+        .limit(1)
+        .maybeSingle()
+      if (error) return { ok: false, error: "Erro ao concluir o bloco. Tente de novo." }
+      block = data as {
+        id: string
+        user_id: string
+        status: string
+        scheduled_date: string
+      } | null
     }
 
+    if (block) {
+      // Retry idempotente: primeiro fechamento fica (data/pendencia originais).
+      if (block.status === "CONCLUIDO_MANUAL" || block.status === "CONCLUIDO") {
+        return { ok: true }
+      }
+      const { data, error } = await supabase
+        .from("study_plan_daily_blocks")
+        .update({
+          status: "CONCLUIDO_MANUAL",
+          manual_pending_minutes: pending,
+          manual_close_at: new Date().toISOString(),
+        })
+        .eq("id", block.id)
+        .eq("user_id", userId)
+        .not("status", "in", '("CONCLUIDO_MANUAL","CONCLUIDO")')
+        .select("id")
+      if (error) return { ok: false, error: "Erro ao concluir o bloco. Tente de novo." }
+      if (data && data.length > 0) return { ok: true }
+      // CAS perdeu para um fechamento concorrente: confere o estado real.
+      const { data: current, error: readError } = await supabase
+        .from("study_plan_daily_blocks")
+        .select("status")
+        .eq("id", block.id)
+        .eq("user_id", userId)
+        .maybeSingle()
+      if (
+        !readError &&
+        (current?.status === "CONCLUIDO_MANUAL" || current?.status === "CONCLUIDO")
+      ) {
+        return { ok: true }
+      }
+      return { ok: false, error: "Erro ao concluir o bloco. Tente de novo." }
+    }
+
+    if (!loaded || !item) {
+      // Sem bloco persistido e sem item real do plano: sucesso seria falso.
+      return { ok: false, error: "Bloco não encontrado para concluir." }
+    }
+    const { error: insertError } = await supabase.from("study_plan_daily_blocks").insert({
+      user_id: userId,
+      study_plan_id: loaded.plan.id,
+      item_id: item.id,
+      discipline_id: item.discipline_id,
+      scheduled_date: today,
+      duration_minutes: Math.max(1, Math.round(plannedMinutes)),
+      execution_order: 1,
+      status: "CONCLUIDO_MANUAL",
+      origin: "BASE",
+      manual_pending_minutes: pending,
+      manual_close_at: new Date().toISOString(),
+    })
+    if (insertError) return { ok: false, error: "Erro ao concluir o bloco. Tente de novo." }
     return { ok: true }
   } catch (error) {
-    // Antes retornava { ok: true } mesmo após uma falha real aqui (ex.: erro de
-    // rede na busca/atualização do bloco), o que fazia closeBlockManuallyAction
-    // revalidar as rotas e a UI mostrar "Bloco concluído" mesmo sem persistir
-    // nada — o bloco reaparecia como pendente após um refresh.
     Sentry.captureException(error, { extra: { feature: FEATURE, step: "close_block_manually" } })
     return { ok: false, error: error instanceof Error ? error.message : "Erro ao concluir o bloco." }
   }
@@ -1199,30 +1617,132 @@ export async function undoLastReplanning(
   eventId: string,
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const { data: event } = await supabase
+    const rpc = await callReplanRpc(supabase, "replan_undo_event", {
+      p_user_id: userId,
+      p_event_id: eventId,
+    })
+    if (!rpc.missing) {
+      if (rpc.error) {
+        Sentry.captureException(rpc.error, { extra: { feature: FEATURE, step: "undo_rpc" } })
+        return { ok: false, error: "Erro ao desfazer o reajuste. Tente de novo." }
+      }
+      // already_reverted = retry seguro apos sucesso (resposta perdida etc).
+      if (rpc.data === "applied" || rpc.data === "already_reverted") return { ok: true }
+      if (rpc.data === "critical") {
+        return { ok: false, error: "Reajustes críticos não podem ser desfeitos." }
+      }
+      return { ok: false, error: "Evento não encontrado." }
+    }
+
+    // ---- Legado: mesmas etapas da RPC, conferidas. Sem transacao, uma
+    // falha no meio deixa o evento nao-revertido e o retry refaz o restante
+    // (delete/decremento/restauracao sao repetiveis sem duplicar). ----
+    const { data: event, error: eventError } = await supabase
       .from("study_plan_replan_events")
-      .select("id, user_id, critical, reverted_at, study_plan_id")
+      .select("id, user_id, critical, reverted_at, study_plan_id, details")
       .eq("id", eventId)
       .eq("user_id", userId)
       .maybeSingle()
 
+    if (eventError) return { ok: false, error: "Erro ao desfazer o reajuste. Tente de novo." }
     if (!event) return { ok: false, error: "Evento não encontrado." }
     if (event.critical) return { ok: false, error: "Reajustes críticos não podem ser desfeitos." }
-    if (event.reverted_at) return { ok: false, error: "Este reajuste já foi desfeito." }
+    if (event.reverted_at) return { ok: true }
 
+    const details = (event.details ?? {}) as {
+      merges?: { block_id: string; minutes: number; previous_duration?: number }[]
+      deleted_future?: Record<string, unknown>[]
+    }
+
+    // So pendentes: bloco ja estudado/concluido nao some no desfazer.
     const { error: delError } = await supabase
       .from("study_plan_daily_blocks")
       .delete()
       .eq("replan_event_id", eventId)
-
+      .eq("user_id", userId)
+      .in("status", ["PENDENTE", "EM_ANDAMENTO"])
     if (delError) return { ok: false, error: delError.message }
 
-    const { error: updError } = await supabase
+    for (const merge of details.merges ?? []) {
+      const { data: target, error: readError } = await supabase
+        .from("study_plan_daily_blocks")
+        .select("id, duration_minutes, status, origin")
+        .eq("id", merge.block_id)
+        .eq("user_id", userId)
+        .maybeSingle()
+      if (readError) return { ok: false, error: "Erro ao desfazer o reajuste. Tente de novo." }
+      if (!target || target.status !== "PENDENTE") continue
+      // Retry apos decremento ja aplicado (falha antes de marcar revertido):
+      // duracao ja voltou ao valor anterior ao merge — nao decrementar de novo.
+      if (
+        typeof merge.previous_duration === "number" &&
+        target.duration_minutes === merge.previous_duration
+      ) {
+        continue
+      }
+      if (target.duration_minutes <= merge.minutes) {
+        const { error } = await supabase
+          .from("study_plan_daily_blocks")
+          .delete()
+          .eq("id", merge.block_id)
+          .eq("user_id", userId)
+          .eq("status", "PENDENTE")
+          .eq("duration_minutes", target.duration_minutes)
+        if (error) return { ok: false, error: error.message }
+      } else {
+        const { error } = await supabase
+          .from("study_plan_daily_blocks")
+          .update({ duration_minutes: target.duration_minutes - merge.minutes })
+          .eq("id", merge.block_id)
+          .eq("user_id", userId)
+          .eq("status", "PENDENTE")
+          .eq("duration_minutes", target.duration_minutes)
+        if (error) return { ok: false, error: error.message }
+      }
+    }
+
+    // Restaura o futuro apagado pela puxada (snapshot no details).
+    for (const row of details.deleted_future ?? []) {
+      if (row["user_id"] !== userId || row["study_plan_id"] !== event.study_plan_id) continue
+      const { error } = await supabase.from("study_plan_daily_blocks").insert({
+        id: row["id"],
+        user_id: userId,
+        study_plan_id: event.study_plan_id,
+        item_id: row["item_id"] ?? null,
+        discipline_id: row["discipline_id"],
+        scheduled_date: row["scheduled_date"],
+        duration_minutes: row["duration_minutes"],
+        execution_order: row["execution_order"] ?? 0,
+        status: row["status"] ?? "PENDENTE",
+        origin: row["origin"] ?? "REAJUSTE",
+        source_block_id: row["source_block_id"] ?? null,
+        replan_event_id: row["replan_event_id"] ?? null,
+        manual_pending_minutes: row["manual_pending_minutes"] ?? 0,
+        manual_close_at: row["manual_close_at"] ?? null,
+      })
+      // 23505 = ja restaurado (retry) ou redistribuicao equivalente existe.
+      if (error && error.code !== "23505") return { ok: false, error: error.message }
+    }
+
+    const { data: updated, error: updError } = await supabase
       .from("study_plan_replan_events")
       .update({ reverted_at: new Date().toISOString() })
       .eq("id", eventId)
-
+      .eq("user_id", userId)
+      .is("reverted_at", null)
+      .select("id")
     if (updError) return { ok: false, error: updError.message }
+    if (!updated || updated.length === 0) {
+      // Corrida: outro desfazer marcou primeiro — estado final e o desejado.
+      const { data: current } = await supabase
+        .from("study_plan_replan_events")
+        .select("reverted_at")
+        .eq("id", eventId)
+        .eq("user_id", userId)
+        .maybeSingle()
+      if (current?.reverted_at) return { ok: true }
+      return { ok: false, error: "Erro ao desfazer o reajuste. Tente de novo." }
+    }
 
     return { ok: true }
   } catch (error) {
@@ -1295,7 +1815,15 @@ export async function getReplanInfo(
     if (!loaded) return empty
     const { plan, items } = loaded
 
-    await ensureDailyWindow(supabase, userId, plan, items, todayKey, availability)
+    // Fase 2D: falha ao garantir a janela nao vira "sem plano/sem pendencia"
+    // — registra e le o que ja existe; a escrita tenta de novo no proximo load.
+    try {
+      await ensureDailyWindow(supabase, userId, plan, items, todayKey, availability)
+    } catch (ensureError) {
+      Sentry.captureException(ensureError, {
+        extra: { feature: FEATURE, step: "get_replan_info_ensure_window" },
+      })
+    }
 
     const windowBlocks = await loadWindowBlocks(
       supabase,
@@ -1481,12 +2009,17 @@ export async function getAutoReplanPreference(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<boolean> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("profiles")
     .select("preferences")
     .eq("id", userId)
     .maybeSingle()
 
+  // Fase 2D: erro de leitura nao vira "padrao ON" (dispararia replan contra
+  // a preferencia real do usuario).
+  if (error) {
+    throw new Error(`replan-preference-unavailable: ${error.message ?? "profile read error"}`)
+  }
   const preferences = (data as { preferences?: Record<string, unknown> | null } | null)?.preferences
   const value = preferences?.["adaptive_replan"]
   if (value === undefined || value === null) return true // padrão ON
@@ -1499,20 +2032,39 @@ export async function setAutoReplanPreference(
   enabled: boolean,
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const { data: profile } = await supabase
+    // RPC com jsonb_set: nao apaga outras chaves de preferences em corrida.
+    const rpc = await callReplanRpc(supabase, "replan_set_auto_preference", {
+      p_user_id: userId,
+      p_enabled: enabled,
+    })
+    if (!rpc.missing) {
+      if (rpc.error) {
+        return { ok: false, error: rpcErrorMessage(rpc.error, "Erro ao salvar preferência.") }
+      }
+      return rpc.data === true
+        ? { ok: true }
+        : { ok: false, error: "Perfil não encontrado." }
+    }
+
+    const { data: profile, error: readError } = await supabase
       .from("profiles")
       .select("preferences")
       .eq("id", userId)
       .maybeSingle()
+    // Fase 2D: sem ler, o update sobrescreveria preferences inteiro.
+    if (readError) return { ok: false, error: readError.message }
+    if (!profile) return { ok: false, error: "Perfil não encontrado." }
 
     const preferences =
-      (profile as { preferences?: Record<string, unknown> | null } | null)?.preferences ?? {}
-    const { error } = await supabase
+      (profile as { preferences?: Record<string, unknown> | null }).preferences ?? {}
+    const { data: updated, error } = await supabase
       .from("profiles")
       .update({ preferences: { ...preferences, adaptive_replan: enabled } })
       .eq("id", userId)
+      .select("id")
 
     if (error) return { ok: false, error: error.message }
+    if (!updated || updated.length === 0) return { ok: false, error: "Perfil não encontrado." }
     return { ok: true }
   } catch (error) {
     Sentry.captureException(error, { extra: { feature: FEATURE, step: "set_preference" } })
@@ -1544,112 +2096,260 @@ export async function pullPendingToToday(
 
     const loaded = await loadActivePlan(supabase, userId)
     if (!loaded) return { ok: false, error: "Nenhum plano ativo encontrado." }
-    const { plan } = loaded
+    const { plan, items } = loaded
 
-    // 2. Identificar pendências atuais
-    const info = await getReplanInfo(supabase, userId, avail, true)
-    let targets = info.pendingByDiscipline
-    if (disciplineId) {
-      targets = targets.filter((p) => p.disciplineId === disciplineId)
+    // Janela garantida (best-effort registrado): a pendencia e calculada dos
+    // blocos existentes mesmo se a escrita da janela falhar agora.
+    try {
+      await ensureDailyWindow(supabase, userId, plan, items, todayKey, avail)
+    } catch (ensureError) {
+      Sentry.captureException(ensureError, {
+        extra: { feature: FEATURE, step: "pull_pending_ensure_window" },
+      })
     }
-    if (targets.length === 0) {
+
+    // 2. Pendencias por bloco-origem (nao so agregado por disciplina): cada
+    // bloco puxado carrega source_block_id, entao nao duplica nem renasce.
+    // Redistribuido para HOJE conta como ja puxado (segunda puxada no mesmo
+    // dia nao duplica); futuro redistribuido tambem abate.
+    const windowBlocks = await loadWindowBlocks(
+      supabase,
+      plan.id,
+      addDaysToKey(todayKey, -REPLAN_LOOKBACK_DAYS),
+      addDaysToKey(todayKey, REPLAN_FORWARD_DAYS),
+    )
+    const disciplineNameById = new Map(items.map((i) => [i.discipline_id, i.discipline_name]))
+    const toReplanBlock = (row: DailyBlockRow): ReplanBlock => ({
+      blockId: row.id,
+      itemId: row.item_id,
+      disciplineId: row.discipline_id,
+      disciplineName: disciplineNameById.get(row.discipline_id) ?? "Disciplina",
+      scheduledDate: row.scheduled_date,
+      durationMinutes: row.duration_minutes,
+      executionOrder: row.execution_order,
+      origin: row.origin as ReplanBlock["origin"],
+      status: row.status as ReplanBlockStatus,
+      manuallyClosed: row.status === "CONCLUIDO_MANUAL",
+      sourceBlockId: row.source_block_id,
+    })
+    const pastBlocks = windowBlocks.filter((r) => r.scheduled_date < todayKey).map(toReplanBlock)
+    const redistributedBlocks = windowBlocks
+      .filter((r) => r.scheduled_date >= todayKey && r.origin !== "BASE")
+      .map(toReplanBlock)
+    const sessions = await loadSessions(supabase, userId, plan.generated_at || plan.created_at)
+    let pendings = computePendingBlocks(pastBlocks, sessions, redistributedBlocks)
+    if (disciplineId) pendings = pendings.filter((p) => p.disciplineId === disciplineId)
+    pendings = pendings.filter((p) => p.pendingMinutes > 0)
+
+    if (pendings.length === 0) {
       return { ok: false, error: "Nenhuma pendência encontrada para antecipar." }
     }
 
-    // 3. Buscar blocos de hoje
-    const { data: todayBlocksData } = await supabase
-      .from("study_plan_daily_blocks")
-      .select("id, duration_minutes, execution_order, status, discipline_id")
-      .eq("study_plan_id", plan.id)
-      .eq("scheduled_date", todayKey)
-      .order("execution_order", { ascending: true })
+    const targets = pendings.map((p) => ({
+      source_block_id: p.blockId,
+      item_id: p.itemId,
+      discipline_id: p.disciplineId,
+      discipline_name: p.disciplineName,
+      minutes: p.pendingMinutes,
+    }))
+    const totalMinutes = targets.reduce((acc, t) => acc + t.minutes, 0)
+    const disciplineNames = [...new Set(targets.map((t) => t.discipline_name))]
+    const fingerprint = replanOperationFingerprint([
+      "manual_pull",
+      plan.id,
+      todayKey,
+      ...targets.map((t) => `${t.source_block_id}|${t.minutes}`),
+    ])
+    const eventPayload = {
+      pending_minutes: totalMinutes,
+      pending_blocks: targets.length,
+      details: {
+        kind: "manual_pull",
+        operation_fingerprint: fingerprint,
+        targets: targets.map(({ source_block_id, discipline_id, minutes }) => ({
+          source_block_id,
+          discipline_id,
+          minutes,
+        })),
+      },
+    }
 
-    const todayBlocks = (todayBlocksData ?? []) as {
-      id: string
-      duration_minutes: number
-      execution_order: number
-      status: string
-      discipline_id: string
-    }[]
-    let nextOrder = todayBlocks.length > 0
-      ? Math.max(...todayBlocks.map((b) => b.execution_order || 0)) + 1
-      : 1
+    const rpc = await callReplanRpc(supabase, "replan_pull_pending", {
+      p_user_id: userId,
+      p_plan_id: plan.id,
+      p_today: todayKey,
+      p_event: eventPayload,
+      p_targets: targets,
+    })
 
-    // 5. Executar reajuste manual para cada pendência alvo
-    let totalPulledMinutes = 0
-    const disciplineNames: string[] = []
+    let pulledMinutes = 0
+    if (!rpc.missing) {
+      if (rpc.error) {
+        Sentry.captureException(rpc.error, {
+          extra: { feature: FEATURE, step: "pull_pending_rpc" },
+        })
+        return {
+          ok: false,
+          error: "Não foi possível puxar a pendência. Nada foi alterado; tente de novo.",
+        }
+      }
+      const data = rpc.data as { duplicate?: boolean; pulled_minutes?: number } | null
+      // duplicate = mesma puxada ja aplicada (corrida/retry): estado desejado.
+      pulledMinutes = data?.duplicate ? totalMinutes : (data?.pulled_minutes ?? 0)
+      if (pulledMinutes <= 0) {
+        return { ok: false, error: "Nenhuma pendência encontrada para antecipar." }
+      }
+    } else {
+      // ---- Legado com compensacao: snapshot do futuro, evento, insert de
+      // hoje conferido (com user_id/source) e SO DEPOIS delete do futuro.
+      // Qualquer falha desfaz o parcial; pendencia nunca some. ----
+      const sourceIds = targets.map((t) => t.source_block_id)
+      const { data: futureRows, error: futureError } = await supabase
+        .from("study_plan_daily_blocks")
+        .select(
+          "id, user_id, study_plan_id, item_id, discipline_id, scheduled_date, duration_minutes, execution_order, status, origin, source_block_id, replan_event_id, manual_pending_minutes, manual_close_at",
+        )
+        .eq("user_id", userId)
+        .eq("study_plan_id", plan.id)
+        .gt("scheduled_date", todayKey)
+        .in("origin", ["REAJUSTE", "CRITICO"])
+        .eq("status", "PENDENTE")
+        .in("source_block_id", sourceIds)
+      if (futureError) {
+        return {
+          ok: false,
+          error: "Não foi possível puxar a pendência. Nada foi alterado; tente de novo.",
+        }
+      }
+      const deletedFuture = (futureRows ?? []) as Record<string, unknown>[]
 
-    for (const target of targets) {
-      const minutesToPull = target.pendingMinutes
-      if (minutesToPull <= 0) continue
+      const { data: todayBlocksData, error: todayError } = await supabase
+        .from("study_plan_daily_blocks")
+        .select("execution_order")
+        .eq("study_plan_id", plan.id)
+        .eq("scheduled_date", todayKey)
+      if (todayError) {
+        return {
+          ok: false,
+          error: "Não foi possível puxar a pendência. Nada foi alterado; tente de novo.",
+        }
+      }
+      let nextOrder =
+        (todayBlocksData ?? []).reduce(
+          (max, b) => Math.max(max, (b as { execution_order?: number }).execution_order || 0),
+          0,
+        ) + 1
 
-      disciplineNames.push(target.disciplineName)
-
-      // Registrar evento no histórico
-      const { data: eventRow } = await supabase
+      const { data: eventRow, error: eventError } = await supabase
         .from("study_plan_replan_events")
         .insert({
           user_id: userId,
           study_plan_id: plan.id,
           trigger: "MANUAL",
           reason: "manual_pull",
-          pending_minutes: minutesToPull,
-          pending_blocks: 1,
+          pending_minutes: totalMinutes,
+          pending_blocks: targets.length,
           redistributed_days: 1,
           unscheduled_minutes: 0,
           critical: false,
-          message: `Manual — usuário puxou ${target.disciplineName} (${minutesToPull}min) para hoje`,
+          details: { ...eventPayload.details, deleted_future: deletedFuture },
         })
         .select("id")
         .single()
-
-      const eventId = eventRow?.id || null
-
-      // Deletar blocos futuros de reajuste dessa disciplina para não duplicar
-      await supabase
-        .from("study_plan_daily_blocks")
-        .delete()
-        .eq("study_plan_id", plan.id)
-        .eq("discipline_id", target.disciplineId)
-        .eq("origin", "REAJUSTE")
-        .gt("scheduled_date", todayKey)
-
-      // Inserir bloco de reajuste em hoje
-      const { error: insError } = await supabase
-        .from("study_plan_daily_blocks")
-        .insert({
-          study_plan_id: plan.id,
-          discipline_id: target.disciplineId,
-          scheduled_date: todayKey,
-          duration_minutes: minutesToPull,
-          execution_order: nextOrder++,
-          origin: "REAJUSTE",
-          status: "PENDENTE",
-          replan_event_id: eventId,
+      if (eventError || !eventRow) {
+        Sentry.captureException(eventError ?? new Error("pull event sem retorno"), {
+          extra: { feature: FEATURE, step: "pull_pending_event" },
         })
+        return {
+          ok: false,
+          error: "Não foi possível puxar a pendência. Nada foi alterado; tente de novo.",
+        }
+      }
+      const eventId = (eventRow as { id: string }).id
 
-      if (insError) {
-        Sentry.captureException(insError, { extra: { feature: FEATURE, step: "pull_pending_insert" } })
-      } else {
-        totalPulledMinutes += minutesToPull
+      const insertedIds: string[] = []
+      let pullError: { message?: string } | null = null
+      for (const target of targets) {
+        const { data, error } = await supabase
+          .from("study_plan_daily_blocks")
+          .insert({
+            user_id: userId,
+            study_plan_id: plan.id,
+            item_id: target.item_id,
+            discipline_id: target.discipline_id,
+            scheduled_date: todayKey,
+            duration_minutes: target.minutes,
+            execution_order: nextOrder++,
+            origin: "REAJUSTE",
+            status: "PENDENTE",
+            source_block_id: target.source_block_id,
+            replan_event_id: eventId,
+          })
+          .select("id")
+          .single()
+        if (error || !data) {
+          pullError = error ?? { message: "pull insert sem retorno" }
+          break
+        }
+        insertedIds.push((data as { id: string }).id)
+        pulledMinutes += target.minutes
+      }
+
+      if (!pullError && deletedFuture.length > 0) {
+        const { error } = await supabase
+          .from("study_plan_daily_blocks")
+          .delete()
+          .in(
+            "id",
+            deletedFuture.map((r) => r["id"] as string),
+          )
+          .eq("user_id", userId)
+          .eq("status", "PENDENTE")
+        if (error) pullError = error
+      }
+
+      if (pullError) {
+        Sentry.captureException(pullError, {
+          extra: { feature: FEATURE, step: "pull_pending_legacy" },
+        })
+        // Compensacao: remove hoje inserido, restaura futuro apagado, apaga evento.
+        if (insertedIds.length > 0) {
+          await supabase
+            .from("study_plan_daily_blocks")
+            .delete()
+            .in("id", insertedIds)
+            .eq("user_id", userId)
+        }
+        for (const row of deletedFuture) {
+          await supabase.from("study_plan_daily_blocks").insert(row)
+        }
+        await supabase
+          .from("study_plan_replan_events")
+          .delete()
+          .eq("id", eventId)
+          .eq("user_id", userId)
+        return {
+          ok: false,
+          error: "Não foi possível puxar a pendência. Nada foi alterado; tente de novo.",
+        }
       }
     }
 
-    // 6. Sincronizar planejamento semanal de forma consistente
-    // P1.1: falha aqui NÃO é "nada para reconciliar". Registra e sinaliza
-    // via reconcileOk (compat: campo novo opcional), sem reverter o pull.
+    // Sincronizar planejamento semanal (best-effort sinalizado, sem reverter).
     const { reconcileWeeklyPlan } = await import("@/application/study-plan/weekly-planner.service")
     let reconcileOk = true
     try {
       await reconcileWeeklyPlan(supabase, userId, avail)
     } catch (reconcileError) {
       reconcileOk = false
-      Sentry.captureException(reconcileError, { extra: { feature: FEATURE, step: "pull_pending_reconcile" } })
+      Sentry.captureException(reconcileError, {
+        extra: { feature: FEATURE, step: "pull_pending_reconcile" },
+      })
     }
 
     return {
       ok: true,
-      message: `Pendência de ${disciplineNames.join(", ")} (${totalPulledMinutes}min) puxada para hoje com sucesso!`,
+      message: `Pendência de ${disciplineNames.join(", ")} (${pulledMinutes}min) puxada para hoje com sucesso!`,
       reconcileOk,
     }
   } catch (error) {
@@ -1657,4 +2357,3 @@ export async function pullPendingToToday(
     return { ok: false, error: "Erro ao antecipar pendência para hoje." }
   }
 }
-

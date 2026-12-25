@@ -72,16 +72,26 @@ export async function finishStudySession(
   // 1. Buscar a sessão para calcular o tempo real
   const { data: session, error: fetchError } = await supabase
     .from("study_history")
-    .select("started_at, planned_minutes")
+    .select("*")
     .eq("id", sessionId)
     .eq("user_id", userId)
     .single()
 
   if (fetchError || !session) throw new Error("Sessão não encontrada")
 
+  // Fase 2B item 3 — finalizar é idempotente: sessão já finalizada volta
+  // como está, sem recalcular a duração até "agora". Antes, um retry
+  // (rede caiu depois do UPDATE, clique repetido, outra aba) inflava
+  // duration_minutes com todo o tempo desde o início até o retry e
+  // sobrescrevia o feedback da primeira finalização.
+  if (session.finished_at) return session
+
   const finishedAt = new Date()
   const startedAt = new Date(session.started_at)
-  const durationMinutes = Math.floor((finishedAt.getTime() - startedAt.getTime()) / 60000)
+  const durationMinutes = Math.max(
+    0,
+    Math.floor((finishedAt.getTime() - startedAt.getTime()) / 60000),
+  )
 
   // Opcional: Se for interrompida e tiver menos de 1 minuto, pode ser descartada ou salva como 0
   const isCompleted = feedback.interrupted
@@ -103,16 +113,26 @@ export async function finishStudySession(
     })
     .eq("id", sessionId)
     .eq("user_id", userId)
+    // Fase 2B item 3: CAS de estado — só finaliza quem ainda está aberto.
+    // Duas finalizações simultâneas: uma grava, a outra afeta 0 linhas e
+    // devolve a linha já finalizada (duração da primeira, sem inflar).
+    .is("finished_at", null)
     .select()
-    .single()
+    .maybeSingle()
 
-  // UPDATE sem linha afetada (sessão sumiu/é de outro usuário entre a busca
-  // e a escrita) nunca é sucesso falso (Fase A2): .single() devolve
-  // PGRST116 nesse caso e a mensagem precisa dizer o que aconteceu.
-  if (updateError?.code === "PGRST116" || (!updateError && !updated)) {
+  if (updateError) throw new Error("Erro ao finalizar sessão: " + updateError.message)
+  if (!updated) {
+    const { data: current } = await supabase
+      .from("study_history")
+      .select("*")
+      .eq("id", sessionId)
+      .eq("user_id", userId)
+      .maybeSingle()
+    if (current?.finished_at) return current
+    // UPDATE sem linha afetada e sem sessão finalizada (sumiu/é de outro
+    // usuário entre a busca e a escrita) nunca é sucesso falso (Fase A2).
     throw new Error("Sessão não encontrada ou você não tem permissão para finalizá-la.")
   }
-  if (updateError) throw new Error("Erro ao finalizar sessão: " + updateError.message)
   return updated
 }
 

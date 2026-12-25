@@ -41,7 +41,7 @@ describe("G-49 — reorder com rollback em falha", () => {
   })
 
   it("3. falha continua com erro explícito (sem sucesso fingido)", () => {
-    assert.match(body, /toast\.error\("Erro ao salvar ordem dos widgets\."\)/)
+    assert.match(body, /toast\.error\(result\.error \|\| "Erro ao salvar ordem dos widgets\."\)/)
   })
 })
 

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { pickNextDisciplineColor } from "@/application/disciplines/discipline-color.service"
-import { CatalogQuotaTracker } from "@/application/topic-catalog/catalog-quota.service"
+import { CatalogQuotaError, CatalogQuotaTracker } from "@/application/topic-catalog/catalog-quota.service"
 import { canonicalDisciplineKey } from "@/domain/disciplines/discipline-naming"
 import { validateCatalogName, type CatalogKind } from "@/domain/topic-catalog/catalog-quota"
 import { sameNormalized } from "@/features/edital-importer/lib/normalize"
@@ -47,6 +47,24 @@ function beforeCatalogCreate(
 
 function isMissingCreatedByError(error: { message?: string } | null): boolean {
   return !!error && /created_by|column|schema cache/.test(error.message ?? "")
+}
+
+/**
+ * Backstop do banco (trigger A3): se a cota estourar no insert mesmo
+ * após a conferência do tracker (corrida entre imports), o erro vira
+ * `CatalogQuotaError` com mensagem para o aluno — nunca o genérico
+ * "Falha ao resolver tópico global".
+ */
+function throwIfCatalogQuotaExceeded(
+  error: { message?: string } | null,
+  kind: CatalogKind,
+): void {
+  if (error && /catalog_quota_exceeded/.test(error.message ?? "")) {
+    throw new CatalogQuotaError(
+      kind,
+      "Limite de criação no catálogo atingido. Nada mais foi importado; tente novamente mais tarde.",
+    )
+  }
 }
 
 function dateBRToISO(dateBR: string | undefined): string | null {
@@ -117,6 +135,7 @@ async function resolveDiscipline(
       known.push(attempt.data)
       return { id: attempt.data.id, isNew: true }
     }
+    throwIfCatalogQuotaExceeded(attempt.error, "discipline")
     const missingColumn =
       attempt.error &&
       (isMissingCreatedByError(attempt.error) || /name_key|column|schema cache/.test(attempt.error.message ?? ""))
@@ -180,6 +199,7 @@ async function ensureTopic(
       .select("id, discipline_id, name")
       .maybeSingle())
   }
+  throwIfCatalogQuotaExceeded(insertError, "topic")
   if (inserted) {
     known.push({ id: inserted.id, disciplineId, name: inserted.name })
     return inserted.id
@@ -241,6 +261,7 @@ async function ensureSubTopic(
       .select("id, topic_id, name")
       .maybeSingle())
   }
+  throwIfCatalogQuotaExceeded(insertError, "subtopic")
   if (inserted) {
     known.push({ id: inserted.id, topicId, name: inserted.name })
     return inserted.id
@@ -326,13 +347,16 @@ async function ensureEditalCatalogRowsInner(
     for (const topic of topics) {
       const title = topic.title.trim()
       if (!title) continue
-      const topicId = await ensureTopic(supabase, disciplineId, title, knownTopics)
+      // Fase 2C (item 4): ctx também em tópicos/subtópicos — sem ele, a
+      // importação criava linhas globais sem cota nem autoria (só a
+      // disciplina passava pelo tracker).
+      const topicId = await ensureTopic(supabase, disciplineId, title, knownTopics, ctx)
       const subtopics = (topic.subtopics ?? []).slice(0, MAX_SUBTOPICS_PER_TOPIC)
       const subNodes: { title: string; subtopicId: string }[] = []
       for (const sub of subtopics) {
         const subTitle = sub.title.trim()
         if (!subTitle) continue
-        const subtopicId = await ensureSubTopic(supabase, topicId, subTitle, knownSubtopics)
+        const subtopicId = await ensureSubTopic(supabase, topicId, subTitle, knownSubtopics, ctx)
         subNodes.push({ title: subTitle, subtopicId })
       }
       topicNodes.push({ title, topicId, subtopics: subNodes })

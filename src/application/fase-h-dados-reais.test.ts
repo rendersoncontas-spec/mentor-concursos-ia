@@ -334,15 +334,22 @@ describe("Textos e fallbacks honestos", () => {
     // leitura usa confirmou (tabela; profiles só quando a tabela estava
     // vazia). Sem confirmação, os dois caminhos retornam erro explícito.
     assert.ok(action.includes("export async function saveDashboardWidgetChangesAction"))
-    assert.ok(action.includes("return tableSaved || (!tableHadRows && profilesSaved)"))
+    // Fase 2C: persistência atômica (RPC) + legado conferido devolvem
+    // { saved } só com confirmação do destino que a leitura usa.
+    assert.equal(
+      (action.match(/saved: tableSaved \|\| \(!plan\.tableHadRows && profilesSaved\)/g) ?? [])
+        .length,
+      2,
+      "RPC + legado só contam salvo com confirmação",
+    )
     assert.equal(
       (
         action.match(
-          /if \(!saved\) \{\s*\n\s*return \{ success: false, error: "Não foi possível salvar a personalização\." \}/g,
+          /if \(!result\.saved\) \{\s*\n\s*return \{ success: false, error: "Não foi possível salvar a personalização\." \}/g,
         ) ?? []
       ).length,
       2,
-      "reorder + diff conferem a confirmação do banco",
+      "reorder + diff conferem a confirmação antes do sucesso",
     )
   })
 

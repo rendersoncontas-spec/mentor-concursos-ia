@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { useRouter } from "next/navigation"
 
@@ -8,7 +8,7 @@ import { Check, ChevronDown, ChevronUp, ExternalLink, Plus } from "lucide-react"
 import { Loader2, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
-import { computeTopicCoverage } from "@/application/edital/edital-topics"
+import { computeTopicCoverage, customEditalTopicsVersion } from "@/application/edital/edital-topics"
 import { isSafeHref } from "@/domain/library/library-url"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -77,6 +77,30 @@ export function EditalAccordion({
   const [openDisciplineId, setOpenDisciplineId] = useState<string | null>(
     data.length > 0 ? (data[0]?.id ?? null) : null,
   )
+  // Fase 2C (item 4): versão da lista de cada disciplina como a tela a
+  // recebeu do servidor. Toda gravação da lista inteira manda a versão;
+  // se outra aba mexeu na disciplina depois que esta abriu, o servidor
+  // recusa em vez de deixar a lista velha sobrescrever a nova. A versão
+  // só avança com o retorno de uma gravação nossa (nunca com prop nova
+  // sobre estado velho — isso derrotaria a detecção).
+  const topicVersionsRef = useRef<Record<string, string>>(
+    Object.fromEntries(
+      (initialDisciplines ?? []).map((disc) => [
+        disc.id,
+        customEditalTopicsVersion(disc.topics, "full"),
+      ]),
+    ),
+  )
+  const saveTopicsWithVersion = async (discId: string, topics: TopicItem[]) => {
+    const res = await editalRef.current.saveCustomTopicsAction(
+      activeTargetId as string,
+      discId,
+      topics,
+      topicVersionsRef.current[discId] ?? customEditalTopicsVersion([], "full"),
+    )
+    if (res.success && res.version) topicVersionsRef.current[discId] = res.version
+    return res
+  }
   const [linkModalTopic, setLinkModalTopic] = useState<TopicItem | null>(null)
   const [linkModalDiscId, setLinkModalDiscId] = useState<string | null>(null)
   const [inputUrl, setInputUrl] = useState("")
@@ -276,7 +300,7 @@ export function EditalAccordion({
     setInputUrl("")
     void (async () => {
       const topics = updatedData.find((d) => d.id === discId)?.topics ?? []
-      const res = await editalRef.current.saveCustomTopicsAction(activeTargetId, discId, topics)
+      const res = await saveTopicsWithVersion(discId, topics)
       if (res.success) {
         toast.success("Link do caderno de questões salvo!")
       } else {
@@ -306,6 +330,7 @@ export function EditalAccordion({
     const res = await editalRef.current.addCustomDisciplineAction(newDisciplineName, activeTargetId)
     if (res.success && res.data) {
       const addedDiscipline = res.data
+      topicVersionsRef.current[addedDiscipline.id] = customEditalTopicsVersion([], "full")
       setData((prev) => [
         ...prev,
         {
@@ -359,7 +384,7 @@ export function EditalAccordion({
 
     // Salva no backend (com rollback honesto em falha — G1.16)
     const previousTopics = disc.topics
-    const res = await editalRef.current.saveCustomTopicsAction(activeTargetId, discId, updatedTopics)
+    const res = await saveTopicsWithVersion(discId, updatedTopics)
     if (res.success) {
       setNewTopicName("")
       setAddingTopicDiscId(null)
@@ -436,7 +461,7 @@ export function EditalAccordion({
       t.id === topic.id ? { ...t, title: nextTitle } : t,
     )
     setData((prev) => prev.map((d) => (d.id === discId ? { ...d, topics: updatedTopics } : d)))
-    const res = await editalRef.current.saveCustomTopicsAction(activeTargetId, discId, updatedTopics)
+    const res = await saveTopicsWithVersion(discId, updatedTopics)
     if (!res.success) {
       setData((prev) => prev.map((d) => (d.id === discId ? { ...d, topics: previousTopics } : d)))
       toast.error(res.error || "Erro ao editar tópico")
@@ -454,6 +479,13 @@ export function EditalAccordion({
     setIsSaving(true)
     const res = await editalRef.current.removeCustomTopicAction(activeTargetId, discId, topicId)
     if (res.success) {
+      // A remoção pontual mudou a lista gravada: a versão da tela avança
+      // para a lista restante, senão o próximo salvar acusaria conflito
+      // contra a nossa própria remoção.
+      const remaining = (data.find((d) => d.id === discId)?.topics ?? []).filter(
+        (t) => t.id !== topicId,
+      )
+      topicVersionsRef.current[discId] = customEditalTopicsVersion(remaining, "full")
       setData((prev) =>
         prev.map((d) =>
           d.id === discId ? { ...d, topics: d.topics.filter((t) => t.id !== topicId) } : d,

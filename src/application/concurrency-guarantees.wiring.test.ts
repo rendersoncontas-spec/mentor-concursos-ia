@@ -127,12 +127,13 @@ describe("7. Operacao repetida / idempotente", () => {
     assert.ok(idx >= 0)
     const fnEnd = source.indexOf("\nexport async function", idx + 10)
     const body = source.slice(idx, fnEnd > 0 ? fnEnd : idx + 3000)
-    // busca o bloco por id ou por item_id+data ANTES de decidir se atualiza ou insere
+    // Fase 2D: RPC atômica primeiro (closed/already_closed idempotente);
+    // legado busca o bloco antes de decidir — bloco existente atualiza com
+    // CAS (retry já fechado retorna ok), só sem bloco e com item real insere.
+    assert.match(body, /replan_close_block/)
+    assert.match(body, /already_closed/)
     assert.match(body, /if \(block\) \{/)
-    assert.match(body, /\} else \{/)
-    // o branch "else" (bloco nao encontrado) insere; o branch "if" atualiza — uma segunda
-    // chamada para o mesmo bloco vai encontrar o registro ja criado na primeira chamada
-    // e cair no branch de UPDATE, nao duplicar o INSERT.
+    assert.match(body, /CONCLUIDO_MANUAL/)
     assert.match(body, /\.update\(\{/)
     assert.match(body, /\.insert\(\{/)
   })

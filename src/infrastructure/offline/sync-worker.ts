@@ -26,6 +26,40 @@ import type { SyncOperationRecord } from "./types"
  * de UI desta fase). */
 const MAX_AUTO_RETRY_ATTEMPTS = 8
 
+/**
+ * Fase 2C (item 7): uma tentativa não pode pendurar para sempre.
+ * Sem timeout, uma chamada que nunca resolve segurava a trava do
+ * usuário e deixava a operação em SYNCING eternamente (a coleta nem
+ * olha SYNCING). Com timeout, a tentativa vira FAILED retryable e a
+ * trava libera; o reenvio usa o MESMO operationId/payload, então o
+ * servidor reconhece a mesma operação (client_operation_id) mesmo se
+ * a tentativa original tiver chegado lá — sem duplicar a sessão.
+ */
+export const SYNC_SAVE_TIMEOUT_MS = 30_000
+/** SYNCING mais velho que isto é considerado preso (crash/aba fechada). */
+export const SYNC_STALE_SYNCING_MS = 120_000
+
+class SyncTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`sync_timeout: tentativa excedeu ${timeoutMs}ms`)
+    this.name = "SyncTimeoutError"
+  }
+}
+
+async function withSaveTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new SyncTimeoutError(timeoutMs)), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 const RETRYABLE_PREFIX = "[retryable]"
 const NON_RETRYABLE_PREFIX = "[non_retryable]"
 
@@ -47,6 +81,8 @@ export interface StudySessionSyncSummary {
   skipped: boolean
   reason?: string
   syncedSessions: SyncedStudySessionEntry[]
+  /** Fase 2C: operações presas em SYNCING destravadas nesta rodada. */
+  requeuedStale?: number
 }
 
 interface SaveActionResultLike {
@@ -88,11 +124,23 @@ async function isStillEligible(op: SyncOperationRecord): Promise<boolean> {
 async function processOperation(
   op: SyncOperationRecord,
   saveFn: SaveActionFn,
+  timeoutMs: number = SYNC_SAVE_TIMEOUT_MS,
 ): Promise<{ ok: true; session: unknown } | { ok: false }> {
   await syncQueue.markSyncing(op.operationId)
   try {
-    const payload = op.payload as Record<string, unknown>
-    const res = await saveFn(payload)
+    // O operationId da fila é a identidade da operação: garantir que o
+    // payload enviado o carregue (registros legados podem não ter) é o
+    // que torna timeout/requeue seguros contra duplicação no servidor.
+    const payload = {
+      ...(op.payload as Record<string, unknown>),
+      operationId: op.operationId,
+    }
+    const savePromise = Promise.resolve().then(() => saveFn(payload))
+    // Se o timeout vencer, uma rejeição tardia não vira unhandled e uma
+    // resolução tardia NÃO marca SYNCED por fora: quem decide o estado
+    // é esta tentativa; a próxima reconcilia pelo mesmo operationId.
+    savePromise.catch(() => undefined)
+    const res = await withSaveTimeout(savePromise, timeoutMs)
 
     if (res.success) {
       await syncQueue.markSynced(op.operationId)
@@ -106,6 +154,10 @@ async function processOperation(
     )
     return { ok: false }
   } catch (err) {
+    if (err instanceof SyncTimeoutError) {
+      await syncQueue.markFailed(op.operationId, `${RETRYABLE_PREFIX} ${err.message}`)
+      return { ok: false }
+    }
     const classification = classifySyncError(err)
     await syncQueue.markFailed(
       op.operationId,
@@ -124,6 +176,10 @@ async function processOperation(
 export function createSyncPendingStudySessions(deps: {
   saveFn: SaveActionFn
   getUserId: GetUserIdFn
+  /** Injetáveis para teste; produção usa os padrões exportados acima. */
+  saveTimeoutMs?: number
+  staleSyncingMs?: number
+  now?: () => number
 }): () => Promise<StudySessionSyncSummary> {
   return async function syncPendingStudySessions(): Promise<StudySessionSyncSummary> {
     const userId = await deps.getUserId()
@@ -136,6 +192,14 @@ export function createSyncPendingStudySessions(deps: {
     }
 
     const outcome = await withSyncLock(userId, async (): Promise<StudySessionSyncSummary> => {
+      // Fase 2C: destravar SYNCING preso ANTES de coletar, para a
+      // operação reenfileirada já entrar nesta rodada (se ainda houver
+      // tentativas automáticas). Dentro da trava: outra rodada deste
+      // usuário nesta aba não está processando nada agora.
+      const requeuedStale = await syncQueue.requeueStaleSyncing(userId, {
+        now: deps.now?.() ?? Date.now(),
+        staleAfterMs: deps.staleSyncingMs ?? SYNC_STALE_SYNCING_MS,
+      })
       const operations = await collectSyncableOperations(userId)
 
       let synced = 0
@@ -149,7 +213,7 @@ export function createSyncPendingStudySessions(deps: {
         // dia, uma operação de OUTRO usuário nunca é executada nesta sessão.
         if (op.userId !== userId) continue
         if (!(await isStillEligible(op))) continue
-        const result = await processOperation(op, deps.saveFn)
+        const result = await processOperation(op, deps.saveFn, deps.saveTimeoutMs ?? SYNC_SAVE_TIMEOUT_MS)
         if (result.ok) {
           synced++
           syncedSessions.push({ operationId: op.operationId, session: result.session })
@@ -165,7 +229,14 @@ export function createSyncPendingStudySessions(deps: {
         connectionState.refreshFromBrowser()
       }
 
-      return { attempted: operations.length, synced, failed, skipped: false, syncedSessions }
+      return {
+        attempted: operations.length,
+        synced,
+        failed,
+        skipped: false,
+        syncedSessions,
+        requeuedStale,
+      }
     })
 
     if ("attempted" in outcome) return outcome

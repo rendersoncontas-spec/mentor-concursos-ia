@@ -969,26 +969,49 @@ export async function findSessionById(
 }
 
 /**
- * G1.3 (G-34) — localiza o estudo que uma sessão de revisão gerou.
- * O vínculo é `study_history.metadata.review_session_id = sessionId`.
- * Retorna null quando não há linha OU a leitura falha (quem chama decide
- * entre "recuperar" e "reportar erro" — nunca presume ausência em erro).
+ * G1.3 (G-34) + Fase 2A item 9 — localiza o estudo que uma sessão de revisão
+ * gerou. O vínculo é `study_history.metadata.review_session_id = sessionId`
+ * e, desde a Fase 2A, também `client_operation_id = sessionId` (a trava
+ * única da gravação — ver insertReviewStudyHistory no serviço).
+ *
+ * O resultado distingue "não existe" de "a leitura falhou": quem recupera
+ * uma sessão COMPLETED só pode inserir o estudo quando a ausência foi
+ * confirmada — presumir ausência num erro de leitura duplicava o estudo.
  */
+export type StudyHistoryByReviewSession =
+  | { status: "found"; id: string }
+  | { status: "absent" }
+  | { status: "error" }
+
 export async function findStudyHistoryByReviewSession(
   supabase: Supabase,
   userId: string,
   sessionId: string,
-): Promise<{ id: string } | null> {
-  const { data, error } = await supabase
+): Promise<StudyHistoryByReviewSession> {
+  const byMetadata = await supabase
     .from("study_history")
     .select("id")
     .eq("user_id", userId)
     .eq("metadata->>review_session_id", sessionId)
     .limit(1)
     .maybeSingle()
-  if (error || !data) return null
-  const id = (data as { id?: unknown }).id
-  return typeof id === "string" && id ? { id } : null
+  if (!byMetadata.error && byMetadata.data) {
+    const id = (byMetadata.data as { id?: unknown }).id
+    if (typeof id === "string" && id) return { status: "found", id }
+  }
+  const byOperation = await supabase
+    .from("study_history")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("client_operation_id", sessionId)
+    .limit(1)
+    .maybeSingle()
+  if (!byOperation.error && byOperation.data) {
+    const id = (byOperation.data as { id?: unknown }).id
+    if (typeof id === "string" && id) return { status: "found", id }
+  }
+  if (byMetadata.error || byOperation.error) return { status: "error" }
+  return { status: "absent" }
 }
 
 /** Cria a sessão. O índice único (um ACTIVE por usuário) resolve a corrida. */

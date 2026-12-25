@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 
 import { toast } from "sonner"
 
@@ -13,6 +13,7 @@ import { SectionHeader } from "@/components/ui/section-header"
 import { type DashboardSnapshot, type WidgetConfigItem } from "@/domain/dashboard/dashboard.types"
 import {
   applyWidgetLayoutChanges,
+  dashboardLayoutVersion,
   rollbackWidgetLayoutChanges,
   type WidgetLayoutChange,
 } from "@/domain/dashboard/dashboard-widget-layout"
@@ -65,6 +66,15 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     return initialLayout
   })
   const [isCustomizationOpen, setIsCustomizationOpen] = useState(false)
+  // Fase 2C (item 5): initialLayout vazio = leitura do servidor falhou
+  // (a action não devolve mais o padrão fingindo sucesso). O cache local
+  // só EXIBE o layout real; editar fica bloqueado até recarregar, para a
+  // tela sem versão confirmada não sobrescrever o layout gravado.
+  const layoutLoadFailed = !initialLayout || initialLayout.length === 0
+  // Versão do layout que a tela exibiu; avança só com gravação nossa.
+  const layoutVersionRef = useRef<string | undefined>(
+    layoutLoadFailed ? undefined : dashboardLayoutVersion(initialLayout),
+  )
 
   useEffect(() => {
     if (initialLayout && initialLayout.length > 0) {
@@ -87,6 +97,10 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
   // Ao reordenar, reconstruímos o layout completo preservando a posição dos
   // widgets-âncora e de quaisquer itens ocultos, para não perdê-los.
   const handleReorder = async (newGridOrder: WidgetConfigItem[]) => {
+    if (layoutLoadFailed) {
+      toast.error("Não foi possível carregar sua personalização. Recarregue a página para editar.")
+      return
+    }
     const heroIds = new Set(heroWidgets.map((w) => w.widget_id))
     const gridIds = new Set(newGridOrder.map((w) => w.widget_id))
     const rest = layout.filter((w) => !heroIds.has(w.widget_id) && !gridIds.has(w.widget_id))
@@ -106,11 +120,13 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     }
     setLayout(merged)
     persistLocal(merged)
-    const result = await saveDashboardLayoutAction(merged)
-    if (!result.success) {
+    const result = await saveDashboardLayoutAction(merged, layoutVersionRef.current)
+    if (result.success) {
+      layoutVersionRef.current = result.version ?? dashboardLayoutVersion(merged)
+    } else {
       setLayout(previous)
       persistLocal(previous)
-      toast.error("Erro ao salvar ordem dos widgets.")
+      toast.error(result.error || "Erro ao salvar ordem dos widgets.")
     }
   }
 
@@ -119,6 +135,10 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     // aplicadas sobre o layout ATUAL (não substituem a tela pelo retrato do
     // modal) e só elas são persistidas. Antes o layout inteiro do retrato
     // era regravado em lote e vizinho M voltava para P sem o usuário pedir.
+    if (layoutLoadFailed) {
+      toast.error("Não foi possível carregar sua personalização. Recarregue a página para editar.")
+      return
+    }
     if (changes.length === 0) {
       toast.success("Home personalizada com sucesso!")
       return
@@ -134,6 +154,7 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     persistLocal(merged)
     const result = await saveDashboardWidgetChangesAction(changes)
     if (result.success) {
+      layoutVersionRef.current = result.version ?? dashboardLayoutVersion(merged)
       toast.success("Home personalizada com sucesso!")
     } else {
       // Rollback só dos widgets alterados, sobre o layout corrente: vizinho
@@ -151,10 +172,14 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     const result = await resetDashboardLayoutAction()
     if (result.success && result.data) {
       setLayout(result.data)
+      layoutVersionRef.current = dashboardLayoutVersion(result.data)
       try {
         localStorage.removeItem("mentor_dashboard_layout")
       } catch { /* localStorage indisponível (modo privado/cota cheia): segue sem o cache local */ }
       toast.success("Layout restaurado para o padrão.")
+    } else {
+      // Reset que não confirmou os dois destinos não finge padrão na tela.
+      toast.error(result.error || "Erro ao restaurar o layout.")
     }
   }
 

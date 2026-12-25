@@ -39,6 +39,7 @@ import type {
 
 import { ensureAutoReviews } from "@/application/review-engine/auto-review"
 
+import { saveSimuladoAnswers, type AnswerSaveBatchItem } from "./simulado-autosave"
 import { buildSimuladoAttemptRows, persistSimuladoFinalization } from "./simulado-finalize"
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
@@ -564,13 +565,7 @@ async function buildInProgressPayload(supabase: Supabase, userId: string) {
 
 // ─── Salvamento automático (resposta/marcação/tempo) ────────────────────────
 
-export interface AnswerSaveBatchItem {
-  orderIndex: number
-  questionId: string
-  selected: string | null
-  marked: boolean
-  responseTimeSeconds: number | null
-}
+export type { AnswerSaveBatchItem }
 
 export async function saveSimuladoAnswersAction(
   simuladoId: string,
@@ -581,37 +576,18 @@ export async function saveSimuladoAnswersAction(
     const { user } = await requireUser(supabase, { action: "SAVE_SIMULADO_ANSWERS", resource: simuladoId })
     if (!user) return { ok: false, error: "Não autenticado." }
 
-    const { data: owner } = await supabase
-      .from("simulados")
-      .select("id")
-      .eq("id", simuladoId)
-      .eq("user_id", user.id)
-      .eq("status", "IN_PROGRESS")
-      .single()
-    if (!owner) return { ok: false, error: "Simulado não encontrado ou já finalizado." }
-
-    if (batch.length > 0) {
-      const rows = batch.map((b) => ({
-        simulado_id: simuladoId,
-        user_id: user.id,
-        question_id: b.questionId,
-        order_index: b.orderIndex,
-        selected_answer: b.selected ?? null,
-        is_marked: b.marked,
-        answered: b.selected !== null,
-        response_time_seconds: b.responseTimeSeconds ?? null,
-      }))
-      const { data: savedRows, error } = await supabase
-        .from("simulado_questions")
-        .upsert(rows, { onConflict: "simulado_id, order_index" })
-        .select("order_index")
-      if (error) return { ok: false, error: error.message }
-      // A2 frente 5: respostas só estão salvas se as linhas voltaram
-      // (order_index repetido no lote conta uma vez só).
-      const expectedRows = new Set(rows.map((r) => r.order_index)).size
-      if (!savedRows || savedRows.length !== expectedRows) {
-        return { ok: false, error: "Nem todas as respostas foram salvas. Tente novamente." }
-      }
+    // Fase 2A item 1: autosave atômico (trava a linha do simulado, exige
+    // IN_PROGRESS e nunca troca a questão de uma posição) — ver
+    // simulado-autosave.ts. Respostas só estão salvas se as linhas voltaram.
+    const { savedRows, expectedRows, error } = await saveSimuladoAnswers(
+      supabase,
+      user.id,
+      simuladoId,
+      batch,
+    )
+    if (error) return { ok: false, error }
+    if (savedRows.length !== expectedRows) {
+      return { ok: false, error: "Nem todas as respostas foram salvas. Tente novamente." }
     }
 
     return { ok: true, error: null }
@@ -793,7 +769,7 @@ async function buildResultPayload(
         wrong_count: d.wrong,
         blank_count: d.blank,
       })),
-      attempts: buildSimuladoAttemptRows(corrected, userId),
+      attempts: buildSimuladoAttemptRows(corrected, userId, simuladoId),
     })
     if (outcome.status === "FAILED") return { data: null, error: outcome.error }
     if (outcome.status === "FINALIZED") finalizeWarning = outcome.warning

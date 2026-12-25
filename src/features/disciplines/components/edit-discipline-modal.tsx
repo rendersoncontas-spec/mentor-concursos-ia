@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { ArrowUpDown, Check, ChevronDown, ChevronUp, Plus, SquarePen, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { updateDisciplineAppearanceAction } from "@/application/disciplines/discipline-actions"
 import { saveDisciplineTopicsAction } from "@/application/edital/edital.action"
+import { customEditalTopicsVersion } from "@/application/edital/edital-topics"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -52,6 +53,19 @@ export interface EditDisciplineModalProps {
   onRemove?: () => void
 }
 
+/** Títulos como são gravados (sem a numeração "1. " da tela). */
+function sanitizeTopicList(
+  list: DisciplineTopicItem[],
+): Array<{ id?: string; title: string }> {
+  return list
+    .map((t) => {
+      const id = t.id.trim()
+      const title = t.title.replace(/^\d+\.\s*/, "").trim()
+      return id ? { id, title } : { title }
+    })
+    .filter((t) => t.title.length > 0)
+}
+
 export function EditDisciplineModal({
   open,
   onOpenChange,
@@ -71,6 +85,13 @@ export function EditDisciplineModal({
   const [name, setName] = useState(disciplineName)
   const [colorHex, setColorHex] = useState<string | null>(storedColorHex)
   const [topics, setTopics] = useState<DisciplineTopicItem[]>(initialTopics || [])
+  // Fase 2C (item 4): versão da lista como o modal a recebeu ao abrir
+  // (escopo "titles": o modal não conhece nem regrava link). Se outra
+  // aba mexeu nos tópicos enquanto o modal estava aberto, o servidor
+  // recusa a lista velha em vez de sobrescrever a nova.
+  const topicsVersionRef = useRef<string>(
+    customEditalTopicsVersion(sanitizeTopicList(initialTopics || []), "titles"),
+  )
   const [editingTopicId, setEditingTopicId] = useState<string | null>(null)
   const [editingTopicText, setEditingTopicText] = useState("")
   const [newTopicText, setNewTopicText] = useState("")
@@ -87,6 +108,10 @@ export function EditDisciplineModal({
       setName(disciplineName)
       setColorHex(storedColorHex)
       setTopics(initialTopics && initialTopics.length > 0 ? initialTopics : [])
+      topicsVersionRef.current = customEditalTopicsVersion(
+        sanitizeTopicList(initialTopics || []),
+        "titles",
+      )
     }, 0)
     return () => clearTimeout(timer)
   }, [disciplineName, storedColorHex, initialTopics, open])
@@ -104,13 +129,7 @@ export function EditDisciplineModal({
       toast.error("Já existe uma disciplina com esse nome neste concurso. Escolha outro nome.")
       return
     }
-    const sanitizedTopics: Array<{ id?: string; title: string }> = topics
-      .map((t) => {
-        const id = t.id.trim()
-        const title = t.title.replace(/^\d+\.\s*/, "").trim()
-        return id ? { id, title } : { title }
-      })
-      .filter((t) => t.title.length > 0)
+    const sanitizedTopics = sanitizeTopicList(topics)
     if (sanitizedTopics.some((t) => !t.title)) {
       toast.error("Remova os tópicos sem título antes de salvar.")
       return
@@ -134,11 +153,16 @@ export function EditDisciplineModal({
         }
         // P0-2: os tópicos do modal são a MESMA entidade exibida no Edital.
         // Só confirmamos sucesso depois que o servidor persistiu os dois.
-        const topicsRes = await saveDisciplineTopicsAction(disciplineId, sanitizedTopics)
+        const topicsRes = await saveDisciplineTopicsAction(
+          disciplineId,
+          sanitizedTopics,
+          topicsVersionRef.current,
+        )
         if (!topicsRes.success) {
           toast.error(topicsRes.error || "Erro ao salvar os tópicos da disciplina.")
           return
         }
+        topicsVersionRef.current = customEditalTopicsVersion(sanitizedTopics, "titles")
         // P2-10: fecha assim que o servidor confirma os dois saves, antes
         // do onSave do pai (que atualiza a lista e dispara router.refresh)
         // — era a espera percebida com o modal aberto após salvar.

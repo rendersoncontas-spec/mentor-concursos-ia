@@ -279,6 +279,13 @@ export async function persistStudyPlanDraftAtomic(
     reason?: string
     profile?: { weekly_study_hours?: number | null; experience_level?: string | null } | null
     replaceDisciplines?: string[] | null
+    /**
+     * Fase 2B item 8: vínculos que existiam quando o wizard foi lido. A RPC
+     * só desvincula esses; disciplina vinculada DEPOIS da leitura (outra
+     * aba) não some em silêncio no replace. Ausente/null = legado (troca
+     * todos os vínculos do concurso).
+     */
+    expectedCurrentDisciplineIds?: string[] | null
   } = {},
 ): Promise<{ id: string; version: number } | null> {
   // G1.5 (G-33): data de início no calendário do aluno (America/Sao_Paulo).
@@ -291,6 +298,7 @@ export async function persistStudyPlanDraftAtomic(
       replace_disciplines: opts.replaceDisciplines
         ? opts.replaceDisciplines.map((discipline_id) => ({ discipline_id }))
         : null,
+      expected_current_discipline_ids: opts.expectedCurrentDisciplineIds ?? null,
       plan: {
         reason: opts.reason || "manual",
         weekly_minutes: draft.weeklyMinutes,
@@ -745,7 +753,38 @@ export async function createCycleStudyPlan(
     .insert(itemsToInsert)
 
   if (itemsError) {
+    // Fase 2B item 8 — caminho legado do ciclo: antes o erro dos itens era
+    // só logado e o ciclo NOVO (vazio) voltava como sucesso, com o plano
+    // anterior já arquivado: o aluno ficava com um ciclo ativo sem nenhum
+    // bloco. Agora compensa: neutraliza o plano novo (apaga; se não der,
+    // arquiva) e só então restaura o anterior — nunca ciclo vazio ativo,
+    // nunca dois ativos. Falha aqui devolve null (erro honesto ao aluno).
     console.error("createCycleStudyPlan: insert items error", itemsError)
+    const { error: deleteNewError } = await supabase
+      .from("study_plans")
+      .delete()
+      .eq("id", newPlan.id)
+      .eq("user_id", userId)
+    let neutralized = !deleteNewError
+    if (deleteNewError) {
+      const { error: archiveNewError } = await supabase
+        .from("study_plans")
+        .update({ active: false, status: "ARCHIVED", archived_at: new Date().toISOString() })
+        .eq("id", newPlan.id)
+        .eq("user_id", userId)
+      neutralized = !archiveNewError
+      if (archiveNewError) {
+        console.error("createCycleStudyPlan: archive empty cycle error", archiveNewError)
+      }
+    }
+    if (neutralized && previousActiveIds.length > 0) {
+      await supabase
+        .from("study_plans")
+        .update({ active: true, status: "ACTIVE", archived_at: null })
+        .eq("user_id", userId)
+        .in("id", previousActiveIds)
+    }
+    return null
   }
 
   return newPlan as StudyPlan

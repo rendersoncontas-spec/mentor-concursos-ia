@@ -116,16 +116,43 @@ export async function generateStudyPlanAction(
       // e monta o pool; profile + vínculos + plano + itens vão juntos na RPC
       // atômica (persistStudyPlanDraftAtomic). Falha → estado anterior intacto.
       let disciplinePool: { id: string; name: string; area: string }[] | undefined
+      // Fase 2B item 8: fotografia dos vínculos ANTES de resolver o pool.
+      // A RPC só desvincula o que já existia aqui; disciplina vinculada em
+      // outra aba durante a geração não é desvinculada em silêncio.
+      let expectedCurrentDisciplineIds: string[] | null = null
       if (config.importanceMap && config.knowledgeMap) {
+        const { data: currentLinks, error: currentLinksError } = await supabase
+          .from("user_disciplines")
+          .select("discipline_id")
+          .eq("user_id", effectiveUserId)
+          .eq("target_id", rawTarget.id)
+        if (currentLinksError) {
+          return {
+            success: false,
+            error:
+              "Não foi possível conferir suas disciplinas atuais. Nenhum dado foi alterado; tente novamente.",
+          }
+        }
+        expectedCurrentDisciplineIds = (currentLinks ?? []).map(
+          (link) => link.discipline_id as string,
+        )
         const discNames = Object.keys(config.importanceMap)
 
         // G1.1 (G-27): resolução canônica em lote — evita N+1 e duplicatas por
         // caixa/espaço/hífen/acento. Display preservado; chave canônica usada
         // na comparação e persistida em `name_key` (quando a coluna existe).
         const displayByKey = new Map<string, string>()
+        // Fase 2B item 8: disciplina selecionada que não resolver (nome
+        // inválido ou criação falhou) ABORTA a geração com erro explícito.
+        // Antes ela era pulada em silêncio e o replace ainda desvinculava
+        // os vínculos atuais — a disciplina nova "sumia" sem aviso.
+        const unresolvedDisciplines: string[] = []
         for (const raw of discNames) {
           const display = normalizeDisciplineDisplay(raw)
-          if (!display || !isValidDisciplineDisplayName(display)) continue
+          if (!display || !isValidDisciplineDisplayName(display)) {
+            unresolvedDisciplines.push(raw.trim() || "(sem nome)")
+            continue
+          }
           const key = canonicalDisciplineKey(display)
           if (!displayByKey.has(key)) displayByKey.set(key, display)
         }
@@ -192,8 +219,32 @@ export async function generateStudyPlanAction(
                   ? (legacy.data as { id: string; name: string; area: string })
                   : null
             }
+            if (!d) {
+              // Corrida: outra aba/geração pode ter criado a disciplina
+              // entre a busca e o insert (unique no nome/chave). Relê antes
+              // de desistir — existir é sucesso, não disciplina perdida.
+              const { data: raced } = await supabase
+                .from("disciplines")
+                .select("id, name, area")
+                .eq("name", display)
+                .limit(1)
+                .maybeSingle()
+              if (raced) {
+                const row = raced as { id: string; name: string; area: string }
+                d = { id: row.id, name: row.name, area: row.area }
+              }
+            }
           }
           if (d) disciplinePool.push(d)
+          else unresolvedDisciplines.push(display)
+        }
+        if (unresolvedDisciplines.length > 0) {
+          return {
+            success: false,
+            error:
+              `Não foi possível cadastrar/vincular: ${unresolvedDisciplines.join(", ")}. ` +
+              "Nenhum plano ou vínculo foi alterado; confira os nomes e tente novamente.",
+          }
         }
       }
 
@@ -223,6 +274,7 @@ export async function generateStudyPlanAction(
             }
           : null,
         replaceDisciplines: disciplinePool ? disciplinePool.map((d) => d.id) : null,
+        expectedCurrentDisciplineIds,
       })
       if (!persisted) {
         return {

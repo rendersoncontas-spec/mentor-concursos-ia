@@ -123,6 +123,47 @@ export const syncQueue = {
     return failed.length
   },
 
+  /**
+   * Fase 2C (item 7): destrava operação presa em SYNCING.
+   *
+   * Quem marca SYNCING é o worker; se a aba fechar/crashar (ou a
+   * chamada pendurar) antes de markSynced/markFailed, a operação ficava
+   * SYNCING para sempre — a coleta só olha PENDING/FAILED e ela nunca
+   * mais era tentada nem contava como erro, só como pendência eterna.
+   *
+   * SYNCING mais velho que `staleAfterMs` (bem acima do timeout de uma
+   * tentativa do worker, para não roubar operação viva de outra aba)
+   * volta como FAILED retryable, com retryCount incrementado: entra na
+   * coleta automática enquanto houver tentativas e, esgotadas, continua
+   * visível para `retryFailed` explícito — nunca loop infinito.
+   *
+   * Sem duplicar: o registro é o MESMO (operationId e payload intactos,
+   * inclusive o `client_operation_id` que o servidor já pode ter
+   * recebido); o reenvio é reconhecido como a mesma operação.
+   * Retorna quantas foram destravadas.
+   */
+  async requeueStaleSyncing(
+    userId: string,
+    options: { now?: number; staleAfterMs: number },
+  ): Promise<number> {
+    const now = options.now ?? Date.now()
+    const cutoff = now - Math.max(0, options.staleAfterMs)
+    const syncing = await getByUserAndStatus(userId, "SYNCING")
+    let requeued = 0
+    for (const record of syncing) {
+      if (record.updatedAt > cutoff) continue
+      await putRecord<SyncOperationRecord>(STORE_NAMES.syncQueue, {
+        ...record,
+        status: "FAILED",
+        retryCount: record.retryCount + 1,
+        lastError: "[retryable] sync_stale_requeue: operação presa em SYNCING foi reenfileirada",
+        updatedAt: now,
+      })
+      requeued += 1
+    }
+    return requeued
+  },
+
   /** Remove definitivamente uma operação (ex.: já SYNCED e compactada). Nunca chamar para uma operação ainda PENDING/SYNCING/FAILED sem confirmação explícita. */
   async remove(operationId: string): Promise<void> {
     await deleteRecord(STORE_NAMES.syncQueue, operationId)

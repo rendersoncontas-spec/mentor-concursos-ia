@@ -230,3 +230,92 @@ describe("syncPendingStudySessions (Fase C, item 7-9, 11)", () => {
     assert.equal(calls, 3)
   })
 })
+
+describe("SYNCING preso e timeout (fase 2C item 7)", () => {
+  beforeEach(() => {
+    resetFakeIndexedDb()
+    setOnline(true)
+  })
+
+  it("operação presa em SYNCING é destravada e sincroniza na mesma rodada, sem duplicar", async () => {
+    const operationId = await enqueue("u-stale-worker", { discipline_id: "d1" })
+    // Simula aba que fechou no meio da sincronização anterior.
+    await syncQueue.markSyncing(operationId)
+
+    const seenOperationIds: unknown[] = []
+    const sync = createSyncPendingStudySessions({
+      saveFn: async (payload) => {
+        seenOperationIds.push(payload["operationId"])
+        return { success: true, session: { id: "real-stale" } }
+      },
+      getUserId: async () => "u-stale-worker",
+      now: () => Date.now() + 121_000,
+      staleSyncingMs: 120_000,
+    })
+    const summary = await sync()
+
+    assert.equal(summary.requeuedStale, 1)
+    assert.equal(summary.synced, 1)
+    assert.deepEqual(seenOperationIds, [operationId], "mesmo operationId: servidor reconhece a mesma operação")
+    assert.equal(await syncQueue.hasPending("u-stale-worker"), false)
+    assert.equal((await syncQueue.getAllForUser("u-stale-worker")).length, 1)
+  })
+
+  it("SYNCING fresco não é processado por cima de outra aba", async () => {
+    const operationId = await enqueue("u-fresh-worker")
+    await syncQueue.markSyncing(operationId)
+
+    let calls = 0
+    const summary = await createSyncPendingStudySessions({
+      saveFn: async () => {
+        calls++
+        return { success: true }
+      },
+      getUserId: async () => "u-fresh-worker",
+    })()
+
+    assert.equal(summary.requeuedStale, 0)
+    assert.equal(calls, 0)
+    assert.equal((await syncQueue.getAllForUser("u-fresh-worker"))[0]?.status, "SYNCING")
+  })
+
+  it("tentativa que pendura vira FAILED retryable por timeout e libera a trava", async () => {
+    await enqueue("u-timeout")
+    const hanging = createSyncPendingStudySessions({
+      saveFn: () => new Promise(() => undefined),
+      getUserId: async () => "u-timeout",
+      saveTimeoutMs: 20,
+    })
+    const first = await hanging()
+    assert.equal(first.failed, 1)
+    const failed = await syncQueue.getByStatus("u-timeout", "FAILED")
+    assert.equal(failed.length, 1)
+    assert.match(failed[0]?.lastError ?? "", /^\[retryable\] sync_timeout/)
+
+    // Trava liberada: a próxima rodada tenta de novo e conclui.
+    const second = await createSyncPendingStudySessions({
+      saveFn: async () => ({ success: true, session: { id: "real-timeout" } }),
+      getUserId: async () => "u-timeout",
+      saveTimeoutMs: 1_000,
+    })()
+    assert.equal(second.synced, 1)
+    assert.equal(await syncQueue.hasPending("u-timeout"), false)
+  })
+
+  it("resolução tardia após o timeout não marca SYNCED por fora", async () => {
+    await enqueue("u-late")
+    const summary = await createSyncPendingStudySessions({
+      saveFn: () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ success: true, session: { id: "tarde" } }), 60),
+        ),
+      getUserId: async () => "u-late",
+      saveTimeoutMs: 10,
+    })()
+    assert.equal(summary.failed, 1)
+
+    await new Promise((resolve) => setTimeout(resolve, 90))
+    const all = await syncQueue.getAllForUser("u-late")
+    assert.equal(all[0]?.status, "FAILED", "quem decide o estado é a tentativa com timeout")
+  })
+})

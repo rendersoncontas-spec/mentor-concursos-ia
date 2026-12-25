@@ -176,6 +176,81 @@ function revalidateAll() {
   // agora redirecionam para /estatisticas (src/config/legacy-routes.ts).
 }
 
+// Fase 2B item 2 — concurso ativo único ATÔMICO. Antes, criar/ativar fazia
+// "desativar todos" e "ativar o alvo" em chamadas separadas: entre elas o
+// aluno ficava com ZERO concursos ativos (leitura concorrente) e duas
+// ativações simultâneas podiam terminar com DOIS ativos. A RPC
+// activate_user_target_atomic (migration 20261225_fase2b_...) trava as
+// linhas do usuário, confere a meta (CAS do A2, quando checkMeta) e troca o
+// ativo numa transação só — quem lê vê o estado de antes ou o de depois,
+// nunca o meio. O índice parcial uq_user_targets_single_active garante no
+// banco que dois ativos não coexistem nem por escrita fora desta action.
+// Sem a migration aplicada, cai no caminho legado (mesma ordem de antes,
+// com restauração do anterior em falha) para não quebrar ativar/criar;
+// a garantia atômica vale a partir da migration.
+type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
+
+function isMissingActivateRpc(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  if (error.code === "PGRST202" || error.code === "42883") return true
+  return (
+    typeof error.message === "string" &&
+    error.message.includes("activate_user_target_atomic") &&
+    (error.message.includes("does not exist") || error.message.includes("Could not find"))
+  )
+}
+
+async function activateConcursoAtomic(
+  supabase: SupabaseServerClient,
+  args: {
+    targetId: string
+    userId: string
+    checkMeta: boolean
+    rawRead?: string | null
+    nextRaw?: string
+  },
+): Promise<{ rows: number; error?: unknown }> {
+  const { data, error } = await supabase.rpc("activate_user_target_atomic", {
+    p_target_id: args.targetId,
+    p_check_meta: args.checkMeta,
+    p_expected_main_study_source: args.rawRead ?? null,
+    p_new_main_study_source: args.nextRaw ?? null,
+  })
+  if (!error) {
+    const result = data as { activated?: boolean; conflict?: boolean } | null
+    // rows 0 = conflito de meta (CAS): nada foi desativado na transação,
+    // o chamador relê e reaplica sobre a meta fresca (padrão do A2).
+    return { rows: result?.activated ? 1 : 0 }
+  }
+  if (!isMissingActivateRpc(error)) return { rows: 0, error }
+
+  // Legado (migration ainda não aplicada): desativa os demais e ativa o
+  // alvo em seguida; falha é tratada pelo chamador restaurando o anterior.
+  const { error: deactivateError } = await supabase
+    .from("user_targets")
+    .update({ is_active: false })
+    .eq("user_id", args.userId)
+    .neq("id", args.targetId)
+  if (deactivateError) return { rows: 0, error: deactivateError }
+  if (args.checkMeta) {
+    return casWriteMainStudySource(supabase, {
+      targetId: args.targetId,
+      userId: args.userId,
+      rawRead: args.rawRead ?? null,
+      nextRaw: args.nextRaw ?? "",
+      extra: { is_active: true },
+    })
+  }
+  const { data: activatedRows, error: activateError } = await supabase
+    .from("user_targets")
+    .update({ is_active: true })
+    .eq("id", args.targetId)
+    .eq("user_id", args.userId)
+    .select("id")
+  if (activateError) return { rows: 0, error: activateError }
+  return { rows: activatedRows?.length ?? 0 }
+}
+
 // ────────────────────────────────────────────────────────────
 // Actions
 // ────────────────────────────────────────────────────────────
@@ -272,18 +347,16 @@ export async function createConcursoAction(
       return { success: false, error: "Erro ao criar concurso." }
     }
 
-    const { error: deactivateError } = await supabase
-      .from("user_targets")
-      .update({ is_active: false })
-      .eq("user_id", user.id)
-      .neq("id", data.id as string)
-    const { error: activateError } = deactivateError
-      ? { error: deactivateError }
-      : await supabase
-          .from("user_targets")
-          .update({ is_active: true })
-          .eq("id", data.id as string)
-          .eq("user_id", user.id)
+    // Fase 2B item 2: troca do ativo atômica (RPC) — sem janela de zero
+    // ativos e sem dois ativos em criações simultâneas. O novo já nasceu
+    // inativo acima: se a ativação falhar, o anterior continua ativo.
+    const activation = await activateConcursoAtomic(supabase, {
+      targetId: data.id as string,
+      userId: user.id,
+      checkMeta: false,
+    })
+    const activateError =
+      activation.error ?? (activation.rows >= 1 ? null : new Error("ativação sem linha afetada"))
 
     if (activateError) {
       // Restaura o ativo anterior; o novo permanece cadastrado (inativo),
@@ -542,16 +615,10 @@ export async function setActiveConcursoAction(id: string): Promise<{ success: bo
       .limit(1)
       .maybeSingle()
 
-    // 1. Desativar os demais (nunca o selecionado)
-    const { error: deactivateError } = await supabase
-      .from("user_targets")
-      .update({ is_active: false })
-      .eq("user_id", user.id)
-      .neq("id", id)
-    if (deactivateError) return { success: false, error: "Erro ao ativar concurso." }
-
-    // 2. Ativar o selecionado + desarquivar via CAS: outra aba que gravou
-    // tópicos/meta no meio é preservada (relê e reaplica archived=false).
+    // Fase 2B item 2: ativar o selecionado + desarquivar + desativar os
+    // demais numa transação só (RPC), com o CAS da meta dentro dela:
+    // conflito de meta não desativa ninguém e o loop do A2 relê/reaplica
+    // archived=false sobre a meta fresca, preservando a outra aba.
     const outcome = await mutateMainStudySourceCas({
       read: async () => {
         const { data, error } = await supabase
@@ -562,8 +629,14 @@ export async function setActiveConcursoAction(id: string): Promise<{ success: bo
           .maybeSingle()
         return { row: data, error }
       },
-      write: ({ rawRead, nextRaw, extra }) =>
-        casWriteMainStudySource(supabase, { targetId: id, userId: user.id, rawRead, nextRaw, extra }),
+      write: ({ rawRead, nextRaw }) =>
+        activateConcursoAtomic(supabase, {
+          targetId: id,
+          userId: user.id,
+          checkMeta: true,
+          rawRead,
+          nextRaw,
+        }),
       mutate: ({ parsed }) => ({
         kind: "write" as const,
         meta: { ...parsed.meta, archived: false },
@@ -621,7 +694,7 @@ export async function archiveConcursoAction(id: string): Promise<{ success: bool
       write: ({ rawRead, nextRaw, extra }) =>
         casWriteMainStudySource(supabase, { targetId: id, userId: user.id, rawRead, nextRaw, extra }),
       mutate: ({ parsed }) => {
-        if (intendedArchived === null) intendedArchived = !Boolean(parsed.meta["archived"])
+        if (intendedArchived === null) intendedArchived = !parsed.meta["archived"]
         return {
           kind: "write" as const,
           meta: { ...parsed.meta, archived: intendedArchived },

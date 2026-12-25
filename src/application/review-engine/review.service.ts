@@ -659,9 +659,20 @@ export interface FinalizeSessionResult {
 }
 
 /**
- * G1.3 (G-34) — grava o estudo de uma sessão de revisão em study_history.
- * Retorna ok:false quando o INSERT falha (quem chama reporta erro recuperável
- * em vez de "sucesso" falso).
+ * G1.3 (G-34) + Fase 2A item 9 — grava o estudo de uma sessão de revisão em
+ * study_history, uma única vez por sessão.
+ *
+ * Antes era check-then-insert na recuperação: duas recuperações simultâneas
+ * (ou a recuperação concorrendo com o vencedor do finalize) liam "estudo
+ * ausente" e inseriam DUAS linhas, duplicando o tempo de estudo. Agora a
+ * trava é do banco: `client_operation_id = session.id` cai no índice único
+ * parcial de study_history (20260923) e o metadata.review_session_id ganha
+ * índice único próprio na migration da Fase 2A. Quem perde a corrida recebe
+ * 23505, confirma que o estudo existe e devolve `inserted: false` — sucesso
+ * idempotente sem duplicar e sem reinscrever no ciclo (quem inseriu faz isso).
+ *
+ * Retorna ok:false quando o INSERT falha de verdade (quem chama reporta erro
+ * recuperável em vez de "sucesso" falso).
  */
 async function insertReviewStudyHistory(
   supabase: Supabase,
@@ -670,12 +681,12 @@ async function insertReviewStudyHistory(
   answers: { reviewItemId: string }[],
   mainDiscipline: string,
   nowIso: string,
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; inserted: boolean }> {
   // Fase I.6 (M8): uma regra só de duração, em domain/reviews/session-duration.
   const totalSeconds = reviewSessionSeconds(session.startedAt, nowIso)
   const durationMinutes = reviewSessionMinutes(totalSeconds)
 
-  const { error: historyError } = await supabase.from("study_history").insert({
+  const { data: insertedRows, error: historyError } = await supabase.from("study_history").insert({
     user_id: userId,
     discipline_id: mainDiscipline,
     study_source: "REVIEW",
@@ -689,18 +700,35 @@ async function insertReviewStudyHistory(
     started_at: session.startedAt,
     finished_at: nowIso,
     notes: `Sessão de revisão — ${answers.length} ${answers.length === 1 ? "item" : "itens"}`,
+    // Trava única de idempotência: uma sessão = uma operação. A coluna é
+    // uuid e o id da sessão também; o guarda só cobre doubles de teste.
+    client_operation_id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      session.id,
+    )
+      ? session.id
+      : null,
     metadata: {
       duration_seconds: totalSeconds,
       review_session_id: session.id,
       reviews_completed: answers.length,
     },
-  })
+  }).select("id")
 
   if (historyError) {
+    if ((historyError as { code?: unknown }).code === "23505") {
+      // Outra chamada gravou o estudo desta sessão primeiro. Só confirma
+      // com o registro existindo de fato.
+      const existing = await repo.findStudyHistoryByReviewSession(supabase, userId, session.id)
+      if (existing.status === "found") return { ok: true, inserted: false }
+    }
     console.error("[Revisões] Erro ao gravar o estudo da sessão de revisão:", historyError)
-    return { ok: false }
+    return { ok: false, inserted: false }
   }
-  return { ok: true }
+  if (!insertedRows || insertedRows.length === 0) {
+    console.error("[Revisões] Estudo da sessão de revisão não foi gravado (sem linha retornada).")
+    return { ok: false, inserted: false }
+  }
+  return { ok: true, inserted: true }
 }
 
 /** Disciplina do estudo = a mais revisada na sessão (empate: id menor). */
@@ -737,9 +765,18 @@ async function recoverCompletedReviewSession(
   if (answers.length === 0) return { cycleSyncError: null }
 
   const existing = await repo.findStudyHistoryByReviewSession(supabase, userId, session.id)
+  // Fase 2A item 9: erro de leitura NÃO é ausência — inserir sobre essa
+  // presunção duplicava o estudo. Erro recuperável, tenta de novo.
+  if (existing.status === "error") {
+    return {
+      cycleSyncError: null,
+      completed: false,
+      error: "Não foi possível verificar o estudo desta sessão. Tente encerrar novamente.",
+    }
+  }
   // Estudo já registrado por tentativa anterior: confirma sem duplicar e sem
   // reinscrever no ciclo (o ciclo converge no próximo estudo real).
-  if (existing) return { cycleSyncError: null, completed: true }
+  if (existing.status === "found") return { cycleSyncError: null, completed: true }
 
   const disciplineIds = await repo.disciplinesOfItems(
     supabase,
@@ -771,6 +808,8 @@ async function recoverCompletedReviewSession(
       error: "A revisão foi encerrada, mas o estudo ainda não foi registrado. Tente encerrar novamente para concluir o registro.",
     }
   }
+  // Outra chamada gravou primeiro (trava única): ela inscreve no ciclo.
+  if (!inserted.inserted) return { cycleSyncError: null, completed: true }
 
   let cycleSyncError: string | null = null
   const cycleResult = await registerStudyToCycle()
@@ -848,7 +887,7 @@ export async function finalizeSession(
     // "concluído" se o estudo já existe; nunca duplica, nunca inventa.
     if (answers.length > 0) {
       const existing = await repo.findStudyHistoryByReviewSession(supabase, userId, sessionId)
-      if (existing) return { cycleSyncError: null, completed: true }
+      if (existing.status === "found") return { cycleSyncError: null, completed: true }
     }
     return { cycleSyncError: null }
   }
@@ -881,6 +920,10 @@ export async function finalizeSession(
           error: "A revisão foi encerrada, mas o estudo ainda não foi registrado. Tente encerrar novamente para concluir o registro.",
         }
       }
+
+      // Fase 2A item 9: a recuperação concorrente gravou o estudo primeiro
+      // (trava única) — ela inscreve no ciclo; aqui só confirma.
+      if (!inserted.inserted) return { cycleSyncError: null, completed: true }
 
       // Todo estudo real passa pelo mecanismo central do ciclo — revisão não
       // é exceção (decisão D4). A falha é reportada, nunca engolida.

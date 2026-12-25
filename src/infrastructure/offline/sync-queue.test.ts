@@ -133,3 +133,54 @@ describe("syncQueue", () => {
     assert.match(id, UUID_RE)
   })
 })
+
+describe("requeueStaleSyncing (fase 2C item 7)", () => {
+  beforeEach(() => resetFakeIndexedDb())
+
+  it("SYNCING preso volta como FAILED retryable, mesmo operationId e payload", async () => {
+    const id = await enqueueBasic("u-stale", { minutes: 30, operationId: "op-stale" })
+    await syncQueue.markSyncing(id)
+
+    const requeued = await syncQueue.requeueStaleSyncing("u-stale", {
+      now: Date.now() + 121_000,
+      staleAfterMs: 120_000,
+    })
+
+    assert.equal(requeued, 1)
+    const all = await syncQueue.getAllForUser("u-stale")
+    assert.equal(all.length, 1, "reenfileirar não cria uma segunda operação")
+    assert.equal(all[0]?.operationId, id)
+    assert.deepEqual(all[0]?.payload, { minutes: 30, operationId: "op-stale" })
+    assert.equal(all[0]?.status, "FAILED")
+    assert.equal(all[0]?.retryCount, 1)
+    assert.match(all[0]?.lastError ?? "", /^\[retryable\] sync_stale_requeue/)
+  })
+
+  it("SYNCING fresco (outra aba trabalhando) não é roubado", async () => {
+    const id = await enqueueBasic("u-fresh")
+    await syncQueue.markSyncing(id)
+
+    const requeued = await syncQueue.requeueStaleSyncing("u-fresh", {
+      now: Date.now(),
+      staleAfterMs: 120_000,
+    })
+
+    assert.equal(requeued, 0)
+    assert.equal((await syncQueue.getAllForUser("u-fresh"))[0]?.status, "SYNCING")
+  })
+
+  it("só destrava operações do próprio usuário", async () => {
+    const mine = await enqueueBasic("u-mine")
+    const other = await enqueueBasic("u-other")
+    await syncQueue.markSyncing(mine)
+    await syncQueue.markSyncing(other)
+
+    const requeued = await syncQueue.requeueStaleSyncing("u-mine", {
+      now: Date.now() + 121_000,
+      staleAfterMs: 120_000,
+    })
+
+    assert.equal(requeued, 1)
+    assert.equal((await syncQueue.getAllForUser("u-other"))[0]?.status, "SYNCING")
+  })
+})

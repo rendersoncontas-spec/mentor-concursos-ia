@@ -224,3 +224,77 @@ export function mergeTopicsForPersistence(
   }
   return result
 }
+
+/**
+ * Fase 2C (item 4) — versão da lista que a TELA tinha ao abrir.
+ *
+ * O CAS de `main-study-source-cas.ts` só detecta escrita concorrente
+ * DURANTE a action (baseline = primeira leitura do servidor). Uma aba
+ * aberta há horas, cuja lista já nasceu velha, passava nesse baseline e
+ * sobrescrevia a lista nova inteira sem nenhum erro. A correção é a tela
+ * mandar a versão (fingerprint determinístico) da lista que ela exibiu
+ * ANTES da edição; o servidor confere contra a lista gravada e recusa
+ * com conflito se outra aba mexeu nesta disciplina desde então.
+ *
+ * Dois escopos, porque as duas telas conhecem campos diferentes:
+ * - "full" (Edital verticalizado): id + título + link — mudar só o link
+ *   em outra aba também é detectado, pois esta tela regrava o link.
+ * - "titles" (modal de Disciplinas): id + título — o modal não conhece
+ *   nem regrava link (o merge preserva o gravado), então mudança só de
+ *   link não deve bloquear a edição de títulos.
+ * Os prefixos são distintos para uma versão de um escopo nunca casar
+ * com o outro por acidente.
+ */
+export type CustomEditalVersionScope = "full" | "titles"
+
+export interface CustomEditalVersionTopic {
+  id?: string | null
+  title?: string | null
+  link?: string | null
+}
+
+function fingerprintVersion(canonical: string): string {
+  // cyrb53: hash determinístico de 53 bits, igual no cliente e no
+  // servidor (sem depender de crypto assíncrono no navegador).
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < canonical.length; i += 1) {
+    const ch = canonical.charCodeAt(i)
+    h1 = Math.imul(h1 ^ ch, 2654435761)
+    h2 = Math.imul(h2 ^ ch, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+}
+
+export function customEditalTopicsVersion(
+  topics: readonly CustomEditalVersionTopic[],
+  scope: CustomEditalVersionScope = "full",
+): string {
+  const canonical = JSON.stringify(
+    topics.map((topic) =>
+      scope === "full"
+        ? [topic.id?.trim() ?? "", topic.title?.trim() ?? "", topic.link?.trim() || null]
+        : [topic.id?.trim() ?? "", topic.title?.trim() ?? ""],
+    ),
+  )
+  return `${scope === "full" ? "v1f" : "v1t"}:${fingerprintVersion(canonical)}`
+}
+
+/**
+ * `true` quando a versão que a tela mandou ainda descreve a lista
+ * gravada (em qualquer um dos escopos — ver acima). Versão ausente ou
+ * malformada NUNCA é considerada atual: quem não manda versão não ganha
+ * passe livre para sobrescrever lista velha.
+ */
+export function isCustomEditalVersionCurrent(
+  currentTopics: readonly CustomEditalVersionTopic[],
+  expectedVersion: string | null | undefined,
+): boolean {
+  if (!expectedVersion) return false
+  return (
+    expectedVersion === customEditalTopicsVersion(currentTopics, "full") ||
+    expectedVersion === customEditalTopicsVersion(currentTopics, "titles")
+  )
+}

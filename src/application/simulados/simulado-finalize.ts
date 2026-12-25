@@ -3,39 +3,39 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import type { CorrectedQuestion } from "./simulado-engine"
 
 /**
- * G2.9 — persistência da finalização de um simulado do simulador interno.
+ * G2.9 + Fase 2A item 1 — persistência da finalização de um simulado do
+ * simulador interno.
  *
  * Este é o ÚNICO caminho do código que grava em `question_attempts`
- * (attempt_source = SIMULADO). Antes, `buildResultPayload(finalizing=true)`
- * gravava sem conferir o estado do simulado:
+ * (attempt_source = SIMULADO).
  *
- *   - finalizar duas vezes (duplo clique, o tempo esgotando junto com o clique
- *     manual, um retry depois de a primeira requisição ter dado certo, duas
- *     abas) inseria as tentativas DE NOVO — `question_attempts` não tem
- *     chave única, então cada questão virava 2+ linhas e todas as
- *     estatísticas que somam acertos/erros contavam em dobro;
- *   - "finalizar" um simulado já CANCELED sobrescrevia o status para FINISHED
- *     e também gravava tentativas;
- *   - se a gravação das tentativas falhasse, o simulado já tinha sido marcado
- *     FINISHED antes, o erro só ia para o console e não havia como tentar de
- *     novo (o simulado não estava mais IN_PROGRESS): as respostas se perdiam.
+ * Caminho correto (migration 20261225_fase2a_simulados_revisao.sql): a RPC
+ * `finalize_simulado_atomic` trava a linha do simulado (FOR UPDATE — a mesma
+ * trava do autosave) e grava cabeçalho FINISHED + agregação por disciplina +
+ * tentativas (com `simulado_id`, índice único parcial
+ * (simulado_id, question_id)) numa transação só. Ou entra tudo, ou nada:
+ * crash no meio não deixa FINISHED sem tentativas. Se um FINISHED antigo
+ * ficou sem tentativas (crash do caminho legado, marcador
+ * `attempts_recorded_at` nulo), o retry REPARA: insere só as tentativas que
+ * faltam (ON CONFLICT DO NOTHING), regrava a agregação e marca o registro —
+ * sem duplicar e sem sobrescrever o `finished_at` original. FINISHED já
+ * completo devolve 'already' sem escrever nada; CANCELED nunca vira FINISHED.
  *
- * Agora a finalização é uma transição condicional (compare-and-set) no
- * próprio banco: `UPDATE ... WHERE status = 'IN_PROGRESS'`. Só a requisição
- * que efetivamente muda a linha de IN_PROGRESS para FINISHED grava as
- * tentativas; qualquer outra (concorrente, repetida, ou sobre um simulado já
- * encerrado/cancelado) não grava nada e apenas devolve o resultado. Se a
- * gravação das tentativas falhar, o status volta para IN_PROGRESS e o erro é
- * devolvido a quem chamou, para que a finalização possa ser repetida. O
- * insert de várias linhas do PostgREST é uma única instrução — ou entram
- * todas as tentativas, ou nenhuma —, então voltar o status é seguro.
- *
- * Sem migration: a garantia vem da condição do UPDATE, não de uma constraint
- * nova.
+ * Enquanto a migration não for aplicada, a RPC não existe (PGRST202/42883) e
+ * vale o caminho legado G2.9: transição condicional
+ * `UPDATE ... WHERE status = 'IN_PROGRESS'` (só quem muda a linha grava as
+ * tentativas) e, se a gravação falhar, o status volta para IN_PROGRESS para
+ * o retry. Resíduo conhecido do legado: crash entre o claim e o insert deixa
+ * FINISHED sem tentativas e o retry legado não tem como distinguir esse caso
+ * de um FINISHED completo (as tentativas antigas não têm simulado_id) — é
+ * exatamente o que a migration fecha, inclusive para os casos antigos
+ * detectáveis (ver backfill do marcador na migration).
  */
 
 export interface SimuladoAttemptRow {
   user_id: string
+  /** Vínculo com o simulado (Fase 2A); null só em chamadas antigas/testes. */
+  simulado_id: string | null
   question_id: string
   selected_answer: string
   correct: boolean
@@ -48,16 +48,18 @@ export interface SimuladoAttemptRow {
 
 /**
  * Uma linha por questão RESPONDIDA. Em branco não é tentativa (não é acerto
- * nem erro). `user_id` vem sempre do servidor, nunca do cliente.
+ * nem erro). `user_id`/`simulado_id` vêm sempre do servidor, nunca do cliente.
  */
 export function buildSimuladoAttemptRows(
   corrected: Pick<CorrectedQuestion, "questionId" | "answered" | "isCorrect" | "selectedAnswer" | "responseTimeSeconds">[],
   userId: string,
+  simuladoId: string | null = null,
 ): SimuladoAttemptRow[] {
   return corrected
     .filter((c) => c.answered)
     .map((c) => ({
       user_id: userId,
+      simulado_id: simuladoId,
       question_id: c.questionId,
       selected_answer: c.selectedAnswer ?? "",
       correct: c.isCorrect === true,
@@ -81,12 +83,60 @@ export interface FinalizeSimuladoInput {
 }
 
 export type FinalizeSimuladoOutcome =
-  /** Esta requisição finalizou e gravou as tentativas. */
+  /** Esta requisição finalizou (ou reparou um FINISHED sem tentativas) e gravou as tentativas. */
   | { status: "FINALIZED"; error: null; warning?: string }
-  /** Outra requisição já finalizou, ou o simulado não estava em andamento: nada gravado. */
+  /** Outra requisição já finalizou por completo, ou o simulado não estava em andamento: nada gravado. */
   | { status: "ALREADY_CLOSED"; error: null }
-  /** A gravação falhou; o simulado voltou para IN_PROGRESS e pode ser finalizado de novo. */
+  /** A gravação falhou; o simulado continua reparável (IN_PROGRESS ou FINISHED sem marcador) e pode ser finalizado de novo. */
   | { status: "FAILED"; error: string }
+
+/** Nome da RPC transacional criada pela migration da Fase 2A. */
+export const FINALIZE_SIMULADO_RPC = "finalize_simulado_atomic"
+
+type RpcResult = { data: unknown; error: unknown }
+
+/**
+ * `true` só quando a RPC ainda não existe no banco (migration pendente ou
+ * schema cache desatualizado) — único erro que autoriza o fallback legado.
+ */
+export function isFase2aRpcUnavailable(error: unknown, rpcName: string): boolean {
+  const err = error as { code?: unknown; message?: unknown } | null
+  if (err?.code === "PGRST202" || err?.code === "42883") return true
+  const message = typeof err?.message === "string" ? err.message.toLowerCase() : ""
+  return (
+    message.includes(rpcName) &&
+    (message.includes("schema cache") ||
+      message.includes("could not find") ||
+      message.includes("does not exist"))
+  )
+}
+
+/**
+ * Chama uma RPC da Fase 2A. `unavailable` = migration ainda não aplicada
+ * (quem chama decide o fallback); qualquer outro erro NÃO vira fallback —
+ * a transação foi desfeita ou o resultado é ambíguo, e repetir a mesma
+ * operação é seguro pela idempotência das RPCs.
+ */
+export async function callFase2aRpc(
+  supabase: SupabaseClient,
+  rpcName: string,
+  args: Record<string, unknown>,
+): Promise<{ status: "ok"; data: unknown } | { status: "unavailable" } | { status: "error"; error: unknown }> {
+  const rpc = (supabase as { rpc?: unknown }).rpc
+  if (typeof rpc !== "function") return { status: "unavailable" }
+  const callRpc = rpc as (name: string, args: Record<string, unknown>) => Promise<RpcResult>
+  let result: RpcResult
+  try {
+    result = await callRpc.call(supabase, rpcName, args)
+  } catch (err) {
+    return { status: "error", error: err }
+  }
+  if (result.error) {
+    if (isFase2aRpcUnavailable(result.error, rpcName)) return { status: "unavailable" }
+    return { status: "error", error: result.error }
+  }
+  return { status: "ok", data: result.data }
+}
 
 export async function persistSimuladoFinalization(
   supabase: SupabaseClient,
@@ -94,7 +144,37 @@ export async function persistSimuladoFinalization(
 ): Promise<FinalizeSimuladoOutcome> {
   const { userId, simuladoId } = input
 
-  // Já encerrado (FINISHED/CANCELED) ou nunca iniciado: leitura pura.
+  // Cancelado/nunca iniciado: leitura pura, nunca vira FINISHED.
+  if (input.headerStatus !== "IN_PROGRESS" && input.headerStatus !== "FINISHED") {
+    return { status: "ALREADY_CLOSED", error: null }
+  }
+
+  // Caminho atômico (Fase 2A). Também é chamado para FINISHED: é o retry
+  // que repara um FINISHED sem tentativas; se já está completo, a RPC
+  // devolve 'already' sem escrever.
+  const rpc = await callFase2aRpc(supabase, FINALIZE_SIMULADO_RPC, {
+    p_user_id: userId,
+    p_simulado_id: simuladoId,
+    p_finished: input.finishedUpdate,
+    p_disciplines: input.disciplineRows,
+    p_attempts: input.attempts.map((a) => ({ ...a, simulado_id: simuladoId, user_id: userId })),
+  })
+  if (rpc.status === "ok") {
+    if (rpc.data === "finalized" || rpc.data === "repaired") return { status: "FINALIZED", error: null }
+    if (rpc.data === "already" || rpc.data === "closed" || rpc.data === "not_found") {
+      return { status: "ALREADY_CLOSED", error: null }
+    }
+    return { status: "FAILED", error: "Não foi possível finalizar o simulado. Tente novamente." }
+  }
+  if (rpc.status === "error") {
+    console.error("[SIMULADO] Erro na finalização atômica:", rpc.error)
+    return { status: "FAILED", error: "Não foi possível finalizar o simulado. Tente novamente." }
+  }
+
+  // ── Fallback legado (migration pendente) ──────────────────────────────
+  // FINISHED no legado: sem simulado_id nas tentativas não dá para saber se
+  // faltam tentativas — confirmar sem gravar é o comportamento seguro contra
+  // duplicar (o reparo passa a valer com a migration).
   if (input.headerStatus !== "IN_PROGRESS") return { status: "ALREADY_CLOSED", error: null }
 
   const { data: claimed, error: claimError } = await supabase
@@ -158,9 +238,21 @@ export async function persistSimuladoFinalization(
   }
 
   if (input.attempts.length > 0) {
+    // Legado: simulado_id ainda não existe na tabela — não enviar a coluna.
+    const legacyAttempts = input.attempts.map((a) => ({
+      user_id: a.user_id,
+      question_id: a.question_id,
+      selected_answer: a.selected_answer,
+      correct: a.correct,
+      response_time_seconds: a.response_time_seconds,
+      confidence_level: a.confidence_level,
+      review_required: a.review_required,
+      mistake_type: a.mistake_type,
+      attempt_source: a.attempt_source,
+    }))
     const { data: insertedAttempts, error: attemptsError } = await supabase
       .from("question_attempts")
-      .insert(input.attempts)
+      .insert(legacyAttempts)
       .select("question_id")
     const attemptsIncomplete =
       !attemptsError && (!insertedAttempts || insertedAttempts.length !== input.attempts.length)

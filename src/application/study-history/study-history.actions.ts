@@ -464,18 +464,36 @@ export async function cancelStudySessionAction(sessionId: string) {
       throw new Error("Usuário não autenticado")
     }
 
-    // Apenas apaga a sessão iniciada (útil caso o usuário inicie por acidente)
+    // Apenas apaga a sessão iniciada (útil caso o usuário inicie por acidente).
+    // Fase 2B item 3: o DELETE só alcança sessão AINDA ABERTA
+    // (finished_at IS NULL) — cancelar nunca apaga sessão já finalizada,
+    // nem na corrida em que a finalização grava entre a tela abrir e o
+    // clique em cancelar. Excluir sessão finalizada é o caminho do
+    // histórico (deleteStudySessionAction), escolha explícita do aluno.
     const { data: deletedRows, error } = await supabase
       .from("study_history")
       .delete()
       .eq("id", sessionId)
       .eq("user_id", effectiveUserId)
+      .is("finished_at", null)
       .select("id")
 
     if (error) throw error
-    // Fase A2: DELETE sem linha afetada (inexistente ou de outro usuário)
-    // nunca é sucesso falso — antes voltava error:null sem apagar nada.
+    // Fase A2: DELETE sem linha afetada nunca é sucesso falso — antes
+    // voltava error:null sem apagar nada. Distingue já-finalizada de
+    // inexistente/de outro usuário para a mensagem ser honesta.
     if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+      const { data: current } = await supabase
+        .from("study_history")
+        .select("finished_at")
+        .eq("id", sessionId)
+        .eq("user_id", effectiveUserId)
+        .maybeSingle()
+      if (current?.finished_at) {
+        throw new Error(
+          "Esta sessão já foi finalizada e não pode ser cancelada. Para removê-la, exclua pelo histórico.",
+        )
+      }
       throw new Error("Sessão não encontrada ou você não tem permissão para cancelá-la.")
     }
 

@@ -36,10 +36,11 @@ function sliceBetween(source: string, startMarker: string, endMarker: string): s
 function fakeSupabaseSingles(results: { data: unknown; error: unknown }[]) {
   const queue = [...results]
   const builder: Record<string, unknown> = {}
-  for (const method of ["select", "update", "insert", "delete", "eq", "gte", "lte", "contains", "not"]) {
+  for (const method of ["select", "update", "insert", "delete", "eq", "gte", "lte", "contains", "not", "is"]) {
     builder[method] = () => builder
   }
   builder["single"] = () => Promise.resolve(queue.shift() ?? { data: null, error: null })
+  builder["maybeSingle"] = () => Promise.resolve(queue.shift() ?? { data: null, error: null })
   return { from: () => builder } as never
 }
 
@@ -68,7 +69,10 @@ describe("updateStudySession/finishStudySession — sem linha não é sucesso (F
         data: { started_at: new Date(Date.now() - 30 * 60000).toISOString(), planned_minutes: 30 },
         error: null,
       },
-      { data: null, error: { code: "PGRST116", message: "no rows" } },
+      // UPDATE com CAS (.is finished_at null) sem linha afetada: maybeSingle
+      // devolve data null sem erro; a releitura também não acha a sessão.
+      { data: null, error: null },
+      { data: null, error: null },
     ])
     await assert.rejects(
       () => finishStudySession(supabase, "usuario-1", "sessao-1", {}),
