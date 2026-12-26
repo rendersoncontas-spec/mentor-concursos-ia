@@ -249,8 +249,7 @@ export function getStudyRanking(
   let currentRank = 0
   let lastValue = -1
 
-  for (let i = 0; i < sorted.length; i++) {
-    const user = sorted[i]!
+  sorted.forEach((user, i) => {
     const val = metricValue(user, metric)
 
     // Empate: mesmo valor → mesma posição
@@ -284,7 +283,7 @@ export function getStudyRanking(
     })
 
     lastValue = val
-  }
+  })
 
   const byId = new Map(entries.map((e) => [e.id, e]))
 

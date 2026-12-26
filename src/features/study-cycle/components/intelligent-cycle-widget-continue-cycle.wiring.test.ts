@@ -134,7 +134,9 @@ describe("IntelligentCycleWidget: estados do botão usam handleContinueCycle, nu
     assert.equal(defaultState.includes("let buttonAction = handleNavigate"), false)
   })
 
-  const studyingBranch = sliceBetween(source, "} else if (isCurrentStudying) {", "  }\n\n  const content")
+  // Fase 4 (monstro dividido): entre o ramo e `const content` entrou o
+  // `nextStepContent`; a âncora final acompanha o código atual.
+  const studyingBranch = sliceBetween(source, "} else if (isCurrentStudying) {", "  }\n\n  const nextStepContent")
 
   it('estado "sessão do ciclo já em andamento" (isCurrentStudying) usa handleContinueCycle, não handleNavigate', () => {
     assert.ok(studyingBranch.includes("buttonAction = handleContinueCycle"))

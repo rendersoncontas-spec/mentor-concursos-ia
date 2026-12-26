@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import {
   Loader2,
@@ -51,17 +51,31 @@ export function StudyHeaderControl() {
     refresh: refreshTargets,
   } = useActiveCycleTarget()
 
-  const [mounted, setMounted] = useState(false)
-  const [selectedName, setSelectedName] = useState("")
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  // Fase 4C: "mounted" via useSyncExternalStore (false no servidor,
+  // true no cliente) — sem setState em efeito.
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
+  // Seleção manual como objeto único: os ajustes derivados abaixo
+  // (sessão ativa / troca de alvo) trocam id+nome atomicamente.
+  const [selection, setSelection] = useState<{ id: string | null; name: string }>({
+    id: null,
+    name: "",
+  })
+  const selectedId = selection.id
+  const selectedName = selection.name
+  const setSelectedId = useCallback((id: string | null) => {
+    setSelection((prev) => (prev.id === id ? prev : { ...prev, id }))
+  }, [])
+  const setSelectedName = useCallback((name: string) => {
+    setSelection((prev) => (prev.name === name ? prev : { ...prev, name }))
+  }, [])
   const [isStarting, setIsStarting] = useState(false)
   // Relógio externo em estado (padrão React para a regra de pureza): o
   // render nunca chama Date.now(); o tick abaixo atualiza este valor.
   const [nowMs, setNowMs] = useState(() => Date.now())
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   const isActive = session?.isActive ?? false
   const isMinimized = session?.isMinimized ?? false
@@ -86,42 +100,35 @@ export function StudyHeaderControl() {
   // A2 frente 7: a seleção do topo acompanha a disciplina da sessão
   // (cronômetro/Pomodoro). Antes a escolha manual era grudenta: trocar a
   // disciplina na Central e encerrar deixava o topo na anterior.
-  const sessionDisciplineId = session?.disciplineId ?? null
-  const sessionDisciplineName = session?.disciplineName ?? ""
-  useEffect(() => {
-    const synced = syncHeaderSelectionWithSession(
-      { id: selectedId, name: selectedName },
-      isActive
-        ? { isActive, disciplineId: sessionDisciplineId, disciplineName: sessionDisciplineName }
-        : null,
-    )
-    if (synced.id !== selectedId || synced.name !== selectedName) {
-      setSelectedId(synced.id)
-      setSelectedName(synced.name)
-    }
-  }, [isActive, selectedId, selectedName, sessionDisciplineId, sessionDisciplineName])
-
   // A2 frente 7: trocar o concurso ativo troca o plano no escopo — a
   // escolha manual do plano anterior não pode seguir como sugestão do
   // topo. Limpa e volta para a etapa atual do plano vigente. A primeira
   // carga (targetsLoading) só fixa a assinatura de referência.
+  // Fase 4C: os dois ajustes são derivados durante o render (padrão
+  // "valor anterior" do React), na mesma ordem dos efeitos antigos
+  // (sessão primeiro, troca de alvo por último) — sem setState em
+  // efeito e sem disable de exhaustive-deps.
+  const sessionDisciplineId = session?.disciplineId ?? null
+  const sessionDisciplineName = session?.disciplineName ?? ""
   const targetSignature = headerTargetSignature(planTarget, cycleTarget)
-  const previousTargetSignatureRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (targetsLoading) return
-    const cleared = clearHeaderSelectionOnTargetChange(
-      { id: selectedId, name: selectedName },
-      previousTargetSignatureRef.current,
+  const [previousTargetSignature, setPreviousTargetSignature] = useState<string | null>(null)
+  let nextSelection = syncHeaderSelectionWithSession(
+    selection,
+    isActive
+      ? { isActive, disciplineId: sessionDisciplineId, disciplineName: sessionDisciplineName }
+      : null,
+  )
+  if (!targetsLoading && previousTargetSignature !== targetSignature) {
+    nextSelection = clearHeaderSelectionOnTargetChange(
+      nextSelection,
+      previousTargetSignature,
       targetSignature,
     )
-    previousTargetSignatureRef.current = targetSignature
-    if (cleared.id !== selectedId || cleared.name !== selectedName) {
-      setSelectedId(cleared.id)
-      setSelectedName(cleared.name)
-    }
-    // selectedId/selectedName lidos no instante da troca de alvo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetSignature, targetsLoading])
+    setPreviousTargetSignature(targetSignature)
+  }
+  if (nextSelection.id !== selection.id || nextSelection.name !== selection.name) {
+    setSelection(nextSelection)
+  }
 
   let displayTime = 0
   if (isActive && session) {
@@ -175,10 +182,13 @@ export function StudyHeaderControl() {
     startTooltip = HEADER_NO_TARGET_REASON
   }
 
-  const handleSelect = useCallback((name: string, id: string) => {
-    setSelectedName(name)
-    setSelectedId(id)
-  }, [])
+  const handleSelect = useCallback(
+    (name: string, id: string) => {
+      setSelectedName(name)
+      setSelectedId(id)
+    },
+    [setSelectedId, setSelectedName],
+  )
 
   const handleStart = useCallback(async () => {
     if (isStarting) return
@@ -220,7 +230,7 @@ export function StudyHeaderControl() {
     } finally {
       setIsStarting(false)
     }
-  }, [isStarting, refreshTargets, router, selectedId, selectedName, startSession])
+  }, [isStarting, refreshTargets, router, selectedId, selectedName, setSelectedId, setSelectedName, startSession])
 
   const handleOpenCentral = useCallback(() => {
     if (hasActiveCentralSession && isCentralMinimized) {

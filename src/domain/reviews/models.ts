@@ -35,8 +35,6 @@ export const REVIEW_GRADE_LABEL: Record<ReviewGrade, string> = {
   4: "Fácil",
 }
 
-export const REVIEW_GRADES: readonly ReviewGrade[] = [1, 2, 3, 4]
-
 export function isReviewGrade(value: unknown): value is ReviewGrade {
   return value === 1 || value === 2 || value === 3 || value === 4
 }

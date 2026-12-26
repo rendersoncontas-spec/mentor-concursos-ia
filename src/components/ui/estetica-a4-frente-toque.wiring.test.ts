@@ -19,7 +19,17 @@ const select = read("src/components/ui/select.tsx")
 const dialog = read("src/components/ui/dialog.tsx")
 const command = read("src/components/ui/command.tsx")
 const heatmap = read("src/features/statistics/components/statistics-charts.tsx")
-const catalog = read("src/features/dashboard/components/dashboard-widget-catalog.tsx")
+// Fase 4D (qualidade): os widgets saíram do catálogo para arquivos
+// irmãos por grupo; a trava lê o conjunto inteiro (helpers + widgets +
+// registro) com exatamente as mesmas asserções de antes da extração.
+const catalog = [
+  "src/features/dashboard/components/dashboard-widget-shared.ts",
+  "src/features/dashboard/components/dashboard-widgets-tempo.tsx",
+  "src/features/dashboard/components/dashboard-widgets-questoes.tsx",
+  "src/features/dashboard/components/dashboard-widgets-materias.tsx",
+  "src/features/dashboard/components/dashboard-widget-calendario.tsx",
+  "src/features/dashboard/components/dashboard-widget-catalog.tsx"
+].map(read).join("\n")
 
 const rawPoints: Record<string, string> = {
   account: read("src/features/profile/components/account-settings-modal.tsx"),
@@ -99,8 +109,12 @@ describe("A4 frente toque — heatmap de atividade utilizável no toque", () => 
 
   it("teclado: um ponto de tabulação na grade e setas entre dias/semanas", () => {
     assert.ok(heatmap.includes("tabIndex={(focusedDate ?? lastDate) === d ? 0 : -1}"))
-    assert.ok(heatmap.includes('e.key === "ArrowDown"'))
-    assert.ok(heatmap.includes('e.key === "ArrowRight"'))
+    // Fase 4C: setas viraram mapa de deltas (dia/semana), mesma navegação.
+    assert.ok(heatmap.includes("ArrowDown: 1,"))
+    assert.ok(heatmap.includes("ArrowUp: -1,"))
+    assert.ok(heatmap.includes("ArrowRight: 7,"))
+    assert.ok(heatmap.includes("ArrowLeft: -7,"))
+    assert.ok(heatmap.includes("const delta = deltaByKey[e.key] ?? 0"))
   })
 })
 

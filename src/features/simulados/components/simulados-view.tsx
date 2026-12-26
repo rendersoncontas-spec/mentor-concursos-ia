@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 
 import {
   AlertTriangle,
@@ -23,6 +23,10 @@ import {
 import { toast } from "sonner"
 
 import { canonicalizeSimuladoRecords } from "@/application/simulados/simulado-identity"
+import {
+  buildSimuladoQuickTemplate,
+  type SimuladoQuickTemplate,
+} from "@/application/simulados/simulado-quick-template"
 import {
   EMPTY_DISCIPLINE_IDENTITY,
   subjectIdentityKey,
@@ -55,6 +59,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { PageHeader } from "@/components/ui/page-header"
 import { Badge } from "@/components/ui/badge"
 import { pluralize, pluralWord } from "@/lib/plural"
+import { todayKeyInSaoPaulo } from "@/lib/sao-paulo"
 import { cn } from "@/lib/utils"
 
 import { useSimuladosActions } from "../simulados-actions"
@@ -193,6 +198,7 @@ export function SimuladosView() {
   const [identity, setIdentity] = useState<DisciplineIdentitySnapshot>(EMPTY_DISCIPLINE_IDENTITY)
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<SimuladoRecord | null>(null)
+  const [quickTemplate, setQuickTemplate] = useState<SimuladoQuickTemplate | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [daysFilter, setDaysFilter] = useState<number | null>(null)
   const [examFilter, setExamFilter] = useState<string | null>(null)
@@ -209,34 +215,47 @@ export function SimuladosView() {
   // registrar, editar ou excluir um simulado.
   const [analysisVersion, setAnalysisVersion] = useState(0)
 
-  const loadData = async () => {
+  // Fase 4C: busca como cadeia de promessa (setState só nos callbacks
+  // assíncronos); loadData manual liga o loading no evento. O efeito
+  // inicial já nasce com loading=true.
+  // G2.21: a chamada pode REJEITAR (rede caiu, servidor fora do ar). Antes,
+  // nesse caso o spinner "Carregando seus simulados…" ficava para sempre.
+  const fetchData = useCallback(
+    () =>
+      actions
+        .getRecords()
+        .then((res) => {
+          if (res.data) {
+            setRecords(res.data)
+            setIdentity(res.identity ?? EMPTY_DISCIPLINE_IDENTITY)
+            setLoadError(null)
+          }
+          if (res.error) {
+            setLoadError(res.error)
+            toast.error(res.error)
+          }
+        })
+        .catch(() => {
+          const message =
+            "Não foi possível carregar seus simulados. Verifique sua conexão e tente novamente."
+          setLoadError(message)
+          toast.error(message)
+        })
+        .finally(() => {
+          setAnalysisVersion((v) => v + 1)
+          setLoading(false)
+        }),
+    [actions],
+  )
+
+  const loadData = useCallback(() => {
     setLoading(true)
-    // G2.21: a chamada pode REJEITAR (rede caiu, servidor fora do ar). Antes,
-    // nesse caso o spinner "Carregando seus simulados…" ficava para sempre.
-    try {
-      const res = await actions.getRecords()
-      if (res.data) {
-        setRecords(res.data)
-        setIdentity(res.identity ?? EMPTY_DISCIPLINE_IDENTITY)
-        setLoadError(null)
-      }
-      if (res.error) {
-        setLoadError(res.error)
-        toast.error(res.error)
-      }
-    } catch {
-      const message = "Não foi possível carregar seus simulados. Verifique sua conexão e tente novamente."
-      setLoadError(message)
-      toast.error(message)
-    } finally {
-      setAnalysisVersion((v) => v + 1)
-      setLoading(false)
-    }
-  }
+    return fetchData()
+  }, [fetchData])
 
   useEffect(() => {
-    void loadData()
-  }, [])
+    void fetchData()
+  }, [fetchData])
 
   // Cópia "analítica" dos registros: matérias na identidade canônica (G2.12).
   const analysisRecords = useMemo(() => canonicalizeSimuladoRecords(records, identity), [records, identity])
@@ -339,6 +358,23 @@ export function SimuladosView() {
       .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
   }, [analysisRecords])
 
+  // Lançamento rápido: o último simulado do aluno (sem filtro da tela),
+  // qualquer concurso/banca/fonte. Sem anterior, não há molde — o botão
+  // fica desabilitado em vez de inventar estrutura.
+  const latestRecord = useMemo(() => sortRecordsRecentFirst(records)[0] ?? null, [records])
+  const openRegister = () => {
+    setEditing(null)
+    setQuickTemplate(null)
+    setModalOpen(true)
+  }
+  const openQuickRegister = () => {
+    const template = buildSimuladoQuickTemplate(latestRecord, todayKeyInSaoPaulo())
+    if (!template) return
+    setEditing(null)
+    setQuickTemplate(template)
+    setModalOpen(true)
+  }
+
   const handleDelete = async (id: string) => {
     if (!window.confirm("Excluir este simulado permanentemente?")) return
     setDeletingId(id)
@@ -401,8 +437,10 @@ export function SimuladosView() {
     )
   }
 
-  const trendIcon =
-    evolutionStats.trend === "UP" ? TrendingUp : evolutionStats.trend === "DOWN" ? TrendingDown : ArrowRight
+  // Fase 4C: sem ternário aninhado.
+  let trendIcon = ArrowRight
+  if (evolutionStats.trend === "UP") trendIcon = TrendingUp
+  else if (evolutionStats.trend === "DOWN") trendIcon = TrendingDown
 
   return (
     <>
@@ -411,15 +449,24 @@ export function SimuladosView() {
         title="Simulados"
         description="Desempenho, evolução e pontos fortes e fracos"
         actions={
-          <Button
-            size="sm"
-            onClick={() => {
-              setEditing(null)
-              setModalOpen(true)
-            }}
-          >
-            <Plus aria-hidden className="h-4 w-4" /> Registrar simulado
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={openQuickRegister}
+              disabled={!latestRecord}
+              title={
+                latestRecord
+                  ? "Reaproveita a estrutura do seu último simulado; só preencher acertos e brancos"
+                  : "Registre um simulado primeiro para reaproveitar a estrutura dele"
+              }
+            >
+              <Timer aria-hidden className="h-4 w-4" /> Lançar em 30s
+            </Button>
+            <Button size="sm" onClick={openRegister}>
+              <Plus aria-hidden className="h-4 w-4" /> Registrar simulado
+            </Button>
+          </div>
         }
       />
       <div className="flex-1 page-container py-5 space-y-6">
@@ -636,12 +683,7 @@ export function SimuladosView() {
                     Fez um simulado fora do NomeIA? Registre o resultado e acompanhe sua evolução.
                   </p>
                 </div>
-                <Button
-                  onClick={() => {
-                    setEditing(null)
-                    setModalOpen(true)
-                  }}
-                >
+                <Button onClick={openRegister}>
                   <Plus className="h-4 w-4" /> Registrar primeiro simulado
                 </Button>
               </div>
@@ -786,6 +828,7 @@ export function SimuladosView() {
           open={modalOpen}
           onOpenChange={setModalOpen}
           editing={editing}
+          template={quickTemplate}
           onSaved={loadData}
         />
 

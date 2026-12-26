@@ -14,16 +14,21 @@ const wizard = readFileSync(
 
 describe("A2 frente 7 — assistente reabre limpo / reaproveita rotulado", () => {
   it("cada abertura reconstrói o formulário via buildPlanningWizardOpenState", () => {
+    // Fase 4C: remount por abertura (key) + initializers do openState,
+    // em vez de reconstruir com setState dentro de efeito.
     assert.match(wizard, /buildPlanningWizardOpenState\(mode, initialBlocks\)/)
-    assert.match(wizard, /if \(open && !wasOpenRef\.current\)/)
-    assert.match(wizard, /setSelectedDisciplines\(openState\.selectedDisciplines\)/)
-    assert.match(wizard, /setWeeklyHoursInput\(openState\.weeklyHoursInput\)/)
-    assert.match(wizard, /setOpenNotice\(openState\.notice\)/)
+    assert.match(wizard, /key=\{props\.open \? "aberto" : "fechado"\}/)
+    assert.match(wizard, /useState<string\[\]>\(\s*openState\.selectedDisciplines/)
+    assert.match(wizard, /useState\(openState\.weeklyHoursInput\)/)
+    assert.match(wizard, /openNotice[^=]*= openState\.notice/)
   })
 
   it("create não lê preferências/localStorage do plano atual", () => {
     // A leitura de preferências salvas é exclusiva do Replanejar (edit).
     assert.match(wizard, /mode === "edit"\) \{[\s\S]*?getPlanningPreferencesAction/)
+    // Duração/escala salvas só são lidas no edit (inicialização preguiçosa).
+    assert.match(wizard, /mode === "edit" \? readSavedSessionMinutes/)
+    assert.match(wizard, /mode === "edit" \? readSavedSessionStyle/)
     // Initializers não vazam escala/meta salvas para o plano novo.
     assert.doesNotMatch(wizard, /useState[^\n]*localStorage\.getItem/)
     // Nenhuma disciplina fixa pré-selecionada no mount.
@@ -31,8 +36,11 @@ describe("A2 frente 7 — assistente reabre limpo / reaproveita rotulado", () =>
   })
 
   it("resposta atrasada de abertura anterior não contamina o formulário", () => {
-    assert.match(wizard, /openGenerationRef/)
-    assert.match(wizard, /isCurrentOpen\(\)/)
+    // Fase 4C: cancelamento no cleanup do efeito (a instância anterior
+    // desmonta no remount) substitui a guarda de geração.
+    assert.match(wizard, /let cancelled = false/)
+    assert.match(wizard, /if \(cancelled \|\| !res\.data\) return/)
+    assert.match(wizard, /cancelled = true/)
   })
 
   it("aviso visível do que reaproveita e botão de salvar nomeia a substituição", () => {

@@ -58,7 +58,14 @@ describe("metrics wiring (A1)", () => {
   })
 
   it("Estatísticas: participação no tempo e aderência sem base são \"—\", nunca 0%/NaN% (A1 fechamento)", () => {
-    const view = read("src/features/statistics/components/statistics-center-view.tsx")
+    // Fase 4D: view dividida (sections/format); a trava lê o conjunto.
+    const view = [
+      "statistics-center-view.tsx",
+      "statistics-center-sections.tsx",
+      "statistics-center-format.ts",
+    ]
+      .map((f) => read(`src/features/statistics/components/${f}`))
+      .join("\n")
     assert.match(view, /import \{ formatPercentOrDash, percentOf \} from "@\/application\/study-analytics\/metrics"/)
     // Total de minutos 0 = sem base: percentOf devolve null e o texto é "—".
     assert.match(view, /const shareLabel = formatPercentOrDash\(percentOf\(d\.minutes, totalMinutes\)\)/)

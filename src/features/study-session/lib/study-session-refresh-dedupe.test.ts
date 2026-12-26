@@ -164,7 +164,17 @@ describe("emissores e consumidores (wiring)", () => {
   it("widgets do Dashboard usam a decisão; Histórico e Planejamento continuam reagindo a todo SAVED", () => {
     const cycle = code("src/features/study-cycle/components/intelligent-cycle-widget.tsx")
     assert.ok(cycle.includes("if (!shouldWidgetRefreshOnSaved(event, serverBacked)) return"))
-    const catalog = code("src/features/dashboard/components/dashboard-widget-catalog.tsx")
+    // Fase 4D: widgets divididos em arquivos irmãos; a trava lê o conjunto.
+    const catalog = [
+      "dashboard-widget-catalog.tsx",
+      "dashboard-widgets-tempo.tsx",
+      "dashboard-widgets-questoes.tsx",
+      "dashboard-widgets-materias.tsx",
+      "dashboard-widget-calendario.tsx",
+      "dashboard-widget-shared.ts",
+    ]
+      .map((f) => code(`src/features/dashboard/components/${f}`))
+      .join("\n")
     assert.ok(catalog.includes("if (!shouldWidgetRefreshOnSaved(event, serverBacked)) return"))
     // Histórico: upsert local em todo SAVED (não depende de servidor).
     const history = code("src/features/history/components/history-view.tsx")

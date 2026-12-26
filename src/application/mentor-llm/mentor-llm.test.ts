@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
 import { buildStudentMentorContext } from "@/application/mentor/student-context.builder"
@@ -388,6 +388,10 @@ describe("privacidade, logs e segurança", () => {
     const page = read("src/app/(protected)/dashboard/mentor/page.tsx")
     assert.match(page, /redirect\("\/mentor"\)/)
     assert.doesNotMatch(page, /^import .*(MentorAIService|createServerClient|mentor-ai)/m)
-    assert.match(read("src/application/mentor-ai/config/intelligence.config.ts"), /saveHistory: false/)
+    // 26/12/2026: o Mentor antigo foi removido de vez (antes só estava
+    // aposentado com saveHistory: false) — nada pode voltar a gravar
+    // mentor_history porque o código que gravava não existe mais.
+    assert.equal(existsSync("src/application/mentor-ai"), false)
+    assert.equal(existsSync("src/domain/mentor-ai"), false)
   })
 })

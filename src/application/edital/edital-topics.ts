@@ -114,28 +114,6 @@ export function parseMainStudySource(raw: unknown): MainStudySourceParsed {
   return { valid: true, meta: {}, customEdital: {} }
 }
 
-export function makeCustomTopic(input: {
-  id?: string
-  title: string
-  number?: number
-  link?: string | null
-  now?: number
-}): EditalTopicItem {
-  const title = input.title.trim()
-  return {
-    id: input.id?.trim() || `custom-${input.now ?? Date.now()}`,
-    number: input.number ?? 1,
-    title,
-    correct: 0,
-    wrong: 0,
-    questions: 0,
-    accuracy: 0,
-    lastStudy: null,
-    studyCount: 0,
-    link: input.link ?? null,
-  }
-}
-
 export interface TopicCoverage {
   topicsTotal: number
   topicsCompleted: number

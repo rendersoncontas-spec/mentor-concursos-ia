@@ -25,15 +25,3 @@ export async function runHomologationFlow1Action(): Promise<{ data: Homologation
   }
 }
 
-export async function runHomologationMentorAction(): Promise<{ data: HomologationResult[] | null, error: string | null }> {
-  if (isMaintenanceMode()) return { data: null, error: "Sistema temporariamente indisponível." }
-  try {
-    const supabase = await createClient()
-    return await runHomologationGuarded(supabase, (userId) =>
-      HomologationService.runTest_MentorEnergyDifference(supabase, userId),
-    )
-  } catch (error: unknown) {
-    logServerError("runHomologationMentorAction", error)
-    return { data: null, error: safeErrorMessage(error, "Erro inesperado na homologação.") }
-  }
-}

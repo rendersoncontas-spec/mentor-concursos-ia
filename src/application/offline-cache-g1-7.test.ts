@@ -9,13 +9,16 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
+import type * as UserSwitchGuardModule from "@/infrastructure/offline/user-switch-guard.ts"
+
 process.env["NEXT_PUBLIC_SUPABASE_URL"] ??= "https://mock.supabase.co"
 process.env["NEXT_PUBLIC_SUPABASE_ANON_KEY"] ??= "mock-anon-key"
 
 // Import dinâmico APÓS os stubs acima: a cadeia
 // user-switch-guard → supabase/client valida env no load (mesmo padrão de
 // integrity-g1-3.test.ts para review.service: loader async, nunca top-level).
-type Guard = typeof import("@/infrastructure/offline/user-switch-guard.ts")
+// O import type acima é apagado na compilação e não carrega o módulo.
+type Guard = typeof UserSwitchGuardModule
 let guard: Guard | null = null
 async function loadGuard(): Promise<Guard> {
   guard ??= (await import("@/infrastructure/offline/user-switch-guard.ts")) as Guard

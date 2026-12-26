@@ -211,6 +211,15 @@ export function ActiveCyclePanel({
 
   const remainingRoundMinutes = Math.max(0, totalPlannedMinutesPerRound - totalStudiedMinutesInRound)
 
+  const startStudyLabel = (() => {
+    if (isCurrentItemStudying) return "Estudo em andamento"
+    if (!isCycleActive) return "Ative o ciclo para estudar"
+    if (currentItem && currentItem.studiedMinutesInRound > 0) {
+      return `Continuar (${Math.round(currentItem.remainingMinutesInRound)} min)`
+    }
+    return "Iniciar estudo"
+  })()
+
   return (
     <div className="space-y-5">
       {/* 1. CICLO ATIVO — cabeçalho, métricas e matéria em foco (Redesign 2.0:
@@ -397,13 +406,7 @@ export function ActiveCyclePanel({
                   className="w-full sm:w-auto sm:min-w-[200px]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  {isCurrentItemStudying
-                    ? "Estudo em andamento"
-                    : !isCycleActive
-                    ? "Ative o ciclo para estudar"
-                    : currentItem.studiedMinutesInRound > 0
-                    ? `Continuar (${Math.round(currentItem.remainingMinutesInRound)} min)`
-                    : "Iniciar estudo"}
+                  {startStudyLabel}
                 </Button>
 
                 <Button
@@ -533,11 +536,11 @@ export function ActiveCyclePanel({
               const statusLine = isDone
                 ? `Extra: ${formatDuration(extra * 60)}`
                 : `Falta: ${formatDuration(remaining * 60)}`
-              const barColor = isDone
-                ? "bg-success"
-                : isSkipped
-                  ? "bg-warning"
-                  : getProgressColor(progressPercent)
+              const barColor = (() => {
+                if (isDone) return "bg-success"
+                if (isSkipped) return "bg-warning"
+                return getProgressColor(progressPercent)
+              })()
 
               return (
                 <li

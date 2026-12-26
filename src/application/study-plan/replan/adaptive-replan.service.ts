@@ -280,30 +280,6 @@ export async function getPeriodGoalData(
   }
 }
 
-/**
- * Retorna o tempo estudado por disciplina em um período específico.
- * Usado para exibir progresso real por matéria.
- */
-export async function getStudiedByDiscipline(
-  supabase: SupabaseClient,
-  userId: string,
-  periodStart: string,
-  periodEnd: string,
-): Promise<Map<string, number>> {
-  const { data } = await supabase
-    .from("study_history")
-    .select("discipline_id, duration_minutes")
-    .eq("user_id", userId)
-    .gte("started_at", `${periodStart}T00:00:00Z`)
-    .lte("started_at", `${periodEnd}T23:59:59Z`)
-
-  const map = new Map<string, number>()
-  for (const row of (data ?? []) as Array<{ discipline_id: string; duration_minutes: number }>) {
-    map.set(row.discipline_id, (map.get(row.discipline_id) ?? 0) + (row.duration_minutes ?? 0))
-  }
-  return map
-}
-
 // ---------------------------------------------------------------------------
 // REGRA 0 — KILL-SWITCH DE MANUTENÇÃO
 // ---------------------------------------------------------------------------

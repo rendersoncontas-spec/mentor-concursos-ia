@@ -41,7 +41,7 @@ A tabela de auditoria opera no modelo **Append-Only**:
 ## 🚀 4. Como Executar as Migrations no Supabase
 
 1. Acesse o **SQL Editor** do seu painel Supabase.
-2. Execute o conteúdo do arquivo [`docs/admin-moderation-migration.sql`](./admin-moderation-migration.sql).
+2. Execute o conteúdo do arquivo [`docs/sql-legado/admin-moderation-migration.sql`](./sql-legado/admin-moderation-migration.sql) (movido na fase 4, 25/12/2026; ver `docs/sql-legado/README.md`).
 3. Para definir o primeiro Administrador, execute no SQL Editor:
    ```sql
    INSERT INTO public.user_roles (user_id, role)

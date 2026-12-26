@@ -599,6 +599,27 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                       const isCompleted = progressPct >= 100
                       const remaining = blockCycleTarget - blockRoundStudied
                       const isOver = remaining < 0
+                      const remainingStatus = (() => {
+                        if (isOver) {
+                          return (
+                            <span className="text-foreground">
+                              Extra: {formatHoursMinutes(Math.abs(remaining))}
+                            </span>
+                          )
+                        }
+                        if (remaining === 0) {
+                          return (
+                            <span className="text-success inline-flex items-center gap-1">
+                              <Check className="h-3.5 w-3.5" /> Concluído nesta rodada
+                            </span>
+                          )
+                        }
+                        return (
+                          <span className="text-muted-foreground">
+                            Falta: {formatHoursMinutes(remaining)}
+                          </span>
+                        )
+                      })()
 
                       return (
                         <div
@@ -620,19 +641,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                                   {block.disciplineName}
                                 </h4>
                                 <div className="flex items-center gap-2 text-xs tabular-nums">
-                                  {isOver ? (
-                                    <span className="text-foreground">
-                                      Extra: {formatHoursMinutes(Math.abs(remaining))}
-                                    </span>
-                                  ) : remaining === 0 ? (
-                                    <span className="text-success inline-flex items-center gap-1">
-                                      <Check className="h-3.5 w-3.5" /> Concluído nesta rodada
-                                    </span>
-                                  ) : (
-                                    <span className="text-muted-foreground">
-                                      Falta: {formatHoursMinutes(remaining)}
-                                    </span>
-                                  )}
+                                  {remainingStatus}
                                   <span className="text-muted-foreground">
                                     · Meta: {formatHoursMinutes(block.durationMinutes)}
                                   </span>

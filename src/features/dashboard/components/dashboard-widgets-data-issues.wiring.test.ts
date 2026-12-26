@@ -16,7 +16,17 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
-const source = readFileSync("src/features/dashboard/components/dashboard-widget-catalog.tsx", "utf8")
+// Fase 4D (qualidade): os widgets saíram do catálogo para arquivos
+// irmãos por grupo; a trava lê o conjunto inteiro (helpers + widgets +
+// registro) com exatamente as mesmas asserções de antes da extração.
+const source = [
+  "src/features/dashboard/components/dashboard-widget-shared.ts",
+  "src/features/dashboard/components/dashboard-widgets-tempo.tsx",
+  "src/features/dashboard/components/dashboard-widgets-questoes.tsx",
+  "src/features/dashboard/components/dashboard-widgets-materias.tsx",
+  "src/features/dashboard/components/dashboard-widget-calendario.tsx",
+  "src/features/dashboard/components/dashboard-widget-catalog.tsx"
+].map((file) => readFileSync(file, "utf8")).join("\n")
 
 function widgetBody(name: string): string {
   const start = source.indexOf(`export function ${name}(`)

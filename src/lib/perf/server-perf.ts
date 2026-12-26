@@ -92,7 +92,7 @@ export function logPagePerf(route: string): void {
   if (!perfEnabled()) return
   try {
     const c = getCollector()
-    // eslint-disable-next-line no-console -- log de métricas (só números), intencional
+    // Log de métricas (só números), intencional.
     console.info(`[perf] ${JSON.stringify({ kind: "page", route, totalMs: round(now() - c.t0), steps: c.steps })}`)
   } catch {
     // nunca quebra a página por causa de log
@@ -106,7 +106,7 @@ export function logActionPerf(
   extra: Omit<PerfStep, "name" | "ms"> & { authMs?: number } = {},
 ): void {
   if (!perfEnabled()) return
-  // eslint-disable-next-line no-console -- log de métricas (só números), intencional
+  // Log de métricas (só números), intencional.
   console.info(`[perf] ${JSON.stringify({ kind: "action", action, totalMs: round(now() - startedAt), ...extra })}`)
 }
 

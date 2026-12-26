@@ -100,8 +100,9 @@ export function isShiftDayForDate(
   const parseToUtcMidnight = (d: Date | string): number => {
     if (typeof d === "string") {
       const parts = d.split("T")[0]?.split("-")
-      if (parts && parts.length === 3) {
-        return Date.UTC(parseInt(parts[0]!, 10), parseInt(parts[1]!, 10) - 1, parseInt(parts[2]!, 10))
+      const [yearPart, monthPart, dayPart] = parts ?? []
+      if (yearPart !== undefined && monthPart !== undefined && dayPart !== undefined && parts?.length === 3) {
+        return Date.UTC(parseInt(yearPart, 10), parseInt(monthPart, 10) - 1, parseInt(dayPart, 10))
       }
     }
     const dateObj = new Date(d)

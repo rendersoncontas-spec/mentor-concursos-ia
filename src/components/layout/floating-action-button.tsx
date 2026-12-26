@@ -79,6 +79,12 @@ export function FloatingActionButton() {
     window.dispatchEvent(new CustomEvent("study-center-opened"))
   }
 
+  const registerStudyLabel = (() => {
+    if (sessionSummary?.isActive && sessionSummary?.isMinimized) return "Reabrir sessão de estudo"
+    if (sessionSummary?.isActive) return "Sessão de estudo aberta"
+    return "Registrar estudo"
+  })()
+
   return (
     <>
       {/* Bloco de Notas Post-it Modal */}
@@ -117,16 +123,8 @@ export function FloatingActionButton() {
           className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background w-12 h-12 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground shadow-md flex items-center justify-center transition-colors duration-150 cursor-pointer relative ${
             sessionSummary?.isActive ? "ring-2 ring-primary/25 ring-offset-2 ring-offset-background" : ""
           }`}
-          title={sessionSummary?.isActive && sessionSummary?.isMinimized
-            ? "Reabrir sessão de estudo"
-            : sessionSummary?.isActive
-            ? "Sessão de estudo aberta"
-            : "Registrar estudo"}
-          aria-label={sessionSummary?.isActive && sessionSummary?.isMinimized
-            ? "Reabrir sessão de estudo"
-            : sessionSummary?.isActive
-            ? "Sessão de estudo aberta"
-            : "Registrar estudo"}
+          title={registerStudyLabel}
+          aria-label={registerStudyLabel}
         >
           {sessionSummary?.isActive && (
             <span aria-hidden className="absolute -top-0.5 -right-0.5 inline-flex rounded-full h-3 w-3 bg-success border-2 border-background" />

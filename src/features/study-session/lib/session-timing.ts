@@ -39,7 +39,7 @@ export function totalPausedMsAt(state: SessionTiming, now: number): number {
  */
 export function totalBreakMsAt(state: SessionTiming, now: number): number {
   let breakMs = state.totalBreakMs ?? 0
-  if (state.lastBreakStartTime != null) {
+  if (state.lastBreakStartTime !== null && state.lastBreakStartTime !== undefined) {
     breakMs += Math.max(0, now - state.lastBreakStartTime)
   }
   return breakMs

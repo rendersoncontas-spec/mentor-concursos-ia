@@ -11,6 +11,12 @@ export interface DashboardProfile {
   week_start_day: number | null
   work_regime: string | null
   experience_level: string | null
+  /**
+   * Tempo disponível configurado pelo aluno para a meta do dia (minutos),
+   * lido de profiles.preferences.dailyGoalAvailableMinutes — sem migração.
+   * Null/ausente = não configurado (a meta deriva e rotula a sugestão).
+   */
+  daily_goal_available_minutes?: number | null
 }
 
 export interface DashboardTarget {

@@ -59,6 +59,36 @@ export interface DisciplineData {
 
 const DEFAULT_EDITAL_DATA: DisciplineData[] = []
 
+// G1.1 (G-29): fonte de verdade é o SERVIDOR (`edital_topic_progress`).
+// localStorage serve SOMENTE para a migração única de dados legados.
+// Fase 4C: helpers no módulo (não dependem de props/estado) — o efeito
+// de carga não precisa mais deles nas deps (exhaustive-deps).
+function storageKeyFor(targetId?: string): string {
+  return targetId ? `mentor_edital_checked_topics_${targetId}` : "mentor_edital_checked_topics"
+}
+
+function readLegacyChecked(targetId?: string): Record<string, boolean> | null {
+  try {
+    const raw = localStorage.getItem(storageKeyFor(targetId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Record<string, boolean>
+    if (!parsed || typeof parsed !== "object") return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function removeLegacyChecked(targetId?: string): void {
+  try {
+    localStorage.removeItem(storageKeyFor(targetId))
+    // Chave legada não-escopada (pré-G1.1): nunca mais usada como fonte.
+    localStorage.removeItem("mentor_edital_checked_topics")
+  } catch {
+    // Modo privado/cota: segue sem cache local.
+  }
+}
+
 export function EditalAccordion({
   initialDisciplines,
   initialCompletedTopics,
@@ -141,33 +171,6 @@ export function EditalAccordion({
 
   // Modais Registro de Estudo e Editar Disciplina
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false)
-
-  // G1.1 (G-29): fonte de verdade é o SERVIDOR (`edital_topic_progress`).
-  // localStorage serve SOMENTE para a migração única de dados legados.
-  const storageKeyFor = (targetId?: string) =>
-    targetId ? `mentor_edital_checked_topics_${targetId}` : "mentor_edital_checked_topics"
-
-  const readLegacyChecked = (targetId?: string): Record<string, boolean> | null => {
-    try {
-      const raw = localStorage.getItem(storageKeyFor(targetId))
-      if (!raw) return null
-      const parsed = JSON.parse(raw) as Record<string, boolean>
-      if (!parsed || typeof parsed !== "object") return null
-      return parsed
-    } catch {
-      return null
-    }
-  }
-
-  const removeLegacyChecked = (targetId?: string) => {
-    try {
-      localStorage.removeItem(storageKeyFor(targetId))
-      // Chave legada não-escopada (pré-G1.1): nunca mais usada como fonte.
-      localStorage.removeItem("mentor_edital_checked_topics")
-    } catch {
-      // Modo privado/cota: segue sem cache local.
-    }
-  }
 
   // Carregar progresso: servidor primeiro; legado só como fallback/migração.
   const [serverUnavailable, setServerUnavailable] = useState(false)
@@ -376,7 +379,9 @@ export function EditalAccordion({
     }
 
     const newTopic: TopicItem = {
-      id: `custom-${Date.now()}`,
+      // Fase 4C: UUID no evento (impuro fora do render) em vez de
+      // Date.now() — unicidade sem depender do relógio.
+      id: `custom-${crypto.randomUUID()}`,
       number: disc.topics.length + 1,
       title: topicName.toUpperCase(),
       correct: 0,
@@ -727,7 +732,7 @@ export function EditalAccordion({
                           const topicStats = topic.studyStats ?? null
                           const statsUnavailable = studyStatsUnavailable && !topicStats
                           let topicAccuracyLabel = "—"
-                          if (!statsUnavailable && topicStats?.accuracy != null) {
+                          if (!statsUnavailable && topicStats?.accuracy !== null && topicStats?.accuracy !== undefined) {
                             topicAccuracyLabel = `${topicStats.accuracy}%`
                           } else if (!statsUnavailable && !topicStats && topic.questions > 0) {
                             const storedAccuracy = Math.min(100, topic.accuracy)

@@ -379,7 +379,8 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
                 const val = e.target.value
                 if (val) {
                   const parts = val.split("-")
-                  const dayNum = parts.length === 3 ? parseInt(parts[2]!, 10) : 1
+                  const dayPart = parts.length === 3 ? parts[2] : undefined
+                  const dayNum = dayPart !== undefined ? parseInt(dayPart, 10) : 1
                   setAnchorShiftDate(val)
                   setFirstShiftDay(dayNum)
                   if (typeof window !== "undefined") {

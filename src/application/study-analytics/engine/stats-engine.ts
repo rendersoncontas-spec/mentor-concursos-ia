@@ -376,20 +376,6 @@ export interface QuestionTrendPoint {
 // CONFIG / RÓTULOS
 // ---------------------------------------------------------------------------
 
-export const CLASSIFICATION_LABELS: Record<string, string> = {
-  DOMINADO: "Dominado",
-  EM_DESENVOLVIMENTO: "Em desenvolvimento",
-  ATENCAO: "Atenção",
-  CRITICO: "Crítico",
-}
-
-export const CLASSIFICATION_EMOJI: Record<string, string> = {
-  DOMINADO: "🟢",
-  EM_DESENVOLVIMENTO: "🟡",
-  ATENCAO: "🟠",
-  CRITICO: "🔴",
-}
-
 export const STUDY_TYPE_LABELS: Record<string, string> = {
   TEORIA: "Teoria",
   QUESTOES: "Questões",
@@ -775,45 +761,10 @@ export function emptyAggregatedTotals(): AggregatedTotals {
   }
 }
 
-export function addSessionToTotals(
-  t: AggregatedTotals,
-  s: SessionRecord,
-  dateKey: string | null,
-): void {
-  t.minutes += s.durationMinutes
-  t.activeMinutes += activeMinutesOf(s)
-  t.pausedMinutes += pausedMinutesOf(s)
-  t.sessions += 1
-  if (s.completed) t.completedSessions += 1
-  if (s.interrupted) t.interruptedSessions += 1
-  t.pages += clampCount(s.pagesRead)
-  t.questions += clampCount(s.questionsAnswered)
-  t.correct += Math.min(clampCount(s.questionsAnswered), clampCount(s.questionsCorrect))
-  t.wrong += Math.max(0, clampCount(s.questionsAnswered) - clampCount(s.questionsCorrect))
-  t.flashcards += s.flashcardsReviewed
-  if (dateKey) t.studiedDays.add(dateKey)
-  const f = focusPercentOf(s)
-  if (f !== null) {
-    t.focusSum += f
-    t.focusCount += 1
-  }
-}
-
 export function finalizeAggregatedTotals(t: AggregatedTotals): AggregatedTotals {
   t.accuracy = accuracyPercentage(t.correct, t.questions)
   t.focusAvg = t.focusCount > 0 ? t.focusSum / t.focusCount : null
   return t
-}
-
-export function addAttemptToTotals(t: AggregatedTotals, a: QuestionAttemptRecord): void {
-  t.questions += 1
-  if (a.correct) t.correct += 1
-  else t.wrong += 1
-  t.attempts += 1
-}
-
-export function rebuildAccuracy(t: AggregatedTotals): void {
-  t.accuracy = accuracyPercentage(t.correct, t.questions)
 }
 
 /**
@@ -1119,17 +1070,6 @@ export function computeFocusStatistics(sessions: SessionRecord[]): FocusStatisti
     totalActiveMinutes: totalActive,
     totalPausedMinutes: totalPaused,
     activeRatio,
-  }
-}
-
-export function computePagesStatistics(sessions: SessionRecord[]): PagesStatistics {
-  const totalPages = sessions.reduce((acc, s) => acc + s.pagesRead, 0)
-  const activeHours = sessions.reduce((acc, s) => acc + activeMinutesOf(s), 0) / 60
-  const total = sessions.length
-  return {
-    totalPages,
-    pagesPerActiveHour: activeHours > 0 ? totalPages / activeHours : 0,
-    pagesPerSession: total > 0 ? totalPages / total : 0,
   }
 }
 
@@ -2890,11 +2830,6 @@ export function formatDurationRaw(minutes: number): string {
   if (h === 0) return `${min}min`
   if (min === 0) return `${h}h`
   return `${h}h ${String(min).padStart(2, "0")}min`
-}
-
-export function formatMinutesPct(v: number | null): string {
-  if (v === null) return "—"
-  return `${Math.round(v)}%`
 }
 
 export function formatBRDate(key: string): string {

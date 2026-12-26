@@ -396,7 +396,8 @@ export function WeeklyPlanningView({
                 const val = e.target.value
                 if (val) {
                   const parts = val.split("-")
-                  const dayNum = parts.length === 3 ? parseInt(parts[2]!, 10) : 1
+                  const dayPart = parts.length === 3 ? parts[2] : undefined
+                  const dayNum = dayPart !== undefined ? parseInt(dayPart, 10) : 1
                   setScaleConfig((prev) => ({ ...prev, anchorShiftDate: val, firstShiftDay: dayNum }))
                   if (typeof window !== "undefined") {
                     localStorage.setItem(LS_SHIFT_ANCHOR_DATE, val)

@@ -37,6 +37,12 @@ import { useGlobalStudy } from "./study-provider"
 
 type SessionPhase = "IDLE" | "ACTIVE" | "EVALUATION" | "SUMMARY"
 
+// Fase 4C: constantes no módulo — dentro do componente elas entravam
+// (ou faltavam) nas deps de useCallback/useEffect a cada render.
+const EVAL_INPUTS_KEY = "nomeia_eval_inputs"
+// Expira em 12h para nunca ressuscitar avaliação de outra sessão.
+const EVAL_INPUTS_TTL_MS = 12 * 60 * 60 * 1000
+
 interface ActiveSessionRunnerProps {
   planItem?: StudyPlanItemWithDetails
 }
@@ -83,7 +89,11 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
     changeFocusSoundVolume,
   } = useGlobalStudy()
 
-  const [phase, setPhase] = useState<SessionPhase>("IDLE")
+  const [phaseState, setPhase] = useState<SessionPhase>("IDLE")
+  // Fase 4C: sessão ativa com fase IDLE é ACTIVE por derivação no
+  // render, sem efeito sincronizando a fase.
+  const phase: SessionPhase =
+    phaseState === "IDLE" && session?.isActive ? "ACTIVE" : phaseState
   const [isReady, setIsReady] = useState(false)
   const startedRef = useRef(false)
   const sessionRef = useRef(session)
@@ -102,7 +112,6 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
   const evaluationStartedAtRef = useRef<number | null>(null)
   // G2.3 — respostas da avaliação sobrevivem a reload/crash: o timer volta
   // pelo IndexedDB, mas questions/correct/energy eram useState puro.
-  const EVAL_INPUTS_KEY = "nomeia_eval_inputs"
 
   // Salvamento
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -152,8 +161,6 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
 
   // G2.3 — persiste as respostas enquanto avalia (reload/crash no meio da
   // avaliação não perde questions/correct/energy; o timer volta sozinho).
-  // Expira em 12h para nunca ressuscitar avaliação de outra sessão.
-  const EVAL_INPUTS_TTL_MS = 12 * 60 * 60 * 1000
   useEffect(() => {
     if (phase !== "EVALUATION" || typeof window === "undefined") return
     try {
@@ -223,15 +230,9 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
       setIsReady(true)
     }, 150)
     return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Garante que se uma sessão estiver ativa, a fase vá para ACTIVE
-  useEffect(() => {
-    if (session?.isActive && phase === "IDLE") {
-      setPhase("ACTIVE")
-    }
-  }, [session?.isActive, phase])
+    // Fase 4C: deps completas — startedRef garante a execução única;
+    // se uma dep mudar antes do timer, ele só reagenda os 150ms.
+  }, [hasPlanContext, restoreEvaluationInputs, startNewSession, unminimizeSession])
 
   // Sincroniza a duração planejada caso o bloco do cronograma tenha tempo customizado (ex: pendência/replanejamento de 28min)
   useEffect(() => {
@@ -258,6 +259,24 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
 
   // Reage ao reset (feito na tela ou no widget flutuante): sessão zera e
   // volta ao estado 00:00:00, mantendo disciplina/bloco/tópico para reiniciar.
+  // Fase 4C: o reset de estado é ajuste durante o render; o efeito abaixo
+  // só limpa sistemas externos (ref/sessionStorage), sem setState.
+  // Item 11 P2: durante o salvamento a sessão é limpa pelo provider
+  // ANTES de handleSubmitEvaluation trocar para SUMMARY — sem a trava
+  // isSubmitting o reset zerava a fase para IDLE no meio do caminho e a
+  // confirmação nunca aparecia (tela em branco da auditoria). Reset
+  // manual fora de salvamento continua voltando para IDLE como antes.
+  if (
+    !session &&
+    !isSubmitting &&
+    (phaseState === "ACTIVE" || phaseState === "EVALUATION")
+  ) {
+    setQuestions(0)
+    setCorrect(0)
+    setEnergyFin(3)
+    setPhase("IDLE")
+  }
+
   useEffect(() => {
     if (!session) {
       evaluationStartedAtRef.current = null
@@ -270,31 +289,20 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
           // Sem storage: nada a limpar.
         }
       }
-      // Item 11 P2: durante o salvamento a sessão é limpa pelo provider
-      // ANTES de handleSubmitEvaluation trocar para SUMMARY — sem esta
-      // trava o efeito zerava a fase para IDLE no meio do caminho e a
-      // confirmação nunca aparecia (tela em branco da auditoria). Reset
-      // manual fora de salvamento continua voltando para IDLE como antes.
-      if (!isSubmitting && (phase === "ACTIVE" || phase === "EVALUATION")) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setQuestions(0)
-        setCorrect(0)
-        setEnergyFin(3)
-        setPhase("IDLE")
-      }
     }
-  }, [session, phase, isSubmitting])
+  }, [session])
 
   // Ao sair da página (navegação interna), minimiza para o widget flutuante
-  // sem parar o cronômetro nem perder a sessão.
+  // sem parar o cronômetro nem perder a sessão. minimizeSession é
+  // estável (useCallback no provider), então a dep completa não faz o
+  // cleanup rodar em re-render — só no unmount.
   useEffect(() => {
     return () => {
       if (sessionRef.current?.isActive) {
         minimizeSession()
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [minimizeSession])
 
   const handleFinish = useCallback(() => {
     pauseSession()
@@ -507,6 +515,17 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
   // Redesign 2.0 — hierarquia: disciplina → modo → tempo → ações →
   // informações secundárias. O estado ativo é indicado por texto + ponto de
   // cor (teal estudando / âmbar pausado), sem glow nem número gigante.
+  // Fase 4C: status sem ternários aninhados.
+  let statusDotClassName = "bg-sky-500"
+  let statusLabel = "Descanso"
+  if (isStudying) {
+    statusDotClassName = "bg-primary"
+    statusLabel = "Estudando"
+  } else if (session?.phase === "PAUSED") {
+    statusDotClassName = "bg-warning"
+    statusLabel = "Pausado"
+  }
+
   if (phase === "ACTIVE" && session) {
     return (
       <div className="max-w-xl mx-auto space-y-6">
@@ -536,11 +555,9 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
             <p className="flex items-center justify-center gap-2 text-[13px] text-muted-foreground">
               <span
                 aria-hidden
-                className={`w-1.5 h-1.5 rounded-full ${isStudying ? "bg-primary" : session.phase === "PAUSED" ? "bg-warning" : "bg-sky-500"}`}
+                className={`w-1.5 h-1.5 rounded-full ${statusDotClassName}`}
               />
-              <span className="text-foreground font-medium">
-                {isStudying ? "Estudando" : session.phase === "PAUSED" ? "Pausado" : "Descanso"}
-              </span>
+              <span className="text-foreground font-medium">{statusLabel}</span>
               {session.source === "PLAN" && <span>· Cronograma</span>}
               <span className="tabular-nums">· Planejado: {displayPlannedMin} min</span>
             </p>

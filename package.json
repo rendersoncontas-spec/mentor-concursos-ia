@@ -2,12 +2,17 @@
   "name": "mentor-concursos-ia",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=20.9",
+    "npm": ">=10"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "test": "tsx --experimental-test-module-mocks --test \"src/**/*.test.ts\"",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "test:e2e:report": "playwright show-report e2e/.report",

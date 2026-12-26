@@ -2,6 +2,7 @@ import { type SupabaseClient } from "@supabase/supabase-js"
 import { countOption, fetchAllRowsPaged } from "@/lib/parallel-pagination"
 import { readOrFlag, resolveMaybeSingle } from "@/application/dashboard/dashboard-read-outcome"
 import { type DashboardDataIssues, type DashboardSnapshot } from "@/domain/dashboard/dashboard.types"
+import { parseDailyGoalAvailableMinutes } from "@/domain/dashboard/daily-goal"
 import { getTodayStudyItems, getCycleOverviewData } from "@/application/study-plan/study-plan.service"
 import { getEditalTopicsForUser, getUserDisciplines, resolveUserDisciplineDisplay } from "@/application/disciplines/disciplines.service"
 import { getStudyHistoryForAnalytics, AnalyticsEngine } from "@/application/study-analytics/study-analytics.service"
@@ -394,7 +395,18 @@ export async function getDashboardData(supabase: SupabaseClient, userId: string)
     })
 
     return {
-      user: profile,
+      // Meta do dia: tempo configurado mora em profiles.preferences
+      // (jsonb já existente, sem migração); inválido/ausente = null.
+      user: profile
+        ? {
+            ...profile,
+            daily_goal_available_minutes: parseDailyGoalAvailableMinutes(
+              (profile.preferences as Record<string, unknown> | null)?.[
+                "dailyGoalAvailableMinutes"
+              ],
+            ),
+          }
+        : null,
       activeTarget,
       stats: {
         dailyMinutes: baseStats.dailyMinutes,

@@ -2,32 +2,33 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
-// Fase 3B (frente B) — wiring da tela de Simulados: média única rotulada
-// com acertos/questões (item 3) e desempenho por matéria somando o total
-// com o resíduo sem matéria rotulado (item 5-parcial), preservando a nota
-// ponderada/corte da fase anterior.
+// Fase 3B (frente B) — ligação da tela de Simulados com os números
+// honestos. O comportamento (média única acertos÷questões, breakdown
+// somando o total com resíduo rotulado, resíduo fora dos gargalos) já é
+// testado por comportamento em
+// src/application/simulados/fase3b-simulados-numeros.test.ts e a nota
+// ponderada em simulado-weighted.test.ts.
+//
+// Fase 4 (qualidade, 25/12/2026): removidas as travas de texto exato da
+// tela (rótulos e frases), que quebravam em ajuste de redação sem
+// proteger número nenhum. Sobrou só a ligação: a tela usa as funções
+// compartilhadas em vez de recalcular por conta própria.
 
 const view = readFileSync("src/features/simulados/components/simulados-view.tsx", "utf8")
 
-describe("fase3b — simulados-view", () => {
-  it("item 3: média de acertos mostra o numerador/denominador", () => {
-    assert.match(view, /label="Média de acertos"/)
-    assert.match(view, /\$\{stats\.totalCorrect\}\/\$\{stats\.totalQuestions\} acertos/)
-  })
-
-  it("item 5-parcial: breakdown com resíduo rotulado e soma conferindo com o total", () => {
+describe("fase3b — simulados-view (ligação mínima)", () => {
+  it("média e breakdown vêm das funções compartilhadas, não de conta local", () => {
+    assert.match(view, /computePanelStats\(/)
     assert.match(view, /buildSubjectBreakdown\(filteredAnalysisRecords\)/)
     assert.match(view, /subjectBreakdown\.undetailed/)
-    assert.match(view, /Soma do detalhamento:/)
-    assert.match(view, /não entra no ranking de matérias/)
-    // A seção aparece mesmo quando só há simulados sem detalhamento.
+  })
+
+  it("a seção por matéria aparece mesmo só com simulados sem detalhamento", () => {
     assert.match(view, /subjectAnalysis\.length > 0 \|\| subjectBreakdown\.undetailed/)
   })
 
-  it("ponderada/corte da fase anterior preservados", () => {
+  it("ponderada/corte continuam nas funções compartilhadas", () => {
     assert.match(view, /computeWeightedPanelStats/)
     assert.match(view, /computeWeightedResult/)
-    assert.match(view, /Nota ponderada:/)
-    assert.match(view, /corte/)
   })
 })

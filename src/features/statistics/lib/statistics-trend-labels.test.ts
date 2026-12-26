@@ -158,17 +158,19 @@ describe("delta dos resumos semanal/mensal reescrito com unidade", () => {
 })
 
 describe("fiação na tela", () => {
-  const view = fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "src",
-      "features",
-      "statistics",
-      "components",
-      "statistics-center-view.tsx",
-    ),
-    "utf-8",
-  )
+  // Fase 4D: view dividida (sections/format); a trava lê o conjunto.
+  const view = [
+    "statistics-center-view.tsx",
+    "statistics-center-sections.tsx",
+    "statistics-center-format.ts",
+  ]
+    .map((f) =>
+      fs.readFileSync(
+        path.join(process.cwd(), "src", "features", "statistics", "components", f),
+        "utf-8",
+      ),
+    )
+    .join("\n")
   const charts = fs.readFileSync(
     path.join(
       process.cwd(),

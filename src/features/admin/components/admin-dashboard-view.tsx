@@ -71,33 +71,51 @@ export function AdminDashboardView({
     return () => clearTimeout(handler)
   }, [searchQuery])
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await searchUsersAdminAction({
+  // Fase 4C: busca como cadeia de promessa — setState só nos callbacks
+  // assíncronos. O loading de troca de busca/página/filtro é derivado
+  // durante o render (chave da consulta mudou → carregando), e o
+  // refresh manual liga o loading no evento (loadUsers).
+  const fetchUsers = useCallback(
+    () =>
+      searchUsersAdminAction({
         query: debouncedQuery,
         page,
         limit: 12,
         roleFilter,
       })
+        .then((res) => {
+          if (res.data) {
+            setUsers(res.data.users)
+            setTotalPages(res.data.totalPages || 1)
+            setTotalUsers(res.data.total || 0)
+          } else if (res.error) {
+            toast.error(res.error)
+          }
+        })
+        .catch(() => {
+          toast.error("Erro ao consultar lista de usuários.")
+        })
+        .finally(() => {
+          setLoading(false)
+        }),
+    [debouncedQuery, page, roleFilter],
+  )
 
-      if (res.data) {
-        setUsers(res.data.users)
-        setTotalPages(res.data.totalPages || 1)
-        setTotalUsers(res.data.total || 0)
-      } else if (res.error) {
-        toast.error(res.error)
-      }
-    } catch {
-      toast.error("Erro ao consultar lista de usuários.")
-    } finally {
-      setLoading(false)
-    }
-  }, [debouncedQuery, page, roleFilter])
+  const loadUsers = useCallback(() => {
+    setLoading(true)
+    return fetchUsers()
+  }, [fetchUsers])
+
+  const queryKey = `${debouncedQuery}|${page}|${roleFilter}`
+  const [seenQueryKey, setSeenQueryKey] = useState(queryKey)
+  if (seenQueryKey !== queryKey) {
+    setSeenQueryKey(queryKey)
+    setLoading(true)
+  }
 
   useEffect(() => {
-    void loadUsers()
-  }, [loadUsers])
+    void fetchUsers()
+  }, [fetchUsers])
 
   const handleStartSupport = async () => {
     if (!targetForSupport) return
@@ -223,18 +241,21 @@ export function AdminDashboardView({
 
       {/* Lista / Tabela de Usuários */}
       <div className="bg-card rounded-lg border border-border overflow-hidden">
-        {loading && users.length === 0 ? (
+        {/* Fase 4C: blocos independentes em vez de ternário aninhado. */}
+        {loading && users.length === 0 && (
           <div className="flex flex-col items-center justify-center p-6 text-muted-foreground space-y-3">
             <RefreshCw aria-hidden className="w-5 h-5 animate-spin" />
             <p className="text-[13px]">Carregando usuários…</p>
           </div>
-        ) : users.length === 0 ? (
+        )}
+        {!loading && users.length === 0 && (
           <div className="flex flex-col items-center justify-center p-6 text-muted-foreground space-y-2 text-center">
             <AlertTriangle aria-hidden className="w-5 h-5 text-muted-foreground" />
             <p className="text-sm font-semibold text-foreground">Nenhum usuário encontrado</p>
             <p className="text-xs">Tente ajustar o termo de pesquisa ou os filtros aplicados.</p>
           </div>
-        ) : (
+        )}
+        {users.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="type-label bg-muted/50 border-b">

@@ -58,10 +58,6 @@ export function seedCache<T>(key: string, data: T, now: number = Date.now()): vo
   cacheStore.set(key, { data, timestamp: now })
 }
 
-export function invalidateCache(key: string): void {
-  cacheStore.delete(key)
-}
-
 export async function fetchWithCache<T>(
   key: string,
   fetcher: () => Promise<T>,

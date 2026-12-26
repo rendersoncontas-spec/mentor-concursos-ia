@@ -14,6 +14,8 @@ export function DashboardWidgetsSkeleton() {
     <div className="space-y-3.5" role="status" aria-label="Carregando widgets do painel">
       <div className="space-y-1.5">
         <Skeleton className="h-4 w-28" />
+        {/* Meta do dia compacta no topo do Foco de hoje. */}
+        <Skeleton className="h-28 w-full rounded-lg" />
         <Skeleton className="h-32 w-full rounded-lg" />
       </div>
 

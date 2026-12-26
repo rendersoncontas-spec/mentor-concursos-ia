@@ -115,7 +115,9 @@ describe("A. item suspenso no meio da sessão (G1.15)", () => {
     await addEditalContentToReview(client(db), USER, "EDITAL_TOPIC", "topic-2", NOW)
     const first = await startReviewSession(client(db), USER, {}, NOW)
     const headItemId = String(first.data?.card?.itemId)
-    db.rows("review_items").find((r) => r["id"] === headItemId)!["suspended_at"] = NOW
+    const headItem = db.rows("review_items").find((r) => r["id"] === headItemId)
+    assert.ok(headItem, "item da cabeça da fila existe para suspender")
+    headItem["suspended_at"] = NOW
 
     const reopened = await startReviewSession(client(db), USER, {}, LATER)
     assert.equal(reopened.error, null)

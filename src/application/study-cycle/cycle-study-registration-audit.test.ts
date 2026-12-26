@@ -14,6 +14,9 @@ import { before, beforeEach, describe, it, mock } from "node:test"
 
 import { FakePostgrest } from "@/lib/testing/fake-postgrest.ts"
 
+import type * as ActionsModule from "./study-cycle.actions.ts"
+import type * as CycleStudyRegistrationServiceModule from "./cycle-study-registration.service.ts"
+
 type Row = Record<string, unknown>
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -27,7 +30,7 @@ const H = {
   auditCalls: [] as unknown[],
   revalidated: [] as string[],
   rpcCalls: [] as Array<{ fn: string; args: unknown }>,
-  rpcHandler: (fn: string, _args: unknown): { data: unknown; error: { message: string } | null } => ({
+  rpcHandler: (_fn: string, _args: unknown): { data: unknown; error: { message: string } | null } => ({
     data: null,
     error: null,
   }),
@@ -61,8 +64,8 @@ mock.module("next/cache", {
   },
 })
 
-let actions: typeof import("./study-cycle.actions.ts")
-let service: typeof import("./cycle-study-registration.service.ts")
+let actions: typeof ActionsModule
+let service: typeof CycleStudyRegistrationServiceModule
 before(async () => {
   actions = await import("./study-cycle.actions.ts")
   service = await import("./cycle-study-registration.service.ts")

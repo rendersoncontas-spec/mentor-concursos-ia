@@ -13,7 +13,7 @@ import { getMentorAIAccess, getMentorAnalysisStore, getMentorLLMRuntime } from "
 function logMentorLLM(event: MentorLLMLogEvent) {
   // Metadados apenas (provedor, modelo, versões, duração, desfecho, tamanhos,
   // tokens). Nunca prompt, resposta, chave, e-mail ou id do aluno.
-  // eslint-disable-next-line no-console -- métrica operacional sem conteúdo, intencional
+  // Métrica operacional sem conteúdo, intencional.
   console.info(`[mentor-llm] ${JSON.stringify(event)}`)
 }
 

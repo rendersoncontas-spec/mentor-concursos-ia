@@ -175,7 +175,6 @@ describe("Fase G2.6.1 — leituras continuam sem auditContext (não geram audito
     { file: "application/study-history/study-history.actions.ts", anchor: "export async function getUserHistoryAction" },
     { file: "application/dashboard/dashboard-layout.action.ts", anchor: "export async function getDashboardLayoutAction" },
     { file: "application/study-plan/list-plans.action.ts", anchor: "export async function listPlansAction" },
-    { file: "application/study-groups/study-group.actions.ts", anchor: "export async function listMyStudyGroupsAction" },
   ]
   for (const { file, anchor } of READ_ONLY_FUNCTIONS) {
     it(`${anchor.replace("export async function ", "")} (${file}) chama getEffectiveUserId(supabase) sem segundo argumento`, () => {

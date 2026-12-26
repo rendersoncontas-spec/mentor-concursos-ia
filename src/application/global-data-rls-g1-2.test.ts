@@ -152,11 +152,6 @@ describe("G-10 — regras de simulado com allowlist server-side + CHECK", () => 
 // ---------------------------------------------------------------------------
 
 describe("G-11 — sem coluna parent_cycle_id no banco real: nada a restringir", () => {
-  it("12. migration tolera coluna ausente (pré-migration gracioso)", () => {
-    const repo = src("src/application/study-cycle/migration/cycle-migration.repository.ts")
-    assert.match(repo, /parent_cycle_id.*não existir|pré-migration/i)
-  })
-
   it("13. versões históricas: nenhum UNIQUE adicionado sobre planos (não bloquear histórico)", () => {
     const migs = [
       src("supabase/migrations/20260929_g12_integrity_checks.sql"),
@@ -304,7 +299,7 @@ describe("G-26 — import de edital atômico e idempotente", () => {
           order: () => ({ limit: async () => ({ data: [], error: null }) }),
           ilike: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
         }),
-        insert: (row: unknown) => {
+        insert: (_row: unknown) => {
           calls.push(table)
           return { select: () => ({ maybeSingle: async () => ({ data: { id: `${table}-new`, name: "x" }, error: null }) }) }
         },

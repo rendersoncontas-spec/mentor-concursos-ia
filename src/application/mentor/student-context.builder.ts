@@ -66,14 +66,6 @@ import { buildMentorInsights, buildRecommendationCandidates, computeContextQuali
  * As disciplinas chegam na identidade canônica (payload das Estatísticas, G2.13).
  */
 
-/**
- * Valores que coincidem com o padrão do banco em `profiles`. Fase 3B:
- * 100 questões/6 dias são as metas REAIS do aluno — estas constantes só
- * documentam a coincidência; buildGoals NÃO descarta mais por igualdade.
- */
-export const PROFILE_DEFAULT_WEEKLY_QUESTIONS_GOAL = 100
-export const PROFILE_DEFAULT_WEEKLY_DAYS_GOAL = 6
-
 export type MentorStatsInput = Pick<
   StatisticsCenterPayload,
   | "sessions"

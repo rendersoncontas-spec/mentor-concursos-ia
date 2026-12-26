@@ -25,7 +25,17 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
-const source = readFileSync("src/features/dashboard/components/dashboard-widget-catalog.tsx", "utf8")
+// Fase 4D (qualidade): os widgets saíram do catálogo para arquivos
+// irmãos por grupo (helpers puros em dashboard-widget-shared.ts); a
+// trava lê o conjunto inteiro com as mesmas asserções de antes.
+const source = [
+  "src/features/dashboard/components/dashboard-widget-shared.ts",
+  "src/features/dashboard/components/dashboard-widgets-tempo.tsx",
+  "src/features/dashboard/components/dashboard-widgets-questoes.tsx",
+  "src/features/dashboard/components/dashboard-widgets-materias.tsx",
+  "src/features/dashboard/components/dashboard-widget-calendario.tsx",
+  "src/features/dashboard/components/dashboard-widget-catalog.tsx"
+].map((file) => readFileSync(file, "utf8")).join("\n")
 
 function widgetBody(name: string): string {
   const start = source.indexOf(`export function ${name}(`)
@@ -96,12 +106,19 @@ describe("Fase I.9 — WidgetQuestoes não confirma um zero fabricado com o fall
     assert.match(body, /achievedDisplay = questoesUnavailable \? "—" : achieved/)
     assert.match(body, /correctDisplay = questoesUnavailable \? "—" : correct/)
     assert.match(body, /wrongDisplay = questoesUnavailable \? "—" : wrong/)
-    assert.match(body, /targetDisplay = metaUnavailable \? "indisponível" : target !== null \? target : "—"/)
+    assert.match(body, /targetDisplay = targetDisplayText\(metaUnavailable, target\)/)
+    // Fase 4D: os ramos vivem no helper puro (testado em
+    // dashboard-widget-shared.test.ts) — indisponível != sem meta.
+    assert.match(source, /if \(metaUnavailable\) return "indisponível"/)
+    assert.match(source, /if \(target !== null\) return target/)
   })
 
   it("o cabeçalho mostra 'Indisponível' distinto de 'Livre' (sem meta real) nas duas variantes de colSpan", () => {
-    const occurrences = body.match(/questoesUnavailable \|\| metaUnavailable \?/g) || []
-    assert.ok(occurrences.length >= 2, "esperado pelo menos 2 ramos condicionais no cabeçalho (colSpan 1 e outros)")
+    const occurrences =
+      body.match(/unavailable=\{questoesUnavailable \|\| metaUnavailable\}/g) || []
+    assert.ok(occurrences.length >= 2, "esperado o selo de cabeçalho nas 2 variantes (colSpan 1 e outros)")
+    assert.match(body, /function QuestoesHeaderBadge/)
+    assert.match(body, /if \(unavailable\)/)
     assert.match(body, />\s*Indisponível\s*</)
     assert.match(body, />\s*Livre\s*</)
   })
@@ -127,9 +144,13 @@ describe("Fase I.9 — WidgetMetasEstudo distingue 'sem meta configurada' de 'me
   })
 
   it("o texto usa 'indisponível' quando a leitura falhou, e '—' só para ausência real (target null)", () => {
-    assert.match(body, /hoursText = hoursUnavailable \? "indisponível" : hoursPct === null \? "—" : formatPercentPtBr\(hoursPct\)/)
-    assert.match(body, /qText = questionsUnavailable \? "indisponível" : qPct === null \? "—" : formatPercentPtBr\(qPct\)/)
-    assert.match(body, /daysText = daysUnavailable \? "indisponível" : daysPct === null \? "—" : formatPercentPtBr\(daysPct\)/)
+    assert.match(body, /hoursText = unavailablePctText\(hoursUnavailable, hoursPct\)/)
+    assert.match(body, /qText = unavailablePctText\(questionsUnavailable, qPct\)/)
+    assert.match(body, /daysText = unavailablePctText\(daysUnavailable, daysPct\)/)
+    // Fase 4D: os ramos vivem no helper puro (testado em
+    // dashboard-widget-shared.test.ts) — indisponível != sem base.
+    assert.match(source, /if \(unavailable\) return "indisponível"/)
+    assert.match(source, /if \(pct === null\) return "—"/)
   })
 
   it("as 3 linhas de progresso exibem as variáveis *Text, não o cálculo bruto de percentage", () => {

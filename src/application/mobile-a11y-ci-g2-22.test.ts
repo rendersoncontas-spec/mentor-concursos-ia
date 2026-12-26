@@ -98,21 +98,26 @@ describe("G2.22 — tema escuro e contraste", () => {
 })
 
 describe("G2.22 — workflow de CI", () => {
-  // O workflow vive em .github/workflows/ci.yml. Uma cópia idêntica fica em
-  // docs/ci/github-actions-ci.yml (a pasta .github não pôde ser gravada pela
-  // ferramenta de sincronização da G2.22 e é copiada à mão). Quando as duas
-  // existem, precisam ser iguais.
+  // Fase 4 (25/12/2026): o workflow ATIVO vive em .github/workflows/ci.yml
+  // (com lint e E2E manual). A cópia em docs/ci/github-actions-ci.yml virou
+  // registro HISTÓRICO da proposta G2.22 — não é mais idêntica nem deve ser
+  // editada esperando efeito no GitHub. Este teste trava essa verdade.
   const WORKFLOW = ".github/workflows/ci.yml"
   const TEMPLATE = "docs/ci/github-actions-ci.yml"
   const ci = existsSync(WORKFLOW) ? read(WORKFLOW) : read(TEMPLATE)
 
-  it("workflow ativo e cópia em docs/ci são idênticos", () => {
-    if (existsSync(WORKFLOW)) assert.equal(read(WORKFLOW), read(TEMPLATE))
-    else assert.ok(read(TEMPLATE).includes("name: CI"))
+  it("workflow ativo existe; cópia em docs/ci é histórica, não idêntica", () => {
+    assert.ok(existsSync(WORKFLOW), "workflow ativo .github/workflows/ci.yml ausente")
+    const historico = read(TEMPLATE)
+    assert.match(historico, /HISTÓRICO \(G2\.22\) — NÃO é o workflow ativo/)
+    assert.notEqual(read(WORKFLOW), historico)
+    // O ativo tem o que o histórico não tinha: lint no checks e E2E manual.
+    assert.match(ci, /run: npm run lint/)
+    assert.match(ci, /if: github\.event_name == 'workflow_dispatch'/)
   })
 
-  it("roda instalação reprodutível, unitários, TypeScript, build e E2E; guarda artefatos só em falha", () => {
-    for (const step of ["npm ci", "npm test", "npx tsc --noEmit", "npm run build", "npx playwright install --with-deps chromium", "npm run test:e2e"]) {
+  it("roda instalação reprodutível, lint, unitários, TypeScript, build e E2E; guarda artefatos só em falha", () => {
+    for (const step of ["npm ci", "npm run lint", "npm test", "npx tsc --noEmit", "npm run build", "npx playwright install --with-deps chromium", "npm run test:e2e"]) {
       assert.ok(ci.includes(`run: ${step}`), step)
     }
     assert.match(ci, /if: failure\(\)\s+uses: actions\/upload-artifact@v4/)

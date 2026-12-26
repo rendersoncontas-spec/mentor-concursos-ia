@@ -47,7 +47,18 @@ describe("Fase F — Dashboard", () => {
 
   it("as chaves semeadas no servidor são as mesmas usadas pelos widgets no cliente", () => {
     const cycleWidget = readSource("src/features/study-cycle/components/intelligent-cycle-widget.tsx")
-    const catalog = readSource("src/features/dashboard/components/dashboard-widget-catalog.tsx")
+    // Fase 4D: os widgets saíram do catálogo para arquivos irmãos; as
+    // chaves de cache continuam travadas no conjunto inteiro.
+    const catalog = [
+      "src/features/dashboard/components/dashboard-widget-shared.ts",
+      "src/features/dashboard/components/dashboard-widgets-tempo.tsx",
+      "src/features/dashboard/components/dashboard-widgets-questoes.tsx",
+      "src/features/dashboard/components/dashboard-widgets-materias.tsx",
+      "src/features/dashboard/components/dashboard-widget-calendario.tsx",
+      "src/features/dashboard/components/dashboard-widget-catalog.tsx"
+    ]
+      .map(readSource)
+      .join("\n")
     assert.ok(section.includes("activeCycleOverview:"))
     assert.ok(cycleWidget.includes('"activeCycleOverview"'))
     assert.ok(section.includes('"recentStudyHistory:14"'))

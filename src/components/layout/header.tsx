@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { useTheme } from "next-themes"
 import Image from "next/image"
@@ -60,7 +60,14 @@ export function AppHeader({
 }: AppHeaderProps) {
   const router = useRouter()
   const { resolvedTheme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
+  // Fase 4C: "mounted" é leitura do ambiente (cliente vs servidor), não
+  // estado sincronizado em efeito — useSyncExternalStore devolve false
+  // no snapshot do servidor e true no cliente, sem setState em efeito.
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
   const [isEditalModalOpen, setIsEditalModalOpen] = useState(false)
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false)
@@ -71,7 +78,21 @@ export function AppHeader({
   // nesta sessão (prop avatarUrl ou payload validado do evento abaixo).
   // Cache local nunca é lido/gravado — em aparelho compartilhado ele podia
   // mostrar a foto da conta anterior e ressuscitar foto após 'iniciais'.
-  const [avatarImg, setAvatarImg] = useState<string | null>(avatarUrl ?? null)
+  // Fase 4C: foto do servidor (prop) é a base; o evento avatarUpdated
+  // guarda um override chaveado pela base+usuário que o gerou. Se a prop
+  // ou o usuário mudar, o override deixa de valer sozinho (derivado no
+  // render) — sem efeito sincronizando estado e sem disable.
+  const [avatarOverride, setAvatarOverride] = useState<{
+    base: string | null
+    userId: string
+    value: string | null
+  } | null>(null)
+  const avatarImg =
+    avatarOverride &&
+    avatarOverride.base === (avatarUrl ?? null) &&
+    avatarOverride.userId === userId
+      ? avatarOverride.value
+      : (avatarUrl ?? null)
   const [failedAvatarSrc, setFailedAvatarSrc] = useState<string | null>(null)
   // Fase 3E: mesmo nome/foto das outras telas — nome padronizado da
   // fonte da sessão e foto genérica/quebrada caindo para as iniciais.
@@ -89,17 +110,11 @@ export function AppHeader({
     menuButtonRef.current.focus()
   }
 
-useEffect(() => {
-    setMounted(true)
-  }, [])
-
   useEffect(() => {
     // Apaga o cache legado (genérico, escopado e avatar_url) sem exibir nada
     // dele; a foto da sessão é exatamente a que o servidor mandou — nula
     // quando avatarType='iniciais' (o servidor já esvazia avatar_url).
     clearLegacyAvatarStorage()
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAvatarImg(avatarUrl ?? null)
 
     // Atualização vinda do modal de conta: o evento carrega no payload a URL
     // nova já validada pelo servidor (ou null ao remover/usar iniciais).
@@ -108,9 +123,12 @@ useEffect(() => {
     const handleAvatarUpdate = (event: Event) => {
       const detail = (event as CustomEvent<{ avatarUrl?: unknown }>).detail
       if (detail && "avatarUrl" in detail) {
-        setAvatarImg(
-          typeof detail.avatarUrl === "string" && detail.avatarUrl ? detail.avatarUrl : null,
-        )
+        setAvatarOverride({
+          base: avatarUrl ?? null,
+          userId,
+          value:
+            typeof detail.avatarUrl === "string" && detail.avatarUrl ? detail.avatarUrl : null,
+        })
       } else {
         router.refresh()
       }

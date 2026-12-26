@@ -76,7 +76,15 @@ describe("M3 — as leituras de revisão das Estatísticas admitem falha", () =>
 })
 
 describe("M3 — a interface mostra três estados diferentes", () => {
-  const view = read(VIEW)
+  // Fase 4D: RevisionSection mudou para statistics-center-sections.tsx;
+  // a trava lê o conjunto view+sections+format.
+  const view = [
+    VIEW,
+    "src/features/statistics/components/statistics-center-sections.tsx",
+    "src/features/statistics/components/statistics-center-format.ts",
+  ]
+    .map(read)
+    .join("\n")
   const section = view.slice(view.indexOf("function RevisionSection"))
 
   it("estado de erro: diz que não foi possível carregar, sem número algum", () => {

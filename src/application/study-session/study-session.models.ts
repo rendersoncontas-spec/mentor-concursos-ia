@@ -10,8 +10,11 @@ export interface SessionSummary {
   // Fase I.6 (M1): `igaBefore`/`igaAfter` saíram. `igaBefore` era um placeholder
   // fixo em 0 e `igaAfter` vinha do Global Score do Mentor, cujos componentes não
   // eram medidos. O resumo da sessão passa a ter só o que foi medido de verdade.
-  mentorResponse: string
-  /** Fase A2: sucesso parcial — sessão gravada, falha posterior (ciclo/mentor/revisão) como aviso, nunca erro. */
+  // 26/12/2026: `mentorResponse` saiu junto com o Mentor antigo
+  // (src/application/mentor-ai + src/domain/mentor-ai, feed heurístico
+  // @deprecated sem IA real). O Mentor atual é o mentor-llm, na tela /mentor;
+  // o resumo da sessão tem só o que foi medido.
+  /** Fase A2: sucesso parcial — sessão gravada, falha posterior (ciclo/revisão) como aviso, nunca erro. */
   warning?: string | null
 }
 

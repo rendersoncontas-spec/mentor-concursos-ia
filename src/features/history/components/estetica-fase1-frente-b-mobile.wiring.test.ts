@@ -25,9 +25,14 @@ const planningCalendar = read(
 const reviews = read("src/features/reviews/components/reviews-view.tsx")
 const biblioteca = read("src/features/biblioteca/components/biblioteca-view.tsx")
 const edital = read("src/features/edital/components/edital-accordion.tsx")
-const statistics = read(
+// Fase 4D (qualidade): helpers e subcomponentes saíram da view para
+// arquivos irmãos; a trava lê o conjunto inteiro (format + view +
+// sections) com exatamente as mesmas asserções de antes da extração.
+const statistics = [
+  "src/features/statistics/components/statistics-center-format.ts",
   "src/features/statistics/components/statistics-center-view.tsx",
-)
+  "src/features/statistics/components/statistics-center-sections.tsx"
+].map(read).join("\n")
 const ranking = read("src/features/ranking/components/ranking-view.tsx")
 const planos = read("src/features/planos/components/planos-view.tsx")
 const disciplineDetail = read(

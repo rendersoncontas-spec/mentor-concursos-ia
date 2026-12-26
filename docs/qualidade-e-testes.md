@@ -88,3 +88,87 @@ mantém contraste revisado; paleta crua com variante `dark:` manual é sinal
 de migração pendente. Exceções legítimas: cor de marca de terceiro (logo)
 e cor de dado/categoria definida pelo usuário — nesses casos, comente no
 código por que não é token.
+
+## Wiring textual congelado (ratchet, fase 4 — 25/12/2026)
+
+Teste `*.wiring.test.ts` lê o código-fonte e trava texto/classe/ligação.
+Boa parte dos existentes é justificada (sem harness de renderização, a
+garantia mora em componente/action que depende de Supabase, ou em
+migração SQL que não roda no unitário), mas wiring novo virou reflexo.
+
+- **Teto histórico: 88 arquivos** (`src/application/wiring-ratchet.test.ts`
+  lista todos). Wiring novo só entra na allowlist `NOVOS_COM_MOTIVO`, com
+  motivo próprio explicando por que comportamento (função pura, action
+  com mock) ou E2E não cobre a garantia. Sem motivo, o teste falha.
+- Wiring textual novo **precisa** do nome `*.wiring.test.ts` — é assim que
+  o ratchet enxerga. Wiring disfarçado com outro nome é proibido em
+  review; os legados sem esse nome (ex.: `sidebar-compacta.test.ts`)
+  devem ser convertidos/renomeados oportunisticamente, sem quebrar.
+- Ao converter ou remover um wiring histórico, apague a linha da
+  allowlist na mesma mudança: entrada obsoleta falha, o teto só desce.
+- Conversões da fase 4 (texto exato removido, comportamento/ligação
+  mínima no lugar): `concurso-catalog.wiring.test.ts`,
+  `fase3b-simulados-view.wiring.test.ts` e
+  `ranking-podium-avatar.wiring.test.ts` (neste, a parte SQL fica:
+  migração não é executável no unitário).
+
+## Nenhum teste órfão
+
+`src/application/test-registry.test.ts` inventaria o projeto inteiro:
+`*.test.mts`/`*.test.cts`/`*.spec.mts` em qualquer lugar, `*.test.ts`
+fora de `src/` e `*.spec.ts` fora de `e2e/specs/` falham o `npm test`
+porque nenhum runner os executa. Foi assim que o
+`admin-security-a1-3.test.mts` ficou meses sem rodar até ser renomeado
+para `.test.ts` na fase 4. Unitário novo nasce em `src/**/*.test.ts`;
+E2E novo nasce em `e2e/specs/*.spec.ts`.
+
+## Detector de órfãos e código morto
+
+`src/application/orphan-detector.test.ts` (frente C, 26/12/2026, sem
+dependência nova) roda no `npm test` e no CI e falha quando aparece:
+
+- arquivo de `src/` inalcançável a partir dos entrypoints reais (rotas e
+  metadata files do Next, proxy, instrumentation, Server Actions com
+  `"use server"`, testes, e2e, scripts e configs);
+- arquivo vivo só pelos testes (testado, mas nunca ligado no app) —
+  suporte de teste mora em `src/lib/testing/` ou entra na allowlist;
+- dependência declarada sem uso por import/config/script/CI/hook, ou
+  import de pacote não declarado (fantasma por transitividade);
+- asset de `public/` sem referência em código de produção, config ou
+  migração (teste/e2e citando não mantém vivo);
+- script manual (`scripts/`, `*.bat`, `*.ps1`, `seed-*.mjs`) sem
+  justificativa registrada no detector.
+
+Allowlist do detector é dívida visível: cada entrada tem motivo e o
+teste falha se ela ficar obsoleta — ao limpar o item, apague a linha na
+mesma mudança. `docs/**` (relatórios e `docs/sql-legado/`) e
+`supabase/migrations/` são histórico: referência em doc não mantém
+código, asset ou dependência vivos. Remover dependência é sempre
+`npm uninstall <pacote>` (package.json e package-lock juntos); editar
+só o package.json dessincroniza o lock e quebra o `npm ci` do CI.
+
+## Verificação: vigia local, CI e cadência do E2E
+
+- **Vigia local** (`iniciar-vigia.bat` → `vigia-testes.ps1`): ao detectar
+  mudança de código, espera 20 s de silêncio e roda testes, tipos, lint
+  e build, gravando em `resultado-testes-p0.txt`. É a verificação de
+  todo dia; não rode teste na mão em fase atrás de fase.
+- **CI** (`.github/workflows/ci.yml`, desde a fase 4): push/PR na `main`
+  roda lint, unitários, tipos e build com env pública fictícia — sem
+  segredo, sem deploy. Deploy continua sendo o `publicar_mentor.bat`
+  (commit + push na `main` → Vercel), só com o sim do Renderson.
+- **E2E (Playwright) não roda no vigia nem em todo push** — é pesado
+  (~9 min local). Cadência: rodar **antes de publicar mudança de
+  tela/layout** e na **revisão semanal**, local (`npm run test:e2e`) ou
+  pelo CI manual (`workflow_dispatch`, job `e2e`). Spec nova de tela
+  entra nessa cadência; detalhe em `docs/e2e-browser-testing.md`.
+  Mudança só numa tela pode rodar a spec dela antes da leva completa,
+  ex.: `npx playwright test e2e/specs/simulados.spec.ts` (cobre o
+  lançamento rápido de simulado: molde do último do aluno, qualquer
+  concurso/banca, duplo clique sem duplicar e estado sem anterior).
+  Quem edita pelo PC pareado sem terminal não roda E2E na mão: deixa a
+  spec consistente e registra que ela entra na cadência acima.
+- Node: `engines` pede `>=20.9` (exigência do Next 16) e npm `>=10`
+  (lockfile v3); o CI fixa Node 22 LTS. `packageManager` exato ficou de
+  fora de propósito: sem registrar a versão exata do npm da máquina, o
+  campo só faria o corepack baixar outra versão.

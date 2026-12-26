@@ -18,6 +18,8 @@ import { formatAccumulated } from "../../ranking/lib/ranking-engine"
 
 const PARTITION_FILES = [
   "src/features/statistics/components/statistics-center-view.tsx",
+  "src/features/statistics/components/statistics-center-format.ts",
+  "src/features/statistics/components/statistics-center-sections.tsx",
   "src/features/statistics/components/statistics-charts.tsx",
   "src/features/mentor/components/mentor-overview.tsx",
   "src/features/concursos/components/concursos-manager-view.tsx",
@@ -88,15 +90,6 @@ describe("frente C — plurais fixos removidos das telas", () => {
     assert.match(source, /pluralWord\(totalCorrect, "acerto", "acertos"\)/)
     assert.match(source, /pluralWord\(totalWrong, "erro", "erros"\)/)
     assert.match(source, /pluralWord\(totalQuestions, "questão", "questões"\)/)
-  })
-
-  it("estatísticas: tooltip de questões/páginas/sessões com plural", () => {
-    const source = readSource("src/features/statistics/components/statistics-charts.tsx")
-    assert.match(source, /pluralWord\(b\.questions, "questão", "questões"\)/)
-    assert.match(source, /pluralize\(b\.pages, "página", "páginas"\)/)
-    assert.match(source, /pluralize\(b\.sessions, "sessão", "sessões"\)/)
-    assert.doesNotMatch(source, /\$\{b\.pages\} páginas/)
-    assert.doesNotMatch(source, /\$\{b\.sessions\} sessões/)
   })
 
   it("ranking: '1 questão acumulada' e modal de perfil '1 dia/1 questão'", () => {

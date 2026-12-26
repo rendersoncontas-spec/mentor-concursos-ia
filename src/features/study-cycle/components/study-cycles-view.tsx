@@ -352,7 +352,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                 </span>
               </div>
 
-              {!loadError && cycles.length === 0 ? (
+              {!loadError && cycles.length === 0 && (
                 <Card className="border-dashed">
                   <EmptyState
                     compact
@@ -367,7 +367,8 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                     }
                   />
                 </Card>
-              ) : cycles.length > 0 ? (
+              )}
+              {cycles.length > 0 && (
                 <>
                 {/* A4 frente 3: 1 ciclo atravessa a grade e 2 dividem a
                     largura — sem célula órfã vazia ao lado. */}
@@ -407,7 +408,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                   </div>
                 )}
                 </>
-              ) : null}
+              )}
             </div>
           </div>
         )}

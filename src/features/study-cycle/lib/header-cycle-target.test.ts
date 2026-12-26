@@ -105,7 +105,8 @@ describe("header-cycle-target (botão Iniciar estudo do topo)", () => {
   })
 
   it("sem seleção manual e com ciclo ativo inicia a etapa atual (source CYCLE)", () => {
-    const target = buildHeaderCycleTarget(overview("ACTIVE", 25))!
+    const target = buildHeaderCycleTarget(overview("ACTIVE", 25))
+    assert.ok(target, "ciclo ativo com etapa atual gera alvo")
     const decision = resolveHeaderStudyStart({
       selectedId: null,
       selectedName: "",
@@ -122,7 +123,8 @@ describe("header-cycle-target (botão Iniciar estudo do topo)", () => {
   })
 
   it("seleção manual da mesma disciplina do ciclo mantém o vínculo com o ciclo", () => {
-    const target = buildHeaderCycleTarget(overview("ACTIVE", 25))!
+    const target = buildHeaderCycleTarget(overview("ACTIVE", 25))
+    assert.ok(target, "ciclo ativo com etapa atual gera alvo")
     const decision = resolveHeaderStudyStart({
       selectedId: "disc-1",
       selectedName: "Direito Constitucional",
@@ -135,7 +137,8 @@ describe("header-cycle-target (botão Iniciar estudo do topo)", () => {
   })
 
   it("seleção manual de outra disciplina inicia estudo livre, sem vínculo falso de ciclo", () => {
-    const target = buildHeaderCycleTarget(overview("ACTIVE", 25))!
+    const target = buildHeaderCycleTarget(overview("ACTIVE", 25))
+    assert.ok(target, "ciclo ativo com etapa atual gera alvo")
     const decision = resolveHeaderStudyStart({
       selectedId: "disc-2",
       selectedName: "Português",

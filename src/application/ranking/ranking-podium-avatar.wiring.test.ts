@@ -11,6 +11,12 @@ import { describe, it } from "node:test"
  * - nome pela regra do perfil público (apelido/nome/full_name);
  * - foto exibida passa por validateAvatarUrl com o id do dono;
  * - sem a migração, o fallback degrada para iniciais sem quebrar.
+ *
+ * Fase 4 (qualidade, 25/12/2026): a parte SQL continua textual de
+ * propósito — migração não é executável no teste unitário (sem banco),
+ * e é ela que decide avatar/nome no servidor. A validação da URL do
+ * avatar em si já é comportamento em avatar-validation.test.ts; aqui
+ * sobra só a ligação de que o ranking passa por ela.
  */
 const sql = fs
   .readFileSync(

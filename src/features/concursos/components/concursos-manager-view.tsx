@@ -29,6 +29,7 @@ import {
   Sparkles,
   Landmark,
   Upload,
+  ListChecks,
   Image as ImageIcon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -36,7 +37,9 @@ import { validateExamDateInput } from "@/application/concursos/exam-date-validat
 import {
   CONCURSO_CATALOG,
   FOREIGN_LANGUAGE_OPTIONS,
+  countTemplateTopics,
   getConcursoTemplate,
+  templateHasTopics,
   type ForeignLanguageChoice,
 } from "@/domain/concursos/concurso-catalog"
 import { Button } from "@/components/ui/button"
@@ -59,6 +62,7 @@ import {
   setActiveConcursoAction,
   archiveConcursoAction,
   deleteConcursoAction,
+  applyConcursoTemplateTopicsAction,
   type ConcursoData,
   type CreateConcursoInput,
 } from "@/application/concursos/concurso.action"
@@ -462,8 +466,8 @@ function ConcursoFormModal({ open, onClose, onSave, initial, isSaving }: Concurs
               </p>
               <p className="text-xs text-muted-foreground">
                 {initial?.id
-                  ? "Este concurso veio do catálogo. Trocar o idioma muda só o nome exibido da Língua Estrangeira neste concurso."
-                  : `Ao criar, ${pluralWord(template.disciplines.length, "a", "as")} ${pluralize(template.disciplines.length, "disciplina", "disciplinas")} do modelo ${pluralWord(template.disciplines.length, "nasce vinculada", "nascem vinculadas")} a este concurso, ${pluralWord(template.disciplines.length, "zerada", "zeradas")} e sem misturar com os outros concursos. Os tópicos do edital você cadastra depois em Disciplinas/Edital.`}
+                  ? "Este concurso veio do catálogo. Trocar o idioma muda só o nome exibido da Língua Estrangeira neste concurso e troca os tópicos do modelo para os do idioma novo."
+                  : `Ao criar, ${pluralWord(template.disciplines.length, "a", "as")} ${pluralize(template.disciplines.length, "disciplina", "disciplinas")} do modelo ${pluralWord(template.disciplines.length, "nasce vinculada", "nascem vinculadas")} a este concurso, ${pluralWord(template.disciplines.length, "zerada", "zeradas")} e sem misturar com os outros concursos.${templateHasTopics(template) ? ` Os ${countTemplateTopics(template, foreignLanguage)} tópicos do edital do modelo já nascem no Edital deste concurso.` : " Os tópicos do edital você cadastra depois em Disciplinas/Edital."}`}
               </p>
               <p className="text-xs text-foreground leading-relaxed">
                 {template.disciplines.join(" · ")}
@@ -574,6 +578,164 @@ function DeleteConfirmModal({ open, name, onConfirm, onCancel, isLoading }: Dele
   )
 }
 
+// ─── Aplicar tópicos de um modelo a concurso existente ────────
+
+interface ApplyTemplateTopicsDialogProps {
+  concurso: ConcursoData | null
+  onClose: () => void
+  onApply: (
+    concurso: ConcursoData,
+    templateId: string,
+    foreignLanguage: ForeignLanguageChoice,
+  ) => Promise<void>
+  isApplying: boolean
+}
+
+/**
+ * Genérico: lista os modelos do catálogo que têm tópicos cadastrados
+ * (com fonte) e aplica o escolhido a ESTE concurso, completando só o
+ * que falta — sem duplicar tópico nem apagar progresso. Serve para
+ * concurso criado pelo modelo antes dos tópicos e para concurso
+ * cadastrado manualmente.
+ */
+function ApplyTemplateTopicsDialog({
+  concurso,
+  onClose,
+  onApply,
+  isApplying,
+}: ApplyTemplateTopicsDialogProps) {
+  const templatesWithTopics = CONCURSO_CATALOG.filter(templateHasTopics)
+  const [templateId, setTemplateId] = useState<string>("")
+  const [foreignLanguage, setForeignLanguage] =
+    useState<ForeignLanguageChoice>("Inglês")
+
+  const [prevConcursoId, setPrevConcursoId] = useState<string | null>(null)
+  if ((concurso?.id ?? null) !== prevConcursoId) {
+    setPrevConcursoId(concurso?.id ?? null)
+    if (concurso) {
+      const current = getConcursoTemplate(concurso.template_id)
+      const initial =
+        current && templateHasTopics(current)
+          ? current
+          : templatesWithTopics[0]
+      setTemplateId(initial?.id ?? "")
+      setForeignLanguage(
+        concurso.foreign_language ??
+          initial?.defaultForeignLanguage ??
+          "Inglês",
+      )
+    }
+  }
+
+  const template = getConcursoTemplate(templateId)
+  const topicCount = template
+    ? countTemplateTopics(template, foreignLanguage)
+    : 0
+
+  return (
+    <Dialog
+      open={Boolean(concurso)}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isApplying) onClose()
+      }}
+    >
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-md max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-4">
+        <DialogHeader className="space-y-1 pr-8 text-left">
+          <DialogTitle>Aplicar tópicos de um modelo</DialogTitle>
+          <DialogDescription>
+            Completa as disciplinas e os tópicos do modelo em{" "}
+            <strong className="text-foreground">{concurso?.name}</strong>,
+            só com o que falta. Tópicos que você já tem, estatísticas e
+            marcações de progresso não são apagados nem duplicados.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="apply-template-select"
+            className="type-label font-semibold tracking-wider"
+          >
+            Modelo do catálogo
+          </label>
+          <select
+            id="apply-template-select"
+            value={templateId}
+            onChange={(e) => setTemplateId(e.target.value)}
+            className="w-full px-3 py-2.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+          >
+            {templatesWithTopics.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name} · {option.sourceLabel}
+              </option>
+            ))}
+          </select>
+          {template?.topicsSource && (
+            <p className="text-xs text-muted-foreground">
+              Fonte dos tópicos: {template.topicsSource.label}.{" "}
+              {pluralize(topicCount, "tópico", "tópicos")} em{" "}
+              {pluralize(template.disciplines.length, "disciplina", "disciplinas")}.
+            </p>
+          )}
+        </div>
+
+        {template?.foreignLanguageDiscipline && (
+          <div className="space-y-1.5">
+            <span className="type-label font-semibold tracking-wider">
+              Língua Estrangeira (uma disciplina só)
+            </span>
+            <div className="flex gap-2">
+              {FOREIGN_LANGUAGE_OPTIONS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={foreignLanguage === option}
+                  onClick={() => setForeignLanguage(option)}
+                  className={cn(
+                    "flex-1 py-2 text-sm font-semibold rounded-lg border transition-colors",
+                    foreignLanguage === option
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border text-muted-foreground hover:bg-muted",
+                  )}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <DialogFooter className="flex-row gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isApplying}
+            className="flex-1 py-2.5 text-sm font-semibold rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          <Button
+            type="button"
+            disabled={isApplying || !concurso || !template}
+            onClick={() => {
+              if (concurso && template) {
+                void onApply(concurso, template.id, foreignLanguage)
+              }
+            }}
+            className="flex-1 gap-2"
+          >
+            {isApplying ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ListChecks className="h-4 w-4" />
+            )}
+            {isApplying ? "Aplicando..." : "Aplicar tópicos"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 // ─── Concurso Card ────────────────────────────────────────────
 
 interface ConcursoCardProps {
@@ -584,9 +746,10 @@ interface ConcursoCardProps {
   onArchive: (id: string, name: string) => void
   onDelete: (id: string, name: string) => void
   onViewEdital: () => void
+  onApplyTemplateTopics: (c: ConcursoData) => void
 }
 
-function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, onDelete, onViewEdital }: ConcursoCardProps) {
+function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, onDelete, onViewEdital, onApplyTemplateTopics }: ConcursoCardProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   let statusBadge: { label: string; className: string }
@@ -693,7 +856,7 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-              <div role="menu" className="absolute right-0 top-9 z-50 w-48 bg-popover border border-border rounded-lg shadow-lg p-1">
+              <div role="menu" className="absolute right-0 top-9 z-50 w-60 bg-popover border border-border rounded-lg shadow-lg p-1">
                 <button
                   type="button"
                   role="menuitem"
@@ -710,6 +873,16 @@ function ConcursoCard({ concurso, onEdit, onDuplicate, onActivate, onArchive, on
                 >
                   <Copy className="h-3.5 w-3.5 text-muted-foreground" /> Duplicar
                 </button>
+                {CONCURSO_CATALOG.some(templateHasTopics) && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setMenuOpen(false); onApplyTemplateTopics(concurso) }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 text-[13px] text-foreground rounded-md hover:bg-muted transition-colors"
+                  >
+                    <ListChecks className="h-3.5 w-3.5 text-muted-foreground" /> Aplicar tópicos de um modelo
+                  </button>
+                )}
                 {!concurso.is_active && (
                   <button
                     type="button"
@@ -796,6 +969,10 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
 
+  // Aplicar tópicos de um modelo a concurso existente
+  const [applyTopicsTarget, setApplyTopicsTarget] = useState<ConcursoData | null>(null)
+  const [isApplyingTopics, setIsApplyingTopics] = useState(false)
+
   // Recarregar lista do servidor
   const refreshList = useCallback(() => {
     startTransition(async () => {
@@ -826,7 +1003,8 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
 
       if (editingConcurso?.id) {
         res = await withTimeout(updateConcursoAction(editingConcurso.id, data))
-        if (res.success) toast.success("Concurso atualizado com sucesso!")
+        if (res.success && res.warning) toast.warning(res.warning)
+        else if (res.success) toast.success("Concurso atualizado com sucesso!")
       } else {
         res = await withTimeout(createConcursoAction(data))
         if (res.success && res.warning) toast.warning(res.warning)
@@ -856,7 +1034,8 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
   const handleDuplicate = async (id: string, name: string) => {
     const res = await duplicateConcursoAction(id)
     if (res.success) {
-      toast.success(`"${name}" duplicado com sucesso!`)
+      if (res.warning) toast.warning(res.warning)
+      else toast.success(`"${name}" duplicado com sucesso!`)
       refreshList()
     } else {
       toast.error(res.error || "Erro ao duplicar.")
@@ -871,6 +1050,36 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
       router.refresh()
     } else {
       toast.error(res.error || "Erro ao ativar concurso.")
+    }
+  }
+
+const handleApplyTemplateTopics = async (
+    concurso: ConcursoData,
+    templateId: string,
+    foreignLanguage: ForeignLanguageChoice,
+  ) => {
+    setIsApplyingTopics(true)
+    try {
+      const res = await applyConcursoTemplateTopicsAction(concurso.id, {
+        template_id: templateId,
+        foreign_language: foreignLanguage,
+      })
+      if (res.success) {
+        const added = res.added ?? 0
+        toast.success(
+          added > 0
+            ? `${pluralize(added, "tópico aplicado", "tópicos aplicados")} em "${concurso.name}". Seu progresso foi mantido.`
+            : `"${concurso.name}" já tinha todos os tópicos do modelo. Nada foi duplicado.`,
+        )
+        if (res.warning) toast.warning(res.warning)
+        setApplyTopicsTarget(null)
+        refreshList()
+        router.refresh()
+      } else {
+        toast.error(res.error || "Erro ao aplicar os tópicos do modelo.")
+      }
+    } finally {
+      setIsApplyingTopics(false)
     }
   }
 
@@ -955,6 +1164,7 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
                 onArchive={handleArchive}
                 onDelete={(id, name) => setDeleteTarget({ id, name })}
                 onViewEdital={() => router.push("/edital")}
+                onApplyTemplateTopics={setApplyTopicsTarget}
               />
             ))}
           </div>
@@ -981,6 +1191,7 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
                 onArchive={handleArchive}
                 onDelete={(id, name) => setDeleteTarget({ id, name })}
                 onViewEdital={() => router.push("/edital")}
+                onApplyTemplateTopics={setApplyTopicsTarget}
               />
             ))}
           </div>
@@ -992,7 +1203,7 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
         <div>
           <h3 className="text-[13px] font-semibold text-foreground">Catálogo de concursos</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Comece de um modelo com as disciplinas do edital já vinculadas, sem misturar com os seus outros concursos.
+            Comece de um modelo com as disciplinas (e os tópicos, quando o modelo traz) do edital já vinculados, sem misturar com os seus outros concursos.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -1019,9 +1230,17 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
                   </p>
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground leading-relaxed lg:flex-1">
-                {pluralize(template.disciplines.length, "disciplina", "disciplinas")}: {template.disciplines.join(" · ")}
-              </p>
+              <div className="lg:flex-1">
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {pluralize(template.disciplines.length, "disciplina", "disciplinas")}: {template.disciplines.join(" · ")}
+                </p>
+                {templateHasTopics(template) && (
+                  <p className="text-xs text-muted-foreground leading-relaxed mt-1">
+                    {pluralize(countTemplateTopics(template, template.defaultForeignLanguage ?? null), "tópico do edital", "tópicos do edital")} já vêm no modelo
+                    {template.topicsSource ? ` (${template.topicsSource.label})` : ""}.
+                  </p>
+                )}
+              </div>
               <Button
                 size="sm"
                 className={`mt-auto w-full shrink-0 sm:w-auto sm:self-start ${
@@ -1063,6 +1282,13 @@ export function ConcursosManagerView({ initialConcursos }: ConcursosManagerViewP
         onSave={handleSave}
         initial={editingConcurso ?? {}}
         isSaving={isSaving}
+      />
+
+      <ApplyTemplateTopicsDialog
+        concurso={applyTopicsTarget}
+        onClose={() => setApplyTopicsTarget(null)}
+        onApply={handleApplyTemplateTopics}
+        isApplying={isApplyingTopics}
       />
 
       <DeleteConfirmModal

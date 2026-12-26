@@ -1,4 +1,4 @@
-// Aplica docs/topic-catalog.sql no banco usando DATABASE_URL do .env.local
+// Aplica docs/sql-legado/topic-catalog.sql no banco usando DATABASE_URL do .env.local
 // Uso: node scripts/apply-topic-catalog.mjs
 import { readFileSync } from "node:fs"
 import { join, dirname } from "node:path"
@@ -14,7 +14,7 @@ function readEnv(key) {
   return line.slice(key.length + 1).replace(/^"|"$/g, "").trim()
 }
 
-const sql = readFileSync(join(root, "docs", "topic-catalog.sql"), "utf8")
+const sql = readFileSync(join(root, "docs", "sql-legado", "topic-catalog.sql"), "utf8")
 const client = new pg.Client({ connectionString: readEnv("DATABASE_URL") })
 
 try {

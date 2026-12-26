@@ -6,7 +6,6 @@ import { useState } from "react"
 import { Inbox, Minus, TrendingDown, TrendingUp } from "lucide-react"
 
 import {
-  type DailyBucket,
   formatBRDate,
   formatSmartDate,
   weekdayOfKey,
@@ -15,7 +14,7 @@ import {
   comparisonDeltaLabel,
   type ComparisonUnit,
 } from "@/features/statistics/lib/statistics-trend-labels"
-import { pluralize, pluralWord } from "@/lib/plural"
+import { pluralize } from "@/lib/plural"
 
 // ─── Card de seção ──────────────────────────────────────────────────────────
 
@@ -333,12 +332,13 @@ export function HeatmapCalendar({
                         setFocusedDate(d)
                       }}
                       onKeyDown={(e) => {
-                        const delta =
-                          e.key === "ArrowDown" ? 1
-                          : e.key === "ArrowUp" ? -1
-                          : e.key === "ArrowRight" ? 7
-                          : e.key === "ArrowLeft" ? -7
-                          : 0
+                        const deltaByKey: Record<string, number> = {
+                          ArrowDown: 1,
+                          ArrowUp: -1,
+                          ArrowRight: 7,
+                          ArrowLeft: -7,
+                        }
+                        const delta = deltaByKey[e.key] ?? 0
                         if (delta === 0) return
                         e.preventDefault()
                         const idx = cells.findIndex((c) => c.date === d)
@@ -367,19 +367,6 @@ export function HeatmapCalendar({
       </p>
     </div>
   )
-}
-
-// ─── Texto de resumo para tooltips dos buckets ──────────────────────────────
-
-export function bucketTooltipText(b: DailyBucket | undefined): string {
-  if (!b) return ""
-  const parts: string[] = []
-  if (b.minutes > 0) parts.push(`${Math.round(b.minutes)}min`)
-  if (b.questions > 0)
-    parts.push(`${b.correct}/${b.questions} ${pluralWord(b.questions, "questão", "questões")}`)
-  if (b.pages > 0) parts.push(pluralize(b.pages, "página", "páginas"))
-  if (b.sessions > 0) parts.push(pluralize(b.sessions, "sessão", "sessões"))
-  return parts.join(" · ")
 }
 
 export { MONTH_NAMES }

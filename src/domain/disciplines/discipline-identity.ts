@@ -140,13 +140,6 @@ export function canonicalIdOf(identity: DisciplineIdentitySnapshot | null | unde
   return identity?.canonicalOf[id] ?? id
 }
 
-export function canonicalIdOrNull(
-  identity: DisciplineIdentitySnapshot | null | undefined,
-  id: string | null | undefined,
-): string | null {
-  return id ? canonicalIdOf(identity, id) : null
-}
-
 export function identityDisplayName(
   identity: DisciplineIdentitySnapshot | null | undefined,
   id: string,

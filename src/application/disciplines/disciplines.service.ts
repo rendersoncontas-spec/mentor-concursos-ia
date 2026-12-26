@@ -33,18 +33,6 @@ import {
   type UserDisciplineWithDetails,
 } from "@/domain/disciplines/disciplines.types"
 
-// Busca todos os concursos ativos para o Combobox do Onboarding
-export async function getGlobalExams(supabase: SupabaseClient): Promise<Exam[]> {
-  const { data, error } = await supabase.from("exams").select("*").eq("active", true).order("name")
-
-  if (error) {
-    console.error("Error fetching exams:", error)
-    return []
-  }
-
-  return data as Exam[]
-}
-
 // Busca as disciplinas vinculadas a um concurso específico (via exam_disciplines)
 export async function getExamDisciplines(
   supabase: SupabaseClient,
@@ -546,15 +534,6 @@ export interface DisciplinesPageData {
     status: DisciplineStatus
     area: string | null
   }[]
-}
-
-/**
- * Tópicos estudados de uma disciplina = total de tópicos do edital × domínio
- * (mastery_level 0-100). Regra única, usada pela página Disciplinas e pela
- * cobertura do edital das Conquistas (Fase H).
- */
-export function topicsStudiedFromMastery(topicsTotal: number, masteryLevel: number | null | undefined): number {
-  return topicsTotal > 0 ? Math.round((topicsTotal * (masteryLevel ?? 0)) / 100) : 0
 }
 
 /**

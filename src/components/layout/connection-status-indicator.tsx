@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 
 import { AlertCircle, RefreshCw, Wifi, WifiOff } from "lucide-react"
 
@@ -30,13 +30,24 @@ const STATUS_CONFIG: Record<
   },
 }
 
-export function ConnectionStatusIndicator() {
-  const [status, setStatus] = useState<ConnectionStatus>(() => connectionState.get())
+// Fase 4C (qualidade): o status é uma store externa (connectionState) —
+// useSyncExternalStore assina e lê o snapshot sem setState em efeito.
+// getServerSnapshot devolve o mesmo get(): no servidor ele já retorna
+// ONLINE (nunca bloqueia o render), então hidratação não diverge.
+function subscribeConnection(onStoreChange: () => void) {
+  return connectionState.subscribe(onStoreChange)
+}
 
-  useEffect(() => {
-    setStatus(connectionState.get())
-    return connectionState.subscribe(setStatus)
-  }, [])
+function getConnectionSnapshot(): ConnectionStatus {
+  return connectionState.get()
+}
+
+export function ConnectionStatusIndicator() {
+  const status = useSyncExternalStore(
+    subscribeConnection,
+    getConnectionSnapshot,
+    getConnectionSnapshot,
+  )
 
   const { label, Icon, className, spin } = STATUS_CONFIG[status]
 

@@ -69,7 +69,7 @@ describe("S1.3 goalSource no card de metas", () => {
   it("5 ausência de plano → sem fonte (hasPlan false)", () => {
     const r = computePlanning(null, [], new Date("2026-08-27T12:00:00Z"), "America/Sao_Paulo", 0)
     assert.equal(r.hasPlan, false)
-    assert.ok(r.weeklyTargetSource == null)
+    assert.ok(r.weeklyTargetSource === null || r.weeklyTargetSource === undefined)
   })
 
   it("6 erro do profile não fabrica fonte (fetchActivePlan retorna null antes)", () => {

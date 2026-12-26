@@ -316,7 +316,17 @@ describe("wiring", () => {
   })
 
   it("Estudos de Hoje: alinha o id e não mexe no componente do plano", () => {
-    const widget = read("src/features/dashboard/components/dashboard-widget-catalog.tsx")
+    // Fase 4D: widgets divididos em arquivos irmãos; a trava lê o conjunto.
+    const widget = [
+      "dashboard-widget-catalog.tsx",
+      "dashboard-widgets-tempo.tsx",
+      "dashboard-widgets-questoes.tsx",
+      "dashboard-widgets-materias.tsx",
+      "dashboard-widget-calendario.tsx",
+      "dashboard-widget-shared.ts",
+    ]
+      .map((f) => read(`src/features/dashboard/components/${f}`))
+      .join("\n")
     assert.match(widget, /alignHistoryToBlocks\(history \?\? \[\], cycleBlocks\.map\(\(b\) => b\.disciplineId\), snapshot\?\.disciplineIdentity\)/)
     assert.match(widget, /history=\{alignedHistory\}/)
     const plan = read("src/features/planejamento/components/daily-planning-view.tsx")

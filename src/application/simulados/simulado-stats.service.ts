@@ -508,8 +508,8 @@ export function computePanelStats(input: SimuladoRecord[]): SimuladoPanelStats {
   const worstAccuracy = accuracies.length > 0 ? Math.min(...accuracies) : null
   const firstAccuracy = accuracies.length > 0 ? (accuracies[0] as number) : null
 
-  const lastRecord = records[totalSimulados - 1]!
-  const lastAccuracy = lastRecord.accuracy ?? null
+  const lastRecord = records[totalSimulados - 1]
+  const lastAccuracy = lastRecord?.accuracy ?? null
 
   const last5 = records.slice(-5)
   const last5SumQ = last5.reduce((acc, r) => acc + r.totalQuestions, 0)
@@ -743,11 +743,13 @@ export function findDecliningSubjects(
     const recent = history.slice(-window).map((h) => h.accuracy as number)
     // Queda consistente: cada registro mais recente pior que o anterior
     let declining = true
-    for (let i = 1; i < recent.length; i++) {
-      if (recent[i]! >= recent[i - 1]!) {
+    let previousAccuracy: number | undefined
+    for (const accuracy of recent) {
+      if (previousAccuracy !== undefined && accuracy >= previousAccuracy) {
         declining = false
         break
       }
+      previousAccuracy = accuracy
     }
     return declining
   })
@@ -838,8 +840,10 @@ export function compareSimulados(
     const s = secondByName.get(name) ?? null
     const fAcc = f ? f.accuracy : null
     const sAcc = s ? s.accuracy : null
+    const subject = f ?? s
+    if (!subject) continue
     subjects.push({
-      disciplineName: (f ?? s)!.disciplineName,
+      disciplineName: subject.disciplineName,
       firstAccuracy: fAcc,
       secondAccuracy: sAcc,
       deltaPp:

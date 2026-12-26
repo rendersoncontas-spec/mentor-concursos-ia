@@ -76,7 +76,6 @@ const FIXED_ACTIONS = [
   "src/application/achievements/achievements.action.ts",
   "src/application/testing/homologation.actions.ts",
   "src/application/study-plan/get-header-plan-overview.action.ts",
-  "src/application/study-session/get-study-discipline-suggestions.action.ts",
   "src/application/study-session/get-disciplines.action.ts",
 ]
 

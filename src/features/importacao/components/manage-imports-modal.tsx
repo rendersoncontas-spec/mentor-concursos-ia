@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react"
 
+import { useRouter } from "next/navigation"
+
 import { AlertTriangle, Database, Eye, Loader2, Trash2 } from "lucide-react"
 import { Upload } from "lucide-react"
 import { toast } from "sonner"
@@ -35,6 +37,7 @@ export function ManageImportsModal({
   onChanged,
   onImportClick,
 }: ManageImportsModalProps) {
+  const router = useRouter()
   const [imports, setImports] = useState<ImportBatchItem[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -188,7 +191,7 @@ export function ManageImportsModal({
                         size="sm"
                         className="text-xs font-semibold gap-1 h-7"
                         onClick={() => {
-                          window.location.assign(`/dashboard/history?import=${item.id}`)
+                          router.push(`/dashboard/history?import=${item.id}`)
                         }}
                       >
                         <Eye className="h-3 w-3" />

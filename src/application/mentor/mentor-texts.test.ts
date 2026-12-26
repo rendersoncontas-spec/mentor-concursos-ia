@@ -99,7 +99,17 @@ describe("textos do Mentor — progresso no edital sem misturar métricas", () =
   })
 
   it("cartão Progresso no edital: denominador é total de tópicos, rótulo 'tópicos'", () => {
-    const src = readFileSync("src/features/dashboard/components/dashboard-widget-catalog.tsx", "utf8")
+    // Fase 4D: widgets divididos em arquivos irmãos; a trava lê o conjunto.
+    const src = [
+      "dashboard-widget-catalog.tsx",
+      "dashboard-widgets-tempo.tsx",
+      "dashboard-widgets-questoes.tsx",
+      "dashboard-widgets-materias.tsx",
+      "dashboard-widget-calendario.tsx",
+      "dashboard-widget-shared.ts",
+    ]
+      .map((f) => readFileSync(`src/features/dashboard/components/${f}`, "utf8"))
+      .join("\n")
     assert.match(src, /const total = completed \+ \(snapshot\?\.stats\?\.pendingTopics \?\? 0\)/)
     assert.match(src, /pluralWord\(total, "tópico", "tópicos"\)/)
   })

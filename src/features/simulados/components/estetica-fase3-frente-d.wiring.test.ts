@@ -6,7 +6,7 @@ import test from "node:test"
 /**
  * Fase 3 da estética — Frente D (conquistas, simulados, subscription,
  * profile, study-session, study-plan, importacao, topic-catalog,
- * onboarding, auth, mentor-ai): plurais com contagem 1, decimais pt-BR,
+ * onboarding, auth): plurais com contagem 1, decimais pt-BR,
  * piso de fonte (11px metadado / 12px conteúdo), title em truncate e
  * redução de vazios grandes. Padrão wiring: lê a fonte e trava o texto.
  */
@@ -22,7 +22,6 @@ const performance = readSource("src/features/simulados/components/study-performa
 const postSave = readSource("src/features/study-session/lib/post-save-confirmation.ts")
 const importModal = readSource("src/features/importacao/components/import-history-modal.tsx")
 const onboarding = readSource("src/features/onboarding/components/onboarding-wizard.tsx")
-const mentorFeed = readSource("src/features/mentor-ai/components/mentor-feed.tsx")
 const studyPlanWeek = readSource("src/features/study-plan/components/study-plan-week.tsx")
 
 test("conquistas: Falta 1 dia / Faltam 2 dias (verbo e substantivo concordam)", () => {
@@ -107,7 +106,8 @@ test("piso de fonte: nenhum texto abaixo de 11px na partição da Frente D", () 
     "topic-catalog",
     "onboarding",
     "auth",
-    "mentor-ai",
+    // "mentor-ai" saiu da partição em 26/12/2026: a pasta vazia
+    // src/features/mentor-ai foi removida com o Mentor antigo.
   ]
   const tinyClass = "text-[" + "10px]"
   const tinyStyle = "fontSize: " + "10"
@@ -137,9 +137,7 @@ test("truncate com title onde o nome some no mobile", () => {
   assert.ok(importModal.includes("title={subject.name}"))
 })
 
-test("vazios reduzidos sem baixar dos tokens: mentor e importação", () => {
-  assert.ok(mentorFeed.includes('className="space-y-8"'))
-  assert.ok(!mentorFeed.includes('className="space-y-12"'))
+test("vazios reduzidos sem baixar dos tokens: importação e conquistas", () => {
   assert.ok(importModal.includes("py-8 flex flex-col items-center justify-center gap-3"))
   // Fase 2 (conquistas): o vazio usa o EmptyState do projeto (que já traz
   // o respiro padrão), sem bloco solto com py-12 na tela.

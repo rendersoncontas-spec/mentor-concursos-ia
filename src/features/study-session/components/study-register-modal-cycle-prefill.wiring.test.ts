@@ -84,12 +84,12 @@ describe("StudyRegisterModal: pré-preenchimento da disciplina ao abrir a Centra
 
   it('ramo "create" (Central para sessão nova/já ativa) usa a sessão ativa como fonte preferencial de disciplina, não só a prop initialDisciplineId', () => {
     assert.ok(
-      /hasActiveSessionDiscipline\s*=\s*Boolean\(session\?\.isActive\s*&&\s*session\.disciplineId\)/.test(branch),
-      "deve existir uma checagem explícita de sessão ativa com disciplineId (session?.isActive && session.disciplineId)",
+      /hasActiveSessionDiscipline\s*=\s*Boolean\(sessionIsActive\s*&&\s*sessionDisciplineId\)/.test(branch),
+      "deve existir uma checagem explícita de sessão ativa com disciplineId (primitivos sessionIsActive && sessionDisciplineId, Fase 4C)",
     )
     assert.ok(
-      /resolvedDisciplineId\s*=\s*hasActiveSessionDiscipline[\s\S]*?session!\.disciplineId/.test(branch),
-      "quando há sessão ativa com disciplina, resolvedDisciplineId deve vir de session.disciplineId (fonte preferencial = id, não apenas o nome)",
+      /resolvedDisciplineId\s*=\s*hasActiveSessionDiscipline[\s\S]*?sessionDisciplineId \?\? ""/.test(branch),
+      "quando há sessão ativa com disciplina, resolvedDisciplineId deve vir do id da sessão (fonte preferencial = id, não apenas o nome; sem non-null assertion, Fase 4C)",
     )
     assert.ok(
       branch.includes("discipline_id: resolvedDisciplineId,"),
@@ -122,8 +122,8 @@ describe("StudyRegisterModal: pré-preenchimento da disciplina ao abrir a Centra
 
   it("tópico nunca é inventado: só pré-seleciona se a sessão ativa já tiver um; senão fica vazio", () => {
     assert.ok(
-      /resolvedTopicName\s*=\s*\(session\?\.isActive\s*&&\s*session\.topicName\)\s*\|\|\s*""/.test(branch),
-      "resolvedTopicName deve vir de session.topicName quando a sessão está ativa, e ser \"\" caso contrário — nunca um valor inventado",
+      /resolvedTopicName\s*=\s*\(sessionIsActive\s*&&\s*sessionTopicName\)\s*\|\|\s*""/.test(branch),
+      "resolvedTopicName deve vir do topicName da sessão quando ela está ativa (primitivos, Fase 4C), e ser \"\" caso contrário — nunca um valor inventado",
     )
     assert.ok(branch.includes("topic_name: resolvedTopicName,"), "form.reset() deve usar topic_name: resolvedTopicName")
   })

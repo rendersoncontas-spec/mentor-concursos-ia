@@ -11,6 +11,8 @@ import { before, beforeEach, describe, it, mock } from "node:test"
 
 import { FakePostgrest } from "@/lib/testing/fake-postgrest.ts"
 
+import type * as ActionsModule from "./study-cycle.actions.ts"
+
 type Row = Record<string, unknown>
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -38,7 +40,7 @@ mock.module("@/application/admin/auth-guard", {
 mock.module("next/cache", { namedExports: { revalidatePath: () => {} } })
 mock.module("@sentry/nextjs", { namedExports: { captureException: () => {} } })
 
-let actions: typeof import("./study-cycle.actions.ts")
+let actions: typeof ActionsModule
 before(async () => {
   actions = await import("./study-cycle.actions.ts")
 })

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import {
   ArrowDown,
@@ -53,28 +53,32 @@ const DIFFICULTY_OPTIONS: { value: CycleItemDifficulty; label: string; color: st
   { value: "DIFICIL", label: "Difícil", color: "text-rose-600 dark:text-rose-400" },
 ]
 
-export function EditCycleModal({
+// Fase 4C: remount por abertura+ciclo (key) em vez de preencher o
+// formulário com setState em efeito — reabrir nasce com os dados do
+// ciclo e sem busca anterior; trocar o ciclo com o modal aberto também
+// reconstrói a partir do overview novo.
+export function EditCycleModal(props: EditCycleModalProps) {
+  return (
+    <EditCycleModalContent
+      key={props.open ? `aberto-${props.overview?.cycle.id ?? "sem-ciclo"}` : "fechado"}
+      {...props}
+    />
+  )
+}
+
+function EditCycleModalContent({
   open,
   onOpenChange,
   overview,
   availableDisciplines = [],
   onComplete,
 }: EditCycleModalProps) {
-  const [cycleName, setCycleName] = useState("")
-  const [contestName, setContestName] = useState("")
-  const [editalName, setEditalName] = useState("")
-  const [items, setItems] = useState<EditItem[]>([])
-  const [searchTerm, setSearchTerm] = useState("")
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
-  useEffect(() => {
-    if (open && overview) {
-      setCycleName(overview.cycle.name)
-      setContestName(overview.cycle.contest_name || "")
-      setEditalName(overview.cycle.edital_name || "")
-      setSearchTerm("")
-      setItems(
-        overview.items.map((i) => ({
+  const [cycleName, setCycleName] = useState(overview?.cycle.name ?? "")
+  const [contestName, setContestName] = useState(overview?.cycle.contest_name || "")
+  const [editalName, setEditalName] = useState(overview?.cycle.edital_name || "")
+  const [items, setItems] = useState<EditItem[]>(() =>
+    overview
+      ? overview.items.map((i) => ({
           id: i.itemId,
           disciplineId: i.disciplineId,
           disciplineName: i.disciplineName,
@@ -82,9 +86,10 @@ export function EditCycleModal({
           difficulty: normalizeDifficulty(i.difficulty),
           plannedMinutes: i.plannedMinutes,
         }))
-      )
-    }
-  }, [open, overview])
+      : [],
+  )
+  const [searchTerm, setSearchTerm] = useState("")
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleMoveUp = useCallback((index: number) => {
     if (index <= 0) return

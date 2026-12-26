@@ -23,6 +23,7 @@ import {
   SIMULADO_SOURCES,
   wrongsOf,
 } from "@/application/simulados/simulado-stats.service"
+import type { SimuladoQuickTemplate } from "@/application/simulados/simulado-quick-template"
 import type { SimuladoRecord, SimuladoRecordInput, SimuladoRecordSource } from "@/domain/simulados/types"
 import { DisciplineSelector } from "@/components/shared/discipline-selector"
 import { useSimuladosActions } from "@/features/simulados/simulados-actions"
@@ -59,8 +60,24 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   editing?: SimuladoRecord | null
+  /** Lançamento rápido: estrutura do último simulado do aluno (sem resultado). */
+  template?: SimuladoQuickTemplate | null
   onSaved: () => void
 }
+
+const EXAM_BOARD_OPTIONS = [
+  { value: "CEBRASPE", label: "CEBRASPE" },
+  { value: "FCC", label: "FCC" },
+  { value: "FGV", label: "FGV" },
+  { value: "VUNESP", label: "VUNESP" },
+  { value: "FUMARC", label: "FUMARC" },
+  { value: "FUNDEP", label: "FUNDEP" },
+  { value: "IBFC", label: "IBFC" },
+  { value: "Instituto AOCP", label: "Instituto AOCP" },
+  { value: "CETAP", label: "CETAP" },
+  { value: "Consulplan", label: "Consulplan" },
+  { value: "OUTRO", label: "Outra banca..." },
+]
 
 function parseDurationToSeconds(text: string): number | null {
   const t = text.trim()
@@ -127,110 +144,127 @@ function newRequestId(): string | undefined {
   }
 }
 
-export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Props) {
+// Fase 4C: remount por abertura+registro (key) em vez de preencher o
+// formulário com setState em efeito — reabrir nasce limpo (ou com os
+// dados do registro em edição) e trocar o registro com o modal aberto
+// também reconstrói. O efeito interno só busca as disciplinas.
+export function SimuladoRecordModal(props: Props) {
+  return (
+    <SimuladoRecordModalContent
+      key={props.open ? `aberto-${props.editing?.id ?? (props.template ? "rapido" : "novo")}` : "fechado"}
+      {...props}
+    />
+  )
+}
+
+function SimuladoRecordModalContent({ open, onOpenChange, editing, template, onSaved }: Props) {
   const actions = useSimuladosActions()
-  const [name, setName] = useState("")
-  const [examName, setExamName] = useState("")
-  const [roleName, setRoleName] = useState("")
+  // Rápido só vale para registro novo; edição sempre manda nos dados.
+  const quick = editing ? null : (template ?? null)
+  // Banca gravada fora da lista (personalizada) volta como "Outra banca".
+  const rawExamBoard = editing?.exam_board || quick?.examBoard || ""
+  const rawExamBoardCustom = editing?.exam_board_custom || quick?.examBoardCustom || ""
+  const knownExamBoard = EXAM_BOARD_OPTIONS.some((opt) => opt.value === rawExamBoard)
+  const [name, setName] = useState(editing?.name ?? quick?.name ?? "")
+  const [examName, setExamName] = useState(editing?.examName || quick?.examName || "")
+  const [roleName, setRoleName] = useState(editing?.roleName || quick?.roleName || "")
   // G2.10: "hoje" em São Paulo — toISOString() é UTC e, depois das 21h, sugeria a data de amanhã.
-  const [simuladoDate, setSimuladoDate] = useState(() => todayKeyInSaoPaulo())
-  const [requestId, setRequestId] = useState<string | undefined>(undefined)
-  const [source, setSource] = useState<SimuladoRecordSource>("TEC")
-  const [sourceCustom, setSourceCustom] = useState("")
-  const [timeText, setTimeText] = useState("")
-  const [notes, setNotes] = useState("")
-  const [scoringRule, setScoringRule] = useState<"PERCENTUAL" | "CEBRASPE" | "PENALIZACAO" | "PERSONALIZADO">("PERCENTUAL")
-  const [penaltyScore, setPenaltyScore] = useState("")
-  const [penaltyPerWrong, setPenaltyPerWrong] = useState("1")
+  // No rápido a data também nasce hoje (editável), nunca a do anterior.
+  const [simuladoDate, setSimuladoDate] = useState(
+    () => editing?.simuladoDate || quick?.simuladoDate || todayKeyInSaoPaulo(),
+  )
+  // Idempotência (fase 2/G2.10): um requestId por abertura do formulário
+  // novo — duplo clique/reenvio atualiza o mesmo registro, não duplica.
+  const [requestId] = useState<string | undefined>(() =>
+    editing ? undefined : newRequestId(),
+  )
+  // Sem fonte/banca assumidas: formulário em branco pede a escolha do aluno
+  // (o site é para qualquer concurso); no rápido vem a do último dele.
+  const [source, setSource] = useState<SimuladoRecordSource | "">(editing?.source ?? quick?.source ?? "")
+  const [sourceCustom, setSourceCustom] = useState(editing?.sourceCustom || quick?.sourceCustom || "")
+  const [timeText, setTimeText] = useState(() =>
+    editing ? secondsToDuration(editing.timeSpentSeconds) : "",
+  )
+  const [notes, setNotes] = useState(editing?.notes || "")
+  const [scoringRule, setScoringRule] = useState<"PERCENTUAL" | "CEBRASPE" | "PENALIZACAO" | "PERSONALIZADO">(
+    editing?.scoringRule ?? quick?.scoringRule ?? "PERCENTUAL",
+  )
+  const [penaltyScore, setPenaltyScore] = useState(() => {
+    const value = editing ? editing.penaltyScore : (quick?.penaltyScore ?? null)
+    return value !== null && value !== undefined ? formatInputDecimal(value) : ""
+  })
+  const [penaltyPerWrong, setPenaltyPerWrong] = useState(() => {
+    const value = editing ? editing.penaltyPerWrong : quick?.penaltyPerWrong
+    return value !== null && value !== undefined ? String(value) : "1"
+  })
   // Nota máxima / de corte opcionais, como texto pt-BR (vazio = não informado).
-  const [maxScoreText, setMaxScoreText] = useState("")
-  const [cutoffScoreText, setCutoffScoreText] = useState("")
-  const [examBoard, setExamBoard] = useState<string>("CEBRASPE")
-  const [examBoardCustom, setExamBoardCustom] = useState("")
+  const [maxScoreText, setMaxScoreText] = useState(() => {
+    const value = editing?.maxScore ?? quick?.maxScore ?? ""
+    return value === "" || value === null ? "" : formatInputDecimal(value)
+  })
+  const [cutoffScoreText, setCutoffScoreText] = useState(() => {
+    const value = editing?.cutoffScore ?? quick?.cutoffScore ?? ""
+    return value === "" || value === null ? "" : formatInputDecimal(value)
+  })
+  const [examBoard, setExamBoard] = useState<string>(
+    rawExamBoard && !knownExamBoard ? "OUTRO" : rawExamBoard,
+  )
+  const [examBoardCustom, setExamBoardCustom] = useState(
+    rawExamBoard && !knownExamBoard ? rawExamBoardCustom || rawExamBoard : rawExamBoardCustom,
+  )
 
   // MODO DE ENTRADA DO RESULTADO
-  const [entryMode, setEntryMode] = useState<EntryMode>("GERAL")
+  const [entryMode, setEntryMode] = useState<EntryMode>(() =>
+    editing && editing.subjects.length > 0 ? "DETALHADO" : (quick?.entryMode ?? "GERAL"),
+  )
 
-  // MODO GERAL: lançamento direto dos totais
-  const [totalQuestions, setTotalQuestions] = useState(0)
-  const [totalCorrect, setTotalCorrect] = useState(0)
-  const [totalBlank, setTotalBlank] = useState(0)
+  // MODO GERAL: lançamento direto dos totais. No rápido só o total de
+  // questões vem do anterior; acertos/brancos nascem zerados.
+  const [totalQuestions, setTotalQuestions] = useState(editing?.totalQuestions ?? quick?.totalQuestions ?? 0)
+  const [totalCorrect, setTotalCorrect] = useState(editing?.totalCorrect ?? 0)
+  const [totalBlank, setTotalBlank] = useState(editing?.totalBlank ?? 0)
 
-  // MODO DETALHADO: resultados por matéria (fonte principal)
-  const [subjects, setSubjects] = useState<SubjectRow[]>([])
+  // MODO DETALHADO: resultados por matéria (fonte principal). No rápido as
+  // matérias/questões/pesos vêm do anterior, acertos/brancos zerados.
+  const [subjects, setSubjects] = useState<SubjectRow[]>(() =>
+    editing
+      ? editing.subjects.map((subject, i) => ({
+          key: `s-${i}-${subject.disciplineName}`,
+          disciplineId: subject.disciplineId,
+          disciplineName: subject.disciplineName,
+          questionsCount: subject.questionsCount,
+          correctCount: subject.correctCount,
+          blankCount: subject.blankCount,
+          weightText: formatInputDecimal(subject.weight ?? 1),
+        }))
+      : (quick?.subjects.map((subject, i) => ({
+          key: `s-${i}-${subject.disciplineName}`,
+          disciplineId: subject.disciplineId,
+          disciplineName: subject.disciplineName,
+          questionsCount: subject.questionsCount,
+          correctCount: 0,
+          blankCount: 0,
+          weightText: formatInputDecimal(subject.weight),
+        })) ?? []),
+  )
   const [disciplines, setDisciplines] = useState<{ id: string; name: string; area: string | null }[]>([])
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    if (editing) {
-      setName(editing.name)
-      setExamName(editing.examName || "")
-      setRoleName(editing.roleName || "")
-      setSimuladoDate(editing.simuladoDate || todayKeyInSaoPaulo())
-      setRequestId(undefined)
-      setSource(editing.source)
-      setSourceCustom(editing.sourceCustom || "")
-      setExamBoard(editing.exam_board || "CEBRASPE")
-      setExamBoardCustom(editing.exam_board_custom || "")
-      setTimeText(secondsToDuration(editing.timeSpentSeconds))
-      setNotes(editing.notes || "")
-      setScoringRule(editing.scoringRule)
-      setPenaltyScore(editing.penaltyScore !== null ? formatInputDecimal(editing.penaltyScore) : "")
-      setPenaltyPerWrong(editing.penaltyPerWrong !== null && editing.penaltyPerWrong !== undefined ? String(editing.penaltyPerWrong) : "1")
-      const editingMaxScore = editing.maxScore ?? ""
-      setMaxScoreText(editingMaxScore === "" ? "" : formatInputDecimal(editingMaxScore))
-      const editingCutoffScore = editing.cutoffScore ?? ""
-      setCutoffScoreText(editingCutoffScore === "" ? "" : formatInputDecimal(editingCutoffScore))
-      setEntryMode(editing.subjects.length > 0 ? "DETALHADO" : "GERAL")
-      setTotalQuestions(editing.totalQuestions)
-      setTotalCorrect(editing.totalCorrect)
-      setTotalBlank(editing.totalBlank)
-      setSubjects(
-        editing.subjects.map((s, i) => ({
-          key: `s-${i}-${s.disciplineName}`,
-          disciplineId: s.disciplineId,
-          disciplineName: s.disciplineName,
-          questionsCount: s.questionsCount,
-          correctCount: s.correctCount,
-          blankCount: s.blankCount,
-          weightText: formatInputDecimal(s.weight ?? 1),
-        }))
-      )
-    } else {
-      setName("")
-      setExamName("")
-      setRoleName("")
-      setSimuladoDate(todayKeyInSaoPaulo())
-      setRequestId(newRequestId())
-      setSource("TEC")
-      setSourceCustom("")
-      setTimeText("")
-      setNotes("")
-      setScoringRule("PERCENTUAL")
-      setPenaltyScore("")
-      setPenaltyPerWrong("1")
-      setMaxScoreText("")
-      setCutoffScoreText("")
-      setEntryMode("GERAL")
-      setTotalQuestions(0)
-      setTotalCorrect(0)
-      setTotalBlank(0)
-      setSubjects([])
-    }
-  }, [open, editing])
-
-  useEffect(() => {
-    if (!open) return
+    let cancelled = false
     actions
       .getFormDisciplines()
       .then((res) => {
-        if (res.data) setDisciplines(res.data)
+        if (!cancelled && res.data) setDisciplines(res.data)
       })
       .catch(() => {
         // G2.21: sem a lista de matérias o formulário continua utilizável
         // (resultado geral ou matéria personalizada) — sem promessa rejeitada solta.
       })
+    return () => {
+      cancelled = true
+    }
   }, [open, actions])
 
   // ▸ RESULTADO CALCULADO DINAMICAMENTE (fonte única de verdade na UI) ------
@@ -420,6 +454,22 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
       toast.error("A data do simulado não pode estar no futuro.")
       return
     }
+    if (!source) {
+      toast.error("Selecione a fonte do simulado.")
+      return
+    }
+    if (source === "OUTRO" && !sourceCustom.trim()) {
+      toast.error("Informe qual é a fonte do simulado.")
+      return
+    }
+    if (!examBoard) {
+      toast.error("Selecione a banca do simulado.")
+      return
+    }
+    if (examBoard === "OUTRO" && !examBoardCustom.trim()) {
+      toast.error("Informe qual é a banca do simulado.")
+      return
+    }
 
     if (weightedError) {
       toast.error(weightedError)
@@ -530,6 +580,17 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
     }
   }
 
+  // Fase 4C: rodapé sem ternários aninhados.
+  let footerSummary = "Nenhum resultado informado"
+  if (entryMode === "DETALHADO" && subjects.length > 0) {
+    footerSummary = `${pluralize(subjects.length, "matéria", "matérias")} • ${pluralize(computed.totalQuestions, "questão", "questões")} • ${pluralize(computed.totalCorrect, "acerto", "acertos")}`
+  } else if (computed.totalQuestions > 0) {
+    footerSummary = `${pluralize(computed.totalQuestions, "questão", "questões")} • ${pluralize(computed.totalCorrect, "acerto", "acertos")}`
+  }
+  let saveLabel = "Salvar simulado"
+  if (submitting) saveLabel = "Salvando..."
+  else if (editing) saveLabel = "Salvar alterações"
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
@@ -544,6 +605,13 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
           <p className="text-xs text-muted-foreground mt-1">
             Registre o resultado de um simulado que você fez fora do NomeIA.
           </p>
+          {quick && (
+            <p className="mt-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">
+              <span className="font-semibold">Lançamento rápido:</span> estrutura do seu último
+              simulado já preenchida, com a data de hoje. Só informe acertos e brancos — tudo
+              continua editável antes de salvar.
+            </p>
+          )}
         </div>
 
         {/* CORPO */}
@@ -641,19 +709,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
                     <SelectValue placeholder="Selecione a banca" />
                   </SelectTrigger>
                   <SelectContent>
-                    {[
-                      { value: "CEBRASPE", label: "CEBRASPE" },
-                      { value: "FCC", label: "FCC" },
-                      { value: "FGV", label: "FGV" },
-                      { value: "VUNESP", label: "VUNESP" },
-                      { value: "FUMARC", label: "FUMARC" },
-                      { value: "FUNDEP", label: "FUNDEP" },
-                      { value: "IBFC", label: "IBFC" },
-                      { value: "Instituto AOCP", label: "Instituto AOCP" },
-                      { value: "CETAP", label: "CETAP" },
-                      { value: "Consulplan", label: "Consulplan" },
-                      { value: "OUTRO", label: "Outra banca..." },
-                    ].map((opt) => (
+                    {EXAM_BOARD_OPTIONS.map((opt) => (
                       <SelectItem key={opt.value} value={opt.value}>
                         {opt.label}
                       </SelectItem>
@@ -1143,11 +1199,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
         {/* RODAPÉ */}
         <div className="p-4 border-t bg-muted/20 flex items-center justify-between gap-3">
           <div className="text-[11px] text-muted-foreground font-semibold">
-            {entryMode === "DETALHADO" && subjects.length > 0
-              ? `${pluralize(subjects.length, "matéria", "matérias")} • ${pluralize(computed.totalQuestions, "questão", "questões")} • ${pluralize(computed.totalCorrect, "acerto", "acertos")}`
-              : computed.totalQuestions > 0
-                ? `${pluralize(computed.totalQuestions, "questão", "questões")} • ${pluralize(computed.totalCorrect, "acerto", "acertos")}`
-                : "Nenhum resultado informado"}
+            {footerSummary}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)} className="font-semibold text-xs">
@@ -1160,7 +1212,7 @@ export function SimuladoRecordModal({ open, onOpenChange, editing, onSaved }: Pr
               className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs gap-1.5"
             >
               {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-              {submitting ? "Salvando..." : editing ? "Salvar alterações" : "Salvar simulado"}
+              {saveLabel}
             </Button>
           </div>
         </div>

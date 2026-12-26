@@ -13,10 +13,15 @@ export interface HomologationResult {
 /**
  * Serviço exclusivo para ambiente de testes / homologação.
  * Executa fluxos sistêmicos completos para garantir a sanidade de dados e arquitetura.
+ *
+ * 26/12/2026: o passo "Validar Mentor" e o teste Energia 5 vs 2 saíram junto
+ * com o Mentor antigo (feed heurístico @deprecated, sem IA real). O Mentor
+ * atual (mentor-llm, tela /mentor) tem os próprios testes e não é validado
+ * por esta ferramenta. A tabela mentor_history fica como está.
  */
 export class HomologationService {
   /**
-   * Fluxo 1: Criação -> Cronograma -> Sessão -> Analytics/Mentor
+   * Fluxo 1: Criação -> Cronograma -> Sessão
    */
   static async runFlow1_FullCycle(
     supabase: SupabaseClient,
@@ -66,130 +71,12 @@ export class HomologationService {
         message: "Sessão salva com sucesso via Orchestrator",
         details: sessionResult,
       }
-
-      // 3. Validar a resposta do Mentor
-      //
-      // Fase I.6 (M1): não há mais IGA para validar — o índice era composto por
-      // números não medidos e saiu do contrato. O que se valida aqui é o que o
-      // Mentor de fato produz: a observação vinda dos insights reais.
-      logs.push({
-        step: "Validar Mentor",
-        status: "PENDING",
-        message: "Verificando se o Mentor respondeu",
-      })
-      if (!sessionResult.mentorResponse) throw new Error("Mentor não gerou resposta após a sessão.")
-      logs[logs.length - 1] = {
-        step: "Validar Mentor",
-        status: "SUCCESS",
-        message: "Mentor respondeu com sucesso",
-        details: { msg: sessionResult.mentorResponse },
-      }
     } catch (e: unknown) {
       logs.push({
         step: "Falha Crítica",
         status: "FAILED",
         message: e instanceof Error ? e.message : "Erro desconhecido",
       })
-    }
-
-    return logs
-  }
-
-  /**
-   * Teste Isolado do Mentor: Energia 5 vs Energia 2
-   */
-  static async runTest_MentorEnergyDifference(
-    supabase: SupabaseClient,
-    userId: string,
-  ): Promise<HomologationResult[]> {
-    const logs: HomologationResult[] = []
-
-    try {
-      // Sessão A: Energia 5
-      logs.push({
-        step: "Sessão A (Energia 5)",
-        status: "PENDING",
-        message: "Gerando feedback para energia máxima",
-      })
-      const resA = await SessionOrchestrator.finalizeSession(supabase, userId, {
-        sessionId: `test-session-A-${Date.now()}`,
-        durationMinutes: 30,
-        energyInitial: 5,
-        energyFinal: 5,
-        focusInitial: 5,
-        focusFinal: 5,
-        interrupted: false,
-        questionsAnswered: 10,
-        correctAnswers: 10,
-        wrongAnswers: 0,
-      })
-      const msgA = resA.mentorResponse
-      logs[logs.length - 1] = {
-        step: "Sessão A (Energia 5)",
-        status: "SUCCESS",
-        message: "Feedback gerado",
-        details: { msg: msgA },
-      }
-
-      // Sessão B: Energia 2
-      logs.push({
-        step: "Sessão B (Energia 2)",
-        status: "PENDING",
-        message: "Gerando feedback para energia mínima",
-      })
-      const resB = await SessionOrchestrator.finalizeSession(supabase, userId, {
-        sessionId: `test-session-B-${Date.now()}`,
-        durationMinutes: 30,
-        energyInitial: 2,
-        energyFinal: 2,
-        focusInitial: 2,
-        focusFinal: 2,
-        interrupted: true,
-        questionsAnswered: 10,
-        correctAnswers: 2,
-        wrongAnswers: 8,
-      })
-      const msgB = resB.mentorResponse
-      logs[logs.length - 1] = {
-        step: "Sessão B (Energia 2)",
-        status: "SUCCESS",
-        message: "Feedback gerado",
-        details: { msg: msgB },
-      }
-
-      // Validação
-      logs.push({
-        step: "Comparação de Respostas",
-        status: "PENDING",
-        message: "Verificando se o Mentor diferenciou os cenários",
-      })
-      if (msgA === msgB) {
-        throw new Error(
-          "O sistema respondeu com a mesma mensagem para perfis de energia completamente opostos!",
-        )
-      }
-      logs[logs.length - 1] = {
-        step: "Comparação de Respostas",
-        status: "SUCCESS",
-        message: "O sistema reconheceu a diferença de energia/foco e gerou textos distintos.",
-      }
-    } catch (e: unknown) {
-      if (logs.length > 0) {
-        const lastLog = logs[logs.length - 1]
-        if (lastLog) {
-          logs[logs.length - 1] = {
-            step: lastLog.step,
-            status: "FAILED",
-            message: e instanceof Error ? e.message : "Erro desconhecido",
-          }
-        }
-      } else {
-        logs.push({
-          step: "Início do Teste",
-          status: "FAILED",
-          message: e instanceof Error ? e.message : "Erro desconhecido",
-        })
-      }
     }
 
     return logs

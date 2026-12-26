@@ -1,4 +1,4 @@
-// Aplica docs/ensure-import-delete.sql no banco usando DATABASE_URL do .env.local
+// Aplica docs/sql-legado/ensure-import-delete.sql no banco usando DATABASE_URL do .env.local
 // Uso: node scripts/apply-import-delete.mjs
 import { readFileSync } from "node:fs"
 import { join, dirname } from "node:path"
@@ -22,7 +22,7 @@ const client = new pg.Client({
 
 try {
   await client.connect()
-  const sql = readFileSync(join(root, "docs", "ensure-import-delete.sql"), "utf8")
+  const sql = readFileSync(join(root, "docs", "sql-legado", "ensure-import-delete.sql"), "utf8")
   await client.query(sql)
   console.log("OK: migration aplicada com sucesso.")
 } catch (err) {

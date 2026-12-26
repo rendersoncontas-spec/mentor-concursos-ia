@@ -36,6 +36,78 @@ export const FOCUS_SOUND_LABELS: Record<FocusSoundId, string> = {  off: "",
   white_noise: "White Noise",
 }
 
+
+/**
+ * Qualidade de áudio (25/12/2026) — o som antigo era ruído sintético em
+ * loop curto (8s) com emenda audível, filtros passa-baixas demais
+ * (190–850Hz: tudo abafado), tons senoidais artificiais e sem
+ * normalização — cada som num volume, alguns estourando, outros sumidos.
+ * Agora: loop longo selado por crossfade (sem clique nem repetição
+ * perceptível), RMS normalizado com teto de pico, estéreo correlacionado
+ * (não cancela em mono), master com EQ suave + compressor e volume
+ * perceptual. Tudo WebAudio local, sem custo nem serviço externo.
+ */
+export const FOCUS_SOUND_AUDIO_QUALITY = {
+  bufferSeconds: 16,
+  loopCrossfadeSeconds: 1.5,
+  fadeSeconds: 0.9,
+  targetRms: 0.16,
+  peakCeiling: 0.7,
+} as const
+
+/** Volume perceptual: 50% no slider soa ~metade, não quase o máximo. */
+export function perceptualFocusVolume(volumePercent: number): number {
+  const clamped = Math.min(100, Math.max(0, volumePercent)) / 100
+  return Math.pow(clamped, 1.5) * 0.9
+}
+
+/**
+ * Sela o loop: mistura a cauda sobre o início (overlap-add) e devolve
+ * `fade` amostras a menos, de modo que o fim emenda no começo sem
+ * clique nem salto de fase.
+ */
+export function sealLoopSamples(samples: Float32Array, fade: number): Float32Array {
+  const f = Math.min(Math.max(0, Math.floor(fade)), Math.floor(samples.length / 2))
+  if (f === 0) return samples.slice()
+  const out = samples.slice(0, samples.length - f)
+  for (let i = 0; i < f; i++) {
+    const w = i / f
+    out[i] = (samples[samples.length - f + i] ?? 0) * (1 - w) + (samples[i] ?? 0) * w
+  }
+  return out
+}
+
+/** Remove DC, normaliza RMS e limita o pico — mesmo loudness em todo som. */
+export function normalizeChannels(
+  channels: Float32Array[],
+  targetRms: number = FOCUS_SOUND_AUDIO_QUALITY.targetRms,
+  peakCeiling: number = FOCUS_SOUND_AUDIO_QUALITY.peakCeiling,
+): Float32Array[] {
+  let sumSquares = 0
+  let count = 0
+  for (const ch of channels) {
+    let mean = 0
+    for (let i = 0; i < ch.length; i++) mean += ch[i] ?? 0
+    mean /= Math.max(1, ch.length)
+    for (let i = 0; i < ch.length; i++) {
+      const centered = (ch[i] ?? 0) - mean
+      ch[i] = centered
+      sumSquares += centered * centered
+      count++
+    }
+  }
+  const rms = Math.sqrt(sumSquares / Math.max(1, count))
+  if (rms === 0) return channels
+  let scale = targetRms / rms
+  let peak = 0
+  for (const ch of channels)
+    for (let i = 0; i < ch.length; i++) peak = Math.max(peak, Math.abs(ch[i] ?? 0))
+  if (peak * scale > peakCeiling) scale = peakCeiling / peak
+  for (const ch of channels)
+    for (let i = 0; i < ch.length; i++) ch[i] = (ch[i] ?? 0) * scale
+  return channels
+}
+
 const PREF_KEY = "mentor-focus-sound-pref"
 const DEFAULT_VOLUME = 35
 
@@ -124,19 +196,64 @@ export function useFocusSound() {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!AudioCtx) return null
       audioContextRef.current = new AudioCtx()
-      masterGainRef.current = audioContextRef.current.createGain()
+      const ctx = audioContextRef.current
+      masterGainRef.current = ctx.createGain()
       masterGainRef.current.gain.value = 0
-      masterGainRef.current.connect(audioContextRef.current.destination)
+      // Master: EQ suave (menos lama nos graves, ar nos agudos) +
+      // compressor/limitador gentil — sem estourar nem achatar.
+      const lowShelf = ctx.createBiquadFilter()
+      lowShelf.type = "lowshelf"
+      lowShelf.frequency.value = 180
+      lowShelf.gain.value = -2
+      const highShelf = ctx.createBiquadFilter()
+      highShelf.type = "highshelf"
+      highShelf.frequency.value = 6500
+      highShelf.gain.value = 1.5
+      const compressor = ctx.createDynamicsCompressor()
+      compressor.threshold.value = -18
+      compressor.knee.value = 18
+      compressor.ratio.value = 3
+      compressor.attack.value = 0.01
+      compressor.release.value = 0.25
+      masterGainRef.current.connect(lowShelf)
+      lowShelf.connect(highShelf)
+      highShelf.connect(compressor)
+      compressor.connect(ctx.destination)
     }
     return audioContextRef.current
   }, [])
 
+
+  // Fecha um buffer: estéreo correlacionado (85/15, não cancela em mono),
+  // loop selado por crossfade e loudness normalizado.
+  const finalizeBuffer = useCallback(
+    (ctx: AudioContext, rawLeft: Float32Array, rawRight: Float32Array): AudioBuffer => {
+      const fade = Math.floor(ctx.sampleRate * FOCUS_SOUND_AUDIO_QUALITY.loopCrossfadeSeconds)
+      const mixL = new Float32Array(rawLeft.length)
+      const mixR = new Float32Array(rawRight.length)
+      for (let i = 0; i < rawLeft.length; i++) {
+        mixL[i] = (rawLeft[i] ?? 0) * 0.85 + (rawRight[i] ?? 0) * 0.15
+        mixR[i] = (rawRight[i] ?? 0) * 0.85 + (rawLeft[i] ?? 0) * 0.15
+      }
+      const normalized = normalizeChannels([
+        sealLoopSamples(mixL, fade),
+        sealLoopSamples(mixR, fade),
+      ])
+      const left = normalized[0] ?? new Float32Array(0)
+      const right = normalized[1] ?? new Float32Array(0)
+      const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate)
+      buffer.getChannelData(0).set(left)
+      buffer.getChannelData(1).set(right)
+      return buffer
+    },
+    []
+  )
+
   // Gerador de buffer estéreo suave (livre de chiados secos)
-  const createStereoPinkBuffer = useCallback((ctx: AudioContext, seconds = 6): AudioBuffer => {
-    const bufferSize = ctx.sampleRate * seconds
-    const buffer = ctx.createBuffer(2, bufferSize, ctx.sampleRate)
-    const left = buffer.getChannelData(0)
-    const right = buffer.getChannelData(1)
+  const createStereoPinkBuffer = useCallback((ctx: AudioContext, seconds: number = FOCUS_SOUND_AUDIO_QUALITY.bufferSeconds): AudioBuffer => {
+    const bufferSize = Math.floor(ctx.sampleRate * (seconds + FOCUS_SOUND_AUDIO_QUALITY.loopCrossfadeSeconds))
+    const left = new Float32Array(bufferSize)
+    const right = new Float32Array(bufferSize)
 
     // Voss-McCartney com filtro quente para eliminar qualquer estática irritante
     let b0L = 0, b1L = 0, b2L = 0, b3L = 0, b4L = 0, b5L = 0
@@ -162,14 +279,13 @@ export function useFocusSound() {
       right[i] = (b0R + b1R + b2R + b3R + b4R + b5R + whiteR * 0.25) * 0.12
     }
 
-    return buffer
-  }, [])
+    return finalizeBuffer(ctx, left, right)
+  }, [finalizeBuffer])
 
-  const createStereoBrownBuffer = useCallback((ctx: AudioContext, seconds = 6): AudioBuffer => {
-    const bufferSize = ctx.sampleRate * seconds
-    const buffer = ctx.createBuffer(2, bufferSize, ctx.sampleRate)
-    const left = buffer.getChannelData(0)
-    const right = buffer.getChannelData(1)
+  const createStereoBrownBuffer = useCallback((ctx: AudioContext, seconds: number = FOCUS_SOUND_AUDIO_QUALITY.bufferSeconds): AudioBuffer => {
+    const bufferSize = Math.floor(ctx.sampleRate * (seconds + FOCUS_SOUND_AUDIO_QUALITY.loopCrossfadeSeconds))
+    const left = new Float32Array(bufferSize)
+    const right = new Float32Array(bufferSize)
 
     let lastOutL = 0
     let lastOutR = 0
@@ -184,8 +300,21 @@ export function useFocusSound() {
       right[i] = lastOutR * 2.8
     }
 
-    return buffer
-  }, [])
+    return finalizeBuffer(ctx, left, right)
+  }, [finalizeBuffer])
+
+  // White noise de verdade (antes era pink filtrado em 850Hz: abafado e
+  // sem o agudo que define o white noise). Filtro gentil fica no grafo.
+  const createStereoWhiteBuffer = useCallback((ctx: AudioContext, seconds: number = FOCUS_SOUND_AUDIO_QUALITY.bufferSeconds): AudioBuffer => {
+    const bufferSize = Math.floor(ctx.sampleRate * (seconds + FOCUS_SOUND_AUDIO_QUALITY.loopCrossfadeSeconds))
+    const left = new Float32Array(bufferSize)
+    const right = new Float32Array(bufferSize)
+    for (let i = 0; i < bufferSize; i++) {
+      left[i] = Math.random() * 2 - 1
+      right[i] = Math.random() * 2 - 1
+    }
+    return finalizeBuffer(ctx, left, right)
+  }, [finalizeBuffer])
 
   // 1. CHUVA SUAVE (Som orgânico, aveludado e dinâmico com rajadas calmas)
   //
@@ -209,8 +338,8 @@ export function useFocusSound() {
       const gains: GainNode[] = []
       const intervals: number[] = [0]
 
-      const pinkBuf = createStereoPinkBuffer(ctx, 8)
-      const brownBuf = createStereoBrownBuffer(ctx, 8)
+      const pinkBuf = createStereoPinkBuffer(ctx)
+      const brownBuf = createStereoBrownBuffer(ctx)
       // Buffer curto reaproveitado em cada "pingo" — gerar um buffer novo a
       // cada disparo seria caro em CPU para algo que dispara várias vezes
       // por segundo.
@@ -224,8 +353,8 @@ export function useFocusSound() {
       rainBody.loop = true
       const bpFilter = ctx.createBiquadFilter()
       bpFilter.type = "bandpass"
-      bpFilter.frequency.value = 2200
-      bpFilter.Q.value = 0.8
+      bpFilter.frequency.value = 2800
+      bpFilter.Q.value = 0.35
 
       const rainGain = ctx.createGain()
       rainGain.gain.value = 0.32
@@ -260,7 +389,7 @@ export function useFocusSound() {
       deepBody.loop = true
       const deepFilter = ctx.createBiquadFilter()
       deepFilter.type = "lowpass"
-      deepFilter.frequency.value = 220
+      deepFilter.frequency.value = 320
       const deepGain = ctx.createGain()
       deepGain.gain.value = 0.3
 
@@ -324,7 +453,7 @@ export function useFocusSound() {
       const gains: GainNode[] = []
       const intervals: number[] = []
 
-      const brownBuf = createStereoBrownBuffer(ctx, 8)
+      const brownBuf = createStereoBrownBuffer(ctx)
 
       // Camada 1: Fundo acústico e ar-condicionado suave
       const hvacSource = ctx.createBufferSource()
@@ -333,7 +462,7 @@ export function useFocusSound() {
 
       const hvacFilter = ctx.createBiquadFilter()
       hvacFilter.type = "lowpass"
-      hvacFilter.frequency.value = 190
+      hvacFilter.frequency.value = 420
       hvacFilter.Q.value = 1.0
 
       const hvacGain = ctx.createGain()
@@ -347,22 +476,27 @@ export function useFocusSound() {
       sources.push(hvacSource)
       gains.push(hvacGain)
 
-      // Camada 2: Ressonância ambiente aveludada
-      const airOsc = ctx.createOscillator()
-      airOsc.type = "sine"
-      airOsc.frequency.value = 68
+      // Camada 2: ar da sala (antes um zumbido senoidal de 68Hz, que
+      // soava como defeito elétrico, não como biblioteca)
+      const airSource = ctx.createBufferSource()
+      airSource.buffer = createStereoPinkBuffer(ctx)
+      airSource.loop = true
+      const airFilter = ctx.createBiquadFilter()
+      airFilter.type = "bandpass"
+      airFilter.frequency.value = 900
+      airFilter.Q.value = 0.5
       const airGain = ctx.createGain()
-      airGain.gain.value = 0.015
-
-      airOsc.connect(airGain)
+      airGain.gain.value = 0.05
+      airSource.connect(airFilter)
+      airFilter.connect(airGain)
       airGain.connect(master)
-      airOsc.start()
-      sources.push(airOsc)
+      airSource.start()
+      sources.push(airSource)
       gains.push(airGain)
 
       return { sources, gains, intervals }
     },
-    [createStereoBrownBuffer]
+    [createStereoBrownBuffer, createStereoPinkBuffer]
   )
 
   // 3. CAFETERIA ACONCHEGANTE (Murmúrio distante e caloroso, xícaras sutis)
@@ -372,8 +506,8 @@ export function useFocusSound() {
       const gains: GainNode[] = []
       const intervals: number[] = []
 
-      const pinkBuf = createStereoPinkBuffer(ctx, 8)
-      const brownBuf = createStereoBrownBuffer(ctx, 8)
+      const pinkBuf = createStereoPinkBuffer(ctx)
+      const brownBuf = createStereoBrownBuffer(ctx)
 
       // Camada 1: Murmúrio distante suave (Formantes vocais quentes)
       const murmurSource = ctx.createBufferSource()
@@ -402,7 +536,7 @@ export function useFocusSound() {
       ambientBase.loop = true
       const baseFilter = ctx.createBiquadFilter()
       baseFilter.type = "lowpass"
-      baseFilter.frequency.value = 260
+      baseFilter.frequency.value = 320
       const baseGain = ctx.createGain()
       baseGain.gain.value = 0.35
 
@@ -419,19 +553,24 @@ export function useFocusSound() {
         if (!audioContextRef.current || audioContextRef.current.state !== "running") return
         if (Math.random() > 0.45) return
         try {
-          const osc = ctx.createOscillator()
-          const clinkGain = ctx.createGain()
+          // Louça de verdade tem harmônicos inarmônicos decaindo —
+          // um seno puro soa como bip de notificação.
           const freq = 2200 + Math.random() * 600
-          osc.type = "sine"
-          osc.frequency.setValueAtTime(freq, ctx.currentTime)
-
-          clinkGain.gain.setValueAtTime(0.015, ctx.currentTime)
-          clinkGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12)
-
-          osc.connect(clinkGain)
-          clinkGain.connect(master)
-          osc.start()
-          osc.stop(ctx.currentTime + 0.14)
+          const panner = ctx.createStereoPanner()
+          panner.pan.value = Math.random() * 1.2 - 0.6
+          panner.connect(master)
+          for (const [mult, amp, decay] of [[1, 0.012, 0.35], [2.76, 0.006, 0.18], [5.4, 0.003, 0.08]] as const) {
+            const osc = ctx.createOscillator()
+            const clinkGain = ctx.createGain()
+            osc.type = "sine"
+            osc.frequency.setValueAtTime(freq * mult, ctx.currentTime)
+            clinkGain.gain.setValueAtTime(amp, ctx.currentTime)
+            clinkGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + decay)
+            osc.connect(clinkGain)
+            clinkGain.connect(panner)
+            osc.start()
+            osc.stop(ctx.currentTime + decay + 0.02)
+          }
         } catch { /* contexto de áudio suspenso/encerrado: este efeito sonoro é só ignorado */ }
       }, 3500)
 
@@ -449,8 +588,8 @@ export function useFocusSound() {
       const gains: GainNode[] = []
       const intervals: number[] = []
 
-      const pinkBuf = createStereoPinkBuffer(ctx, 8)
-      const brownBuf = createStereoBrownBuffer(ctx, 8)
+      const pinkBuf = createStereoPinkBuffer(ctx)
+      const brownBuf = createStereoBrownBuffer(ctx)
 
       const waveSource = ctx.createBufferSource()
       waveSource.buffer = pinkBuf
@@ -458,7 +597,7 @@ export function useFocusSound() {
 
       const waveFilter = ctx.createBiquadFilter()
       waveFilter.type = "lowpass"
-      waveFilter.frequency.value = 450
+      waveFilter.frequency.value = 900
       waveFilter.Q.value = 1.2
 
       const waveGain = ctx.createGain()
@@ -488,7 +627,7 @@ export function useFocusSound() {
       deepOcean.loop = true
       const deepFilter = ctx.createBiquadFilter()
       deepFilter.type = "lowpass"
-      deepFilter.frequency.value = 160
+      deepFilter.frequency.value = 220
       const deepGain = ctx.createGain()
       deepGain.gain.value = 0.3
 
@@ -515,14 +654,15 @@ export function useFocusSound() {
       const gains: GainNode[] = []
       const intervals: number[] = []
 
-      const brownBuf = createStereoBrownBuffer(ctx, 8)
+      const brownBuf = createStereoBrownBuffer(ctx)
+      const crackleBuf = createStereoPinkBuffer(ctx, 1)
 
       const fireBase = ctx.createBufferSource()
       fireBase.buffer = brownBuf
       fireBase.loop = true
       const fireFilter = ctx.createBiquadFilter()
       fireFilter.type = "lowpass"
-      fireFilter.frequency.value = 240
+      fireFilter.frequency.value = 500
       const fireGain = ctx.createGain()
       fireGain.gain.value = 0.4
 
@@ -539,18 +679,24 @@ export function useFocusSound() {
         if (!audioContextRef.current || audioContextRef.current.state !== "running") return
         if (Math.random() > 0.6) return
         try {
-          const osc = ctx.createOscillator()
+          // Estalido é estouro de ruído, não tom senoidal.
+          const src = ctx.createBufferSource()
+          src.buffer = crackleBuf
+          const crackleFilter = ctx.createBiquadFilter()
+          crackleFilter.type = "bandpass"
+          crackleFilter.frequency.value = 900 + Math.random() * 2600
+          crackleFilter.Q.value = 1 + Math.random() * 2
           const crackleGain = ctx.createGain()
-          osc.type = "sine"
-          osc.frequency.setValueAtTime(600 + Math.random() * 800, ctx.currentTime)
-
-          crackleGain.gain.setValueAtTime(0.018, ctx.currentTime)
-          crackleGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.04)
-
-          osc.connect(crackleGain)
-          crackleGain.connect(master)
-          osc.start()
-          osc.stop(ctx.currentTime + 0.05)
+          const peak = 0.02 + Math.random() * 0.05
+          crackleGain.gain.setValueAtTime(peak, ctx.currentTime)
+          crackleGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.03 + Math.random() * 0.05)
+          const panner = ctx.createStereoPanner()
+          panner.pan.value = Math.random() * 1.4 - 0.7
+          src.connect(crackleFilter)
+          crackleFilter.connect(crackleGain)
+          crackleGain.connect(panner)
+          panner.connect(master)
+          src.start(ctx.currentTime, Math.random() * 0.8, 0.1)
         } catch { /* contexto de áudio suspenso/encerrado: este efeito sonoro é só ignorado */ }
       }, 180)
 
@@ -558,20 +704,20 @@ export function useFocusSound() {
 
       return { sources, gains, intervals }
     },
-    [createStereoBrownBuffer]
+    [createStereoBrownBuffer, createStereoPinkBuffer]
   )
 
   // 6. BROWN NOISE (Foco profundo, aveludado, zero agudos)
   const buildBrownNoiseGraph = useCallback(
     (ctx: AudioContext, master: GainNode): AudioGraphNode => {
-      const brownBuf = createStereoBrownBuffer(ctx, 8)
+      const brownBuf = createStereoBrownBuffer(ctx)
       const src = ctx.createBufferSource()
       src.buffer = brownBuf
       src.loop = true
 
       const filter = ctx.createBiquadFilter()
       filter.type = "lowpass"
-      filter.frequency.value = 280
+      filter.frequency.value = 500
       filter.Q.value = 0.7
 
       const gain = ctx.createGain()
@@ -590,18 +736,18 @@ export function useFocusSound() {
   // 7. PINK NOISE (Equilíbrio aveludado para foco)
   const buildPinkNoiseGraph = useCallback(
     (ctx: AudioContext, master: GainNode): AudioGraphNode => {
-      const pinkBuf = createStereoPinkBuffer(ctx, 8)
+      const pinkBuf = createStereoPinkBuffer(ctx)
       const src = ctx.createBufferSource()
       src.buffer = pinkBuf
       src.loop = true
 
       const filter = ctx.createBiquadFilter()
       filter.type = "lowpass"
-      filter.frequency.value = 420
-      filter.Q.value = 0.7
+      filter.frequency.value = 6000
+      filter.Q.value = 0.5
 
       const gain = ctx.createGain()
-      gain.gain.value = 0.45
+      gain.gain.value = 0.5
 
       src.connect(filter)
       filter.connect(gain)
@@ -616,18 +762,18 @@ export function useFocusSound() {
   // 8. WHITE NOISE SUAVE (Filtrado para eliminar estática áspera)
   const buildWhiteNoiseGraph = useCallback(
     (ctx: AudioContext, master: GainNode): AudioGraphNode => {
-      const pinkBuf = createStereoPinkBuffer(ctx, 8)
+      const whiteBuf = createStereoWhiteBuffer(ctx)
       const src = ctx.createBufferSource()
-      src.buffer = pinkBuf
+      src.buffer = whiteBuf
       src.loop = true
 
       const filter = ctx.createBiquadFilter()
       filter.type = "lowpass"
-      filter.frequency.value = 850
+      filter.frequency.value = 9000
       filter.Q.value = 0.5
 
       const gain = ctx.createGain()
-      gain.gain.value = 0.35
+      gain.gain.value = 0.28
 
       src.connect(filter)
       filter.connect(gain)
@@ -636,7 +782,7 @@ export function useFocusSound() {
 
       return { sources: [src], gains: [gain], intervals: [] }
     },
-    [createStereoPinkBuffer]
+    [createStereoWhiteBuffer]
   )
 
   const stopSound = useCallback(() => {
@@ -645,14 +791,14 @@ export function useFocusSound() {
     if (ctx && master) {
       try {
         master.gain.setValueAtTime(master.gain.value, ctx.currentTime)
-        master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.15)
+        master.gain.linearRampToValueAtTime(0, ctx.currentTime + FOCUS_SOUND_AUDIO_QUALITY.fadeSeconds)
       } catch {
         // context may be closed
       }
     }
     setTimeout(() => {
       cleanupNodes()
-    }, 180)
+    }, FOCUS_SOUND_AUDIO_QUALITY.fadeSeconds * 1000 + 60)
     setIsPlaying(false)
   }, [cleanupNodes])
 
@@ -688,9 +834,9 @@ export function useFocusSound() {
 
       activeGraphRef.current = graph
 
-      const vol = volume / 100
+      const vol = perceptualFocusVolume(volume)
       masterGainRef.current.gain.setValueAtTime(masterGainRef.current.gain.value, ctx.currentTime)
-      masterGainRef.current.gain.linearRampToValueAtTime(vol, ctx.currentTime + 0.15)
+      masterGainRef.current.gain.linearRampToValueAtTime(vol, ctx.currentTime + FOCUS_SOUND_AUDIO_QUALITY.fadeSeconds)
 
       currentSoundRef.current = sound
       setIsPlaying(true)
@@ -756,9 +902,7 @@ export function useFocusSound() {
       const ctx = audioContextRef.current
       const master = masterGainRef.current
       if (ctx && master && isPlaying) {
-        const normalized = vol / 100
-        master.gain.setValueAtTime(master.gain.value, ctx.currentTime)
-        master.gain.linearRampToValueAtTime(normalized, ctx.currentTime + 0.05)
+        master.gain.setTargetAtTime(perceptualFocusVolume(vol), ctx.currentTime, 0.05)
       }
     },
     [persistPref, selectedSound, isPlaying]

@@ -110,10 +110,12 @@ describe("item 11 P2: runner não cai em tela em branco após salvar", () => {
     )
   })
 
-  it("efeito de reset não zera a fase durante o salvamento", () => {
+  it("reset não zera a fase durante o salvamento", () => {
+    // Fase 4C: reset virou ajuste durante o render (phaseState), com a
+    // mesma trava isSubmitting de antes.
     assert.ok(
       source.includes(
-        'if (!isSubmitting && (phase === "ACTIVE" || phase === "EVALUATION"))',
+        "!session &&\n    !isSubmitting &&\n    (phaseState === \"ACTIVE\" || phaseState === \"EVALUATION\")",
       ),
       "limpar a sessão no sucesso não pode derrubar EVALUATION para IDLE antes do SUMMARY",
     )

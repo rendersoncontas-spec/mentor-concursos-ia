@@ -179,6 +179,9 @@ function formatClock(seconds: number) {
 
 const CancelSessionDialog = ResetTimerDialog
 
+// Fase 4C: lista vazia estável para plan/allDisciplines (ver uso abaixo).
+const EMPTY_DISCIPLINES: never[] = []
+
 function clockLabelFor(phase: string, label: string | null, cycles: number, pausedFrom: string | null | undefined) {
   if (phase === "SHORT_BREAK") return `Descanso · ciclo ${cycles} concluído`
   if (phase === "PAUSED" && label) return pausedFrom === "SHORT_BREAK" ? "Descanso pausado" : "Foco pausado"
@@ -304,8 +307,10 @@ export function StudyRegisterModal({
   // caía em conteúdo vazio sem saber o que tinha sido registrado.
   const [savedConfirmation, setSavedConfirmation] = useState<SavedSessionSummary | null>(null)
   const { data: disciplineData } = useDisciplineData()
-  const planDisciplines = disciplineData?.planDisciplines ?? []
-  const allDisciplines = disciplineData?.allDisciplines ?? []
+  // Fase 4C: array vazio estável (módulo) — `?? []` invalidava o
+  // useMemo de selectedDiscipline a cada render.
+  const planDisciplines = disciplineData?.planDisciplines ?? EMPTY_DISCIPLINES
+  const allDisciplines = disciplineData?.allDisciplines ?? EMPTY_DISCIPLINES
 
   // Sessão global (StudyProvider). Precisa vir ANTES do efeito de pré-preenchimento
   // abaixo, pois quando a Central abre para uma sessão já ativa (ex.: ciclo iniciado
@@ -369,6 +374,14 @@ export function StudyRegisterModal({
   // session.disciplineId/topicName: iniciar a sessão (ou trocar a
   // disciplina da sessão) com a Central aberta reexecutava o form.reset e
   // apagava a técnica escolhida (25/5 voltava para Livre), notas e campos.
+  // Fase 4C: primitivos da sessão para as deps do efeito — incluir o
+  // objeto `session` reexecutaria o efeito a cada tick do cronômetro.
+  const sessionIsActive = session?.isActive
+  const sessionDisciplineId = session?.disciplineId
+  const sessionDisciplineName = session?.disciplineName
+  const sessionTopicName = session?.topicName
+  const sessionStudyType = session?.studyType
+  const sessionTechnique = session?.technique
   const prefilledForRef = useRef<string | null>(null)
   useEffect(() => {
     if (!open) {
@@ -415,21 +428,23 @@ export function StudyRegisterModal({
       // isolado (initialDisciplineName) é só fallback visual — a fonte de verdade é o id.
       // Se não houver sessão ativa (ex.: abrir a Central direto de uma tela de disciplina),
       // cai para os props initialDisciplineId/initialDisciplineName, como antes.
-      const hasActiveSessionDiscipline = Boolean(session?.isActive && session.disciplineId)
+      const hasActiveSessionDiscipline = Boolean(sessionIsActive && sessionDisciplineId)
+      // Fase 4C: sem non-null assertion — id/nome vêm dos primitivos
+      // da sessão ativa capturados acima.
       const resolvedDisciplineId = hasActiveSessionDiscipline
-        ? (session!.disciplineId as string)
+        ? (sessionDisciplineId ?? "")
         : (initialDisciplineId ?? "")
       const resolvedDisciplineName = hasActiveSessionDiscipline
-        ? session!.disciplineName
+        ? (sessionDisciplineName ?? "")
         : (initialDisciplineName ?? "")
       // Tópico: nunca inventar. Só pré-seleciona se a sessão ativa já tiver um.
-      const resolvedTopicName = (session?.isActive && session.topicName) || ""
+      const resolvedTopicName = (sessionIsActive && sessionTopicName) || ""
       const hasInitial = !!(resolvedDisciplineName && resolvedDisciplineId)
       const manualMinutes = initialTimeSeconds ? Math.floor(initialTimeSeconds / 60) : 0
       const manualSecs = initialTimeSeconds ? initialTimeSeconds % 60 : 0
       form.reset({
-        studyType: session?.isActive ? session.studyType : "TEORIA",
-        technique: session?.isActive ? session.technique : "LIVRE",
+        studyType: sessionIsActive && sessionStudyType ? sessionStudyType : "TEORIA",
+        technique: sessionIsActive && sessionTechnique ? sessionTechnique : "LIVRE",
         discipline_name: resolvedDisciplineName,
         discipline_id: resolvedDisciplineId,
         topic_name: resolvedTopicName,
@@ -460,10 +475,12 @@ export function StudyRegisterModal({
     initialDisciplineName,
     initialDisciplineId,
     initialTimeSeconds,
-    session?.isActive,
-    session?.disciplineId,
-    session?.disciplineName,
-    session?.topicName,
+    sessionIsActive,
+    sessionDisciplineId,
+    sessionDisciplineName,
+    sessionTopicName,
+    sessionStudyType,
+    sessionTechnique,
   ])
 
   const phase = session?.phase ?? "IDLE"
@@ -474,7 +491,11 @@ export function StudyRegisterModal({
     session?.isActive ? session.technique : watchTechnique,
   )
   const remaining = session?.isActive && timerConfig ? remainingBlockSeconds(session, Date.now()) : null
-  const clockSeconds = timerConfig ? (remaining !== null ? remaining : timerConfig.focusSeconds) : activeSeconds
+  // Fase 4C: sem ternário aninhado.
+  let clockSeconds = activeSeconds
+  if (timerConfig) {
+    clockSeconds = remaining !== null ? remaining : timerConfig.focusSeconds
+  }
   const breakSeconds = session?.isActive ? breakSecondsAt(session, Date.now()) : 0
   const completedCycles = session?.completedCycles ?? 0
   const clockLabel = clockLabelFor(phase, timerConfig?.label ?? null, completedCycles, session?.pausedFromPhase)

@@ -35,6 +35,7 @@ import type { CycleOverview, CycleItemProgress } from "@/domain/study-cycle/stud
 import { useStudyActions } from "@/features/study-session/components/study-provider"
 import { STUDY_SESSION_SAVED_EVENT, shouldWidgetRefreshOnSaved } from "@/features/study-session/lib/study-session-events"
 import { useCachedServerAction } from "@/hooks/use-cached-server-action"
+import { difficultyLabel } from "@/domain/study-cycle/study-cycle.types"
 import { pluralWord } from "@/lib/plural"
 import { cn } from "@/lib/utils"
 
@@ -294,6 +295,37 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
     buttonAction = handleContinueCycle
   }
 
+  const nextStepContent = (() => {
+    if (nextItem) {
+      return (
+        <p
+          className="truncate text-[13px] font-medium text-foreground leading-tight"
+          title={nextItem.disciplineName}
+        >
+          {nextItem.disciplineName}
+          <span className="font-normal text-muted-foreground">
+            {" "}· Meta {nextItem.plannedMinutes} min
+            {nextItem.studiedMinutesInRound > 0 && (
+              <span className="text-primary"> · {Math.round(nextItem.studiedMinutesInRound)}/{nextItem.plannedMinutes}</span>
+            )}
+          </span>
+        </p>
+      )
+    }
+    if (isLastStep && lastSubject) {
+      return (
+        <p
+          className="truncate text-[13px] font-medium text-foreground leading-tight"
+          title={lastSubject.disciplineName}
+        >
+          {lastSubject.disciplineName}
+          <span className="text-primary"> · Última etapa da volta</span>
+        </p>
+      )
+    }
+    return <p className="text-xs text-muted-foreground font-medium">Sem próxima</p>
+  })()
+
   const content = (
     // Home compacta, 2ª passada (24/12/2026): py-2.5/space-y-1.5 no
     // conteúdo (antes p-3/space-y-2); fontes e toque mobile intactos.
@@ -391,7 +423,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
                 Etapa {(cycle.current_item_index || 0) + 1}/{items.length}
               </span>
               <span className="text-xs leading-[14px] text-muted-foreground">
-                · {currentItem.difficulty}
+                · {difficultyLabel(currentItem.difficulty)}
               </span>
               <span className="ml-auto text-xs leading-[14px] text-muted-foreground whitespace-nowrap tabular-nums">
                 Meta {currentItem.plannedMinutes} min
@@ -437,30 +469,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
         <span className="type-label shrink-0 w-16">
           Próxima
         </span>
-        {nextItem ? (
-          <p
-            className="truncate text-[13px] font-medium text-foreground leading-tight"
-            title={nextItem.disciplineName}
-          >
-            {nextItem.disciplineName}
-            <span className="font-normal text-muted-foreground">
-              {" "}· Meta {nextItem.plannedMinutes} min
-              {nextItem.studiedMinutesInRound > 0 && (
-                <span className="text-primary"> · {Math.round(nextItem.studiedMinutesInRound)}/{nextItem.plannedMinutes}</span>
-              )}
-            </span>
-          </p>
-        ) : isLastStep && lastSubject ? (
-          <p
-            className="truncate text-[13px] font-medium text-foreground leading-tight"
-            title={lastSubject.disciplineName}
-          >
-            {lastSubject.disciplineName}
-            <span className="text-primary"> · Última etapa da volta</span>
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground font-medium">Sem próxima</p>
-        )}
+        {nextStepContent}
       </div>
 
       {/* ROUND PROGRESS + START */}

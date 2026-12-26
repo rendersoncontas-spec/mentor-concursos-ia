@@ -122,7 +122,12 @@ describe("frente C — wiring header/modal sem cache de foto", () => {
   })
 
   it("header exibe só a foto do servidor e o payload validado do evento", () => {
-    assert.match(header, /setAvatarImg\(avatarUrl \?\? null\)/)
+    // Fase 4C: foto derivada no render — base é a prop do servidor e o
+    // override do evento só vale chaveado pela base+usuário que o gerou.
+    assert.match(header, /avatarOverride\.base === \(avatarUrl \?\? null\)/)
+    assert.match(header, /avatarOverride\.userId === userId/)
+    assert.match(header, /\? avatarOverride\.value\s+: \(avatarUrl \?\? null\)/)
+    assert.match(header, /setAvatarOverride\(\{/)
     assert.match(header, /CustomEvent<\{ avatarUrl\?: unknown \}>/)
     assert.match(header, /"avatarUrl" in detail/)
     // Sem payload válido: relê do servidor, nunca do cache.
@@ -136,7 +141,13 @@ describe("frente C — wiring header/modal sem cache de foto", () => {
 
   it("modal avisa o header com URL validada no payload, null com iniciais", () => {
     assert.match(modal, /new CustomEvent\("avatarUpdated", \{/)
-    assert.match(modal, /tipoFoto === "iniciais" \? null : avatarDirty \? uploadedAvatarUrl : avatarImg/)
+    // Fase 4: o ternário aninhado virou IIFE com a mesma decisão
+    // (iniciais → null; foto nova → URL enviada; senão a atual).
+    assert.match(
+      modal,
+      /if \(tipoFoto === "iniciais"\) return null\s+if \(avatarDirty\) return uploadedAvatarUrl\s+return avatarImg/,
+    )
+    assert.match(modal, /avatarUrl: nextAvatarUrl,/)
     assert.doesNotMatch(modal, /new Event\("avatarUpdated"\)/)
   })
 

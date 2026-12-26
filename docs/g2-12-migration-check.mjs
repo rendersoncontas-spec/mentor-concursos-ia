@@ -2,7 +2,6 @@
 // Uso (fora do projeto, sem adicionar dependência): numa pasta temporária,
 //   npm i @electric-sql/pglite@0.2 && node g2-12-migration-check.mjs <caminho da migration>
 // com um catalog.json ([[id, name, name_key_gravada], ...]) exportado do catálogo (somente leitura).
-/* global process, console */
 import { PGlite } from "@electric-sql/pglite"
 import fs from "node:fs"
 const MIG = process.argv[2]

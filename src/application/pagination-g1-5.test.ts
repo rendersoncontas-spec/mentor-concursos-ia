@@ -84,7 +84,6 @@ describe("G-32 — tiebreak travado nas queries paginadas (wiring)", () => {
     ["statistics-center.action.ts", 'src/application/study-analytics/statistics-center.action.ts', '.order("id", { ascending: false })'],
     ["list-plans.action.ts", 'src/application/study-plan/list-plans.action.ts', '.order("id", { ascending: false })'],
     ["discipline-color.service.ts", 'src/application/disciplines/discipline-color.service.ts', '.order("id", { ascending: true })'],
-    ["question-attempt.service.ts", 'src/application/questions/question-attempt.service.ts', ".order('id', { ascending: false })"],
   ]
   for (const [label, path, tie] of cases) {
     it(`5. ${label} ordena com desempate por id`, () => {
@@ -162,8 +161,10 @@ describe("G-52 — sugestões e lookups determinísticos", () => {
   })
 
   it("15. lookups ilike têm order + limit(1) (wiring)", () => {
+    // topic-catalog.service.ts saiu da lista em 26/12/2026: o único ilike
+    // dele era getCatalogDisciplineByName, função morta removida na
+    // auditoria de código morto (frente B) — o arquivo não faz mais ilike.
     for (const path of [
-      "src/application/topic-catalog/topic-catalog.service.ts",
       "src/features/edital-importer/lib/persist.ts",
       "src/application/edital/edital.action.ts",
       "src/application/disciplines/discipline-actions.ts",

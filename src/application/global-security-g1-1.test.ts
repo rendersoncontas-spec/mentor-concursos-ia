@@ -11,6 +11,11 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
+import type * as SessionStoreModule from "../infrastructure/offline/session-store.ts"
+import type * as SnapshotStoreModule from "../infrastructure/offline/snapshot-store.ts"
+import type * as SyncQueueModule from "../infrastructure/offline/sync-queue.ts"
+import type * as SyncWorkerModule from "../infrastructure/offline/sync-worker.ts"
+
 import {
   canonicalDisciplineKey,
   isValidDisciplineColorHex,
@@ -432,10 +437,10 @@ describe("G-29 — edital_topic_progress por usuário (server é a verdade)", ()
 
 describe("G-31 — USER A offline → logout → USER B nunca herda estado/fila", () => {
   let resetFakeIndexedDb: () => void
-  let syncQueueMod: typeof import("../infrastructure/offline/sync-queue.ts")
-  let sessionStoreMod: typeof import("../infrastructure/offline/session-store.ts")
-  let snapshotMod: typeof import("../infrastructure/offline/snapshot-store.ts")
-  let workerMod: typeof import("../infrastructure/offline/sync-worker.ts")
+  let syncQueueMod: typeof SyncQueueModule
+  let sessionStoreMod: typeof SessionStoreModule
+  let snapshotMod: typeof SnapshotStoreModule
+  let workerMod: typeof SyncWorkerModule
 
   it("setup do IndexedDB fake", async () => {
     const support = await import("../infrastructure/offline/test-support/fake-indexeddb.ts")

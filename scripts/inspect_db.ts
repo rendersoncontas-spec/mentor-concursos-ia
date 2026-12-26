@@ -23,9 +23,13 @@ if (fs.existsSync(envPath)) {
 const url = envVars['NEXT_PUBLIC_SUPABASE_URL'] || process.env['NEXT_PUBLIC_SUPABASE_URL']
 const key = envVars['NEXT_PUBLIC_SUPABASE_ANON_KEY'] || process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']
 
+if (!url || !key) {
+  throw new Error('NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY são obrigatórias para inspecionar o banco.')
+}
+
 console.log('Connecting to Supabase at:', url)
 
-const supabase = createClient(url!, key!)
+const supabase = createClient(url, key)
 
 async function run() {
   console.log('=== 1. FETCHING ALL STUDY CYCLES ===')

@@ -39,7 +39,19 @@ interface ManualStudyTimeModalProps {
   onSaved: () => void
 }
 
-export function ManualStudyTimeModal({
+// Fase 4C: remount por abertura+data (key) em vez de resetar o
+// formulário em efeito — reabrir nasce limpo (fetching=true, campos
+// vazios) e o efeito interno só busca, com setState no callback async.
+export function ManualStudyTimeModal(props: ManualStudyTimeModalProps) {
+  return (
+    <ManualStudyTimeModalContent
+      key={props.open ? `aberto-${props.dateStr}` : "fechado"}
+      {...props}
+    />
+  )
+}
+
+function ManualStudyTimeModalContent({
   open,
   onOpenChange,
   dateStr,
@@ -51,24 +63,20 @@ export function ManualStudyTimeModal({
   const [disciplines, setDisciplines] = useState<{ id: string; name: string }[]>([])
   const [existingSessionId, setExistingSessionId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [fetching, setFetching] = useState(false)
+  const [fetching, setFetching] = useState(open)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
-  // Load disciplines and existing entry when modal opens
+  // Load disciplines and existing entry when modal opens. O reset é o
+  // remount acima; aqui só a busca (cancelável) preenche os campos.
   useEffect(() => {
     if (!open) return
-
-    setFetching(true)
-    setHours("")
-    setMinutes("")
-    setDisciplineId("")
-    setExistingSessionId(null)
-    setShowDeleteConfirm(false)
+    let cancelled = false
 
     Promise.all([
       getDisciplinesForCalendarAction(),
       getManualEntryForDayAction(dateStr),
     ]).then(([discRes, entryRes]) => {
+      if (cancelled) return
       if (discRes.data) setDisciplines(discRes.data)
       if (entryRes.data) {
         const entry = entryRes.data
@@ -82,7 +90,13 @@ export function ManualStudyTimeModal({
         setDisciplineId(discRes.data[0].id)
       }
       setFetching(false)
+    }).catch(() => {
+      // Falha na leitura: formulário utilizável e sem spinner eterno.
+      if (!cancelled) setFetching(false)
     })
+    return () => {
+      cancelled = true
+    }
   }, [open, dateStr])
 
   const totalMinutes =

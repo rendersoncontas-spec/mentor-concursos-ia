@@ -7,6 +7,7 @@ import {
   seedTemplateDisciplines,
   updateTemplateForeignLanguageDisplay,
 } from "@/application/concursos/concurso-template-seed"
+import { ensureTemplateTopicsForConcurso } from "@/application/concursos/concurso-template-topics"
 import {
   getConcursoTemplate,
   isForeignLanguageChoice,
@@ -32,7 +33,7 @@ export interface ConcursoData {
   exam_location: string | null
   exam_pdf_url: string | null
   icon?: string | null
-  /** P4: modelo do catálogo que originou o concurso (ex.: "prf-2021"). */
+  /** P4: id do modelo do catálogo que originou o concurso, quando houver. */
   template_id?: string | null
   /** P4: escolha Inglês/Espanhol da Língua Estrangeira, quando houver. */
   foreign_language?: ForeignLanguageChoice | null
@@ -376,8 +377,10 @@ export async function createConcursoAction(
     }
 
     // P4: disciplinas do modelo nascem vinculadas só a este concurso,
-    // zeradas. Falha parcial não desfaz o concurso (já criado e ativo),
-    // mas volta como aviso explícito — nunca sucesso silencioso.
+    // zeradas; os tópicos do modelo (quando cadastrados com fonte)
+    // nascem no customEdital deste concurso. Falha parcial não desfaz o
+    // concurso (já criado e ativo), mas volta como aviso explícito —
+    // nunca sucesso silencioso.
     let warning: string | undefined
     if (template) {
       const seed = await seedTemplateDisciplines(
@@ -387,10 +390,26 @@ export async function createConcursoAction(
         template,
         foreignLanguage,
       )
+      const topics = await ensureTemplateTopicsForConcurso(supabase, {
+        userId: user.id,
+        targetId: data.id as string,
+        template,
+        foreignLanguageChoice: foreignLanguage,
+        preSeeded: seed,
+      })
+      const warnings: string[] = []
       if (seed.failed.length > 0) {
-        warning =
-          `Concurso criado, mas ${seed.failed.length} disciplina(s) do modelo não foram vinculadas: ` +
-          `${seed.failed.join(", ")}. Adicione manualmente em Disciplinas.`
+        warnings.push(
+          `${seed.failed.length} disciplina(s) do modelo não foram vinculadas: ${seed.failed.join(", ")}. Adicione manualmente em Disciplinas.`,
+        )
+      }
+      if (topics.error) {
+        warnings.push(
+          `Os tópicos do modelo não foram aplicados (${topics.error}) Você pode aplicá-los depois em Meus concursos, no menu do concurso.`,
+        )
+      }
+      if (warnings.length > 0) {
+        warning = `Concurso criado, mas ${warnings.join(" ")}`
       }
     }
 
@@ -405,7 +424,7 @@ export async function createConcursoAction(
 export async function updateConcursoAction(
   id: string,
   input: Partial<CreateConcursoInput>
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; warning?: string }> {
   try {
     const supabase = await createClient()
     const { data: { user }, error: userError } = await supabase.auth.getUser()
@@ -494,8 +513,11 @@ export async function updateConcursoAction(
 
     // P4: trocar Inglês/Espanhol atualiza só o nome exibido do vínculo da
     // Língua Estrangeira neste concurso (uma disciplina só, sem tocar em
-    // sessões/progresso nem em outros concursos).
+    // sessões/progresso nem em outros concursos) e troca os tópicos do
+    // modelo para os do idioma novo (os da variante antiga do modelo
+    // saem; tópicos do aluno e o progresso das outras disciplinas ficam).
     const template = getConcursoTemplate(outcome.result.templateId)
+    let warning: string | undefined
     if (
       template &&
       input.foreign_language !== undefined &&
@@ -509,17 +531,28 @@ export async function updateConcursoAction(
         template,
         input.foreign_language,
       )
+      const topics = await ensureTemplateTopicsForConcurso(supabase, {
+        userId: user.id,
+        targetId: id,
+        template,
+        foreignLanguageChoice: input.foreign_language,
+      })
+      if (topics.error) {
+        warning = `Idioma atualizado, mas os tópicos do modelo não foram trocados (${topics.error}) Aplique o modelo de novo pelo menu do concurso.`
+      }
     }
 
     revalidateAll()
-    return { success: true }
+    return { success: true, ...(warning ? { warning } : {}) }
   } catch (err) {
     console.error("updateConcursoAction:", err)
     return { success: false, error: "Erro interno." }
   }
 }
 
-export async function duplicateConcursoAction(id: string): Promise<{ success: boolean; error?: string }> {
+export async function duplicateConcursoAction(
+  id: string,
+): Promise<{ success: boolean; error?: string; warning?: string }> {
   try {
     const supabase = await createClient()
     const { data: { user }, error: userError } = await supabase.auth.getUser()
@@ -561,23 +594,131 @@ export async function duplicateConcursoAction(id: string): Promise<{ success: bo
     if (error || !copy) return { success: false, error: "Erro ao duplicar concurso." }
 
     // P4: cópia de concurso do catálogo nasce com as disciplinas do modelo
-    // zeradas e escopadas à cópia (progresso do original não é copiado).
+    // zeradas e escopadas à cópia (progresso marcado do original não é
+    // copiado: ele é escopado ao concurso). Os tópicos do modelo são
+    // completados na cópia sem duplicar os que já vieram no customEdital
+    // copiado.
     const template = getConcursoTemplate(meta.templateId)
+    let warning: string | undefined
     if (template) {
-      await seedTemplateDisciplines(
+      const seed = await seedTemplateDisciplines(
         supabase,
         user.id,
         copy.id as string,
         template,
         meta.foreignLanguage,
       )
+      const topics = await ensureTemplateTopicsForConcurso(supabase, {
+        userId: user.id,
+        targetId: copy.id as string,
+        template,
+        foreignLanguageChoice: meta.foreignLanguage,
+        preSeeded: seed,
+      })
+      if (topics.error) {
+        warning = `Cópia criada, mas os tópicos do modelo não foram completados nela (${topics.error})`
+      }
     }
 
     revalidatePath("/concursos")
-    return { success: true }
+    return { success: true, ...(warning ? { warning } : {}) }
   } catch (err) {
     console.error("duplicateConcursoAction:", err)
     return { success: false, error: "Erro interno." }
+  }
+}
+
+/**
+ * Aplica um modelo do catálogo a um concurso JÁ EXISTENTE (criado pelo
+ * modelo antes de os tópicos existirem, ou cadastrado manualmente):
+ * vincula as disciplinas que faltam e completa os tópicos do modelo no
+ * customEdital deste concurso. Idempotente e sem apagar progresso —
+ * tópicos existentes, estatísticas e marcações ficam como estão; só
+ * entra o que falta. Genérico: qualquer modelo com tópicos, qualquer
+ * concurso do usuário (o servidor resolve o modelo pelo id; nenhuma
+ * lista de tópicos vem do cliente).
+ */
+export async function applyConcursoTemplateTopicsAction(
+  id: string,
+  input: { template_id: string; foreign_language?: ForeignLanguageChoice },
+): Promise<{
+  success: boolean
+  error?: string
+  added?: number
+  alreadyPresent?: number
+  warning?: string
+}> {
+  try {
+    const supabase = await createClient()
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser()
+    if (userError || !user) return { success: false, error: "Não autenticado." }
+
+    const template = getConcursoTemplate(input.template_id)
+    if (!template) {
+      return { success: false, error: "Modelo de concurso não encontrado no catálogo." }
+    }
+
+    const { data: existing } = await supabase
+      .from("user_targets")
+      .select("id, main_study_source")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .maybeSingle()
+    if (!existing) return { success: false, error: "Concurso não encontrado." }
+    if (isMainStudySourceCorrupted(existing.main_study_source)) {
+      return { success: false, error: MAIN_STUDY_SOURCE_CORRUPTED_ERROR }
+    }
+
+    // Sem idioma no input, mantém o que já estava no concurso (ou o
+    // padrão do modelo) — nunca troca o idioma do aluno por acidente.
+    const currentMeta = parseMeta(existing.main_study_source as string | null)
+    const foreignLanguage = resolveForeignLanguage(
+      template,
+      input.foreign_language ?? currentMeta.foreignLanguage,
+    )
+
+    const topics = await ensureTemplateTopicsForConcurso(supabase, {
+      userId: user.id,
+      targetId: id,
+      template,
+      foreignLanguageChoice: foreignLanguage,
+    })
+    if (topics.error) return { success: false, error: topics.error }
+    if (!topics.applied) {
+      return {
+        success: false,
+        error: "Este modelo ainda não tem tópicos detalhados cadastrados.",
+      }
+    }
+
+    // Nome exibido da Língua Estrangeira acompanha o idioma aplicado.
+    if (template.foreignLanguageDiscipline && foreignLanguage) {
+      await updateTemplateForeignLanguageDisplay(
+        supabase,
+        user.id,
+        id,
+        template,
+        foreignLanguage,
+      )
+    }
+
+    revalidateAll()
+    return {
+      success: true,
+      added: topics.added,
+      alreadyPresent: topics.alreadyPresent,
+      ...(topics.failedDisciplines.length > 0
+        ? {
+            warning: `${topics.failedDisciplines.length} disciplina(s) do modelo não foram vinculadas: ${topics.failedDisciplines.join(", ")}.`,
+          }
+        : {}),
+    }
+  } catch (err) {
+    console.error("applyConcursoTemplateTopicsAction:", err)
+    return { success: false, error: "Erro interno ao aplicar os tópicos do modelo." }
   }
 }
 

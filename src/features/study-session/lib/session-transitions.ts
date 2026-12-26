@@ -41,7 +41,7 @@ export function pauseAt<T extends PausableSession>(session: T, now: number): T {
   }
   if (session.phase === "SHORT_BREAK") {
     const breakSegmentMs =
-      session.lastBreakStartTime != null
+      session.lastBreakStartTime !== null && session.lastBreakStartTime !== undefined
         ? Math.max(0, now - session.lastBreakStartTime)
         : 0
     return {

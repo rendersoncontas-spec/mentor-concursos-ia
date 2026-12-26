@@ -1,4 +1,4 @@
-// Gera docs/topic-catalog.sql a partir de src/application/topic-catalog/catalog.json
+// Gera docs/sql-legado/topic-catalog.sql a partir de src/application/topic-catalog/catalog.json
 // Uso: node scripts/generate-topic-catalog-sql.mjs
 import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -152,7 +152,7 @@ for (const disc of catalog.disciplines) {
 }
 
 lines.push("-- Fim da migração do catálogo.")
-writeFileSync(join(root, "docs", "topic-catalog.sql"), lines.join("\n"), "utf8")
+writeFileSync(join(root, "docs", "sql-legado", "topic-catalog.sql"), lines.join("\n"), "utf8")
 
 let topicCount = 0
 let subCount = 0
@@ -160,4 +160,4 @@ for (const d of catalog.disciplines) {
   topicCount += d.topics.length
   subCount += d.topics.reduce((acc, t) => acc + (t.subtopics?.length ?? 0), 0)
 }
-console.log(`OK: docs/topic-catalog.sql gerado — ${catalog.disciplines.length} disciplinas, ${topicCount} tópicos, ${subCount} subtópicos.`)
+console.log(`OK: docs/sql-legado/topic-catalog.sql gerado — ${catalog.disciplines.length} disciplinas, ${topicCount} tópicos, ${subCount} subtópicos.`)

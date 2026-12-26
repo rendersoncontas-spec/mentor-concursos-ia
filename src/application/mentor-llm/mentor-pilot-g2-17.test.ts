@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
 import { MENTOR_PROMPT_VERSION, MentorLLMError } from "@/domain/mentor/mentor-ai"
@@ -393,6 +393,7 @@ describe("G2.17 — UI, script de piloto e kill switch", () => {
       assert.doesNotMatch(read(f), /NEXT_PUBLIC_MENTOR|env\[\s*"NEXT_PUBLIC_/, f)
     }
     assert.match(read("src/app/(protected)/dashboard/mentor/page.tsx"), /redirect\("\/mentor"\)/)
-    assert.match(read("src/application/mentor-ai/config/intelligence.config.ts"), /saveHistory: false/)
+    // 26/12/2026: Mentor antigo removido (antes: saveHistory: false).
+    assert.equal(existsSync("src/application/mentor-ai"), false)
   })
 })

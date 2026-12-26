@@ -20,7 +20,17 @@ const metric = read("src/components/ui/metric.tsx")
 const pageHeader = read("src/components/ui/page-header.tsx")
 const dialog = read("src/components/ui/dialog.tsx")
 const sidebar = read("src/components/layout/sidebar.tsx")
-const catalog = read("src/features/dashboard/components/dashboard-widget-catalog.tsx")
+// Fase 4D (qualidade): os widgets saíram do catálogo para arquivos
+// irmãos por grupo; a trava lê o conjunto inteiro (helpers + widgets +
+// registro) com exatamente as mesmas asserções de antes da extração.
+const catalog = [
+  "src/features/dashboard/components/dashboard-widget-shared.ts",
+  "src/features/dashboard/components/dashboard-widgets-tempo.tsx",
+  "src/features/dashboard/components/dashboard-widgets-questoes.tsx",
+  "src/features/dashboard/components/dashboard-widgets-materias.tsx",
+  "src/features/dashboard/components/dashboard-widget-calendario.tsx",
+  "src/features/dashboard/components/dashboard-widget-catalog.tsx"
+].map(read).join("\n")
 const dashboardLayout = read("src/features/dashboard/components/dashboard-layout.tsx")
 const widgetsGrid = read("src/features/dashboard/components/dashboard-widgets-grid.tsx")
 const skeleton = read("src/features/dashboard/components/dashboard-widgets-skeleton.tsx")
@@ -132,10 +142,12 @@ describe("Fase 2 frente A — MetricStrip", () => {
 })
 
 describe("Fase 2 frente A — containers", () => {
-  it("sidebar recolhida em 60px, sem espaçamento duplicado", () => {
-    assert.ok(sidebar.includes('effectiveCollapsed ? "w-[60px]"'))
-    assert.ok(sidebar.includes('effectiveCollapsed ? "px-1.5" : "px-2"'))
-    assert.ok(sidebar.includes('"justify-center gap-0 px-0"'))
+  it("sidebar compacta única, sem espaçamento duplicado (25/12/2026)", () => {
+    // Garantia nova: mesma largura/respiro em toda tela, ícone e rótulo
+    // sempre visíveis — sem variante recolhida nem drawer mais largo.
+    assert.ok(sidebar.includes("w-[var(--sidebar-width)]"))
+    assert.ok(sidebar.includes("space-y-2.5 overflow-x-hidden overflow-y-auto px-2 py-2"))
+    assert.doesNotMatch(sidebar, /justify-center gap-0|collapsed/i)
   })
 
   it("PageHeader aceita a largura do corpo (Mentor max-w-4xl) sem truncar o título", () => {

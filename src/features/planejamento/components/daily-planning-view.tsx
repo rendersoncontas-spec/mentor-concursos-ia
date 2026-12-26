@@ -82,6 +82,7 @@ interface DayTask {
   manuallyClosed: boolean
   manualPendingMinutes: number
   hasPending: boolean
+  status: string
 }
 
 type PlannedBlockForView = StudyCycleBlock & {
@@ -662,7 +663,7 @@ export function DailyPlanningView({
     const isManuallyClosed =
       (block.manuallyClosed ?? false) ||
       closedBlockKeys.includes(block.id) ||
-      (Boolean(block.itemId) && closedBlockKeys.includes(block.itemId!)) ||
+      (block.itemId ? closedBlockKeys.includes(block.itemId) : false) ||
       closedBlockKeys.includes(`${selectedDateStr}_${block.disciplineId}`) ||
       closedBlockKeys.includes(`${selectedDateStr}_${block.id}`)
     const isCompleted = isManuallyClosed || isCompletedByHistory
@@ -716,6 +717,28 @@ export function DailyPlanningView({
   // descanso programado" do dia livre, e o plantonista achava que o
   // planejamento estava vazio/quebrado (weekly e calendário já distinguem).
   const isDutyDay = scheduleMode !== "normal" && isShiftDay(dateNum)
+
+  const studiedPeriodLabel = (() => {
+    if (periodGoal) return formatMinutes(periodGoal.studiedMinutes)
+    if (loadingGoal) return "..."
+    return "—"
+  })()
+  const remainingPeriodLabel = (() => {
+    if (periodGoal) {
+      if (periodGoal.remainingMinutes <= 0) return "Meta cumprida"
+      return formatMinutes(periodGoal.remainingMinutes)
+    }
+    if (loadingGoal) return "..."
+    return "—"
+  })()
+  const pendenciesTitle = (() => {
+    if (pendingMinutes <= 0) return undefined
+    if (showPendencies) return "Clique para ocultar detalhes"
+    return "Clique para ver detalhes das pendências"
+  })()
+  const showScheduleSkeleton = loadingReplan && !replanInfo
+  const showScheduleEmpty = !showScheduleSkeleton && scheduledTasks.length === 0
+  const showScheduleList = !showScheduleSkeleton && scheduledTasks.length > 0
 
   const renderEmptyState = () => {
     // Fase 3a item 4: descanso/plantão só sem bloco do servidor no dia;
@@ -1017,11 +1040,7 @@ export function DailyPlanningView({
             Estudado
           </span>
           <span className={cn("text-[15px] font-semibold text-primary tabular-nums truncate", embedded ? "leading-[18px]" : "leading-5 mt-0.5")}>
-            {periodGoal
-              ? formatMinutes(periodGoal.studiedMinutes)
-              : loadingGoal
-                ? "..."
-                : "—"}
+            {studiedPeriodLabel}
           </span>
         </div>
 
@@ -1031,13 +1050,7 @@ export function DailyPlanningView({
             Falta
           </span>
           <span className={cn("text-[15px] font-semibold text-foreground tabular-nums truncate", embedded ? "leading-[18px]" : "leading-5 mt-0.5")}>
-            {periodGoal
-              ? periodGoal.remainingMinutes <= 0
-                ? "Meta cumprida"
-                : formatMinutes(periodGoal.remainingMinutes)
-              : loadingGoal
-                ? "..."
-                : "—"}
+            {remainingPeriodLabel}
           </span>
         </div>
 
@@ -1064,13 +1077,7 @@ export function DailyPlanningView({
             pendingMinutes > 0 &&
               "cursor-pointer hover:bg-muted/60",
           )}
-          title={
-            pendingMinutes > 0
-              ? showPendencies
-                ? "Clique para ocultar detalhes"
-                : "Clique para ver detalhes das pendências"
-              : undefined
-          }
+          title={pendenciesTitle}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs text-muted-foreground truncate">
@@ -1102,7 +1109,7 @@ export function DailyPlanningView({
           </span>
         </div>
 
-        {loadingReplan && !replanInfo ? (
+        {showScheduleSkeleton && (
           <div aria-hidden className="divide-y divide-border border-y border-border">
             {[1, 2, 3].map((i) => (
               <div key={i} className="flex items-center gap-3 px-1 py-2">
@@ -1116,24 +1123,20 @@ export function DailyPlanningView({
               </div>
             ))}
           </div>
-        ) : scheduledTasks.length === 0 ? (
-          renderEmptyState()
-        ) : (
+        )}
+        {showScheduleEmpty && renderEmptyState()}
+        {showScheduleList && (
           <div className="divide-y divide-border border-y border-border">
             {scheduledTasks.map((task) => {
-              const progressPct = task.completed
-                ? 100
-                : task.durationMinutes > 0
-                  ? Math.min(100, Math.round((task.studiedMinutes / task.durationMinutes) * 100))
-                  : 0
+              const progressPct = (() => {
+                if (task.completed) return 100
+                if (task.durationMinutes > 0) {
+                  return Math.min(100, Math.round((task.studiedMinutes / task.durationMinutes) * 100))
+                }
+                return 0
+              })()
               const remaining = Math.max(0, task.durationMinutes - task.studiedMinutes)
-              const status = task.completed
-                ? "CONCLUIDO"
-                : task.studiedMinutes > 0
-                  ? "EM_ANDAMENTO"
-                  : task.hasPending
-                    ? "PENDENCIA"
-                    : "PENDENTE"
+              const status = task.status
 
               return (
                 <div

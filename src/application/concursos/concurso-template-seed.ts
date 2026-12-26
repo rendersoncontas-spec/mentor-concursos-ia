@@ -3,8 +3,10 @@
  *
  * Ao criar um concurso pelo catálogo (ex.: PRF), as disciplinas do modelo
  * nascem vinculadas SOMENTE ao concurso novo (`user_disciplines.target_id`
- * = concurso criado), zeradas (`NOT_STARTED`, domínio 0, sem tópicos
- * próprios). Nada é copiado de outro concurso: disciplinas com o mesmo
+ * = concurso criado), zeradas (`NOT_STARTED`, domínio 0). Os tópicos do
+ * modelo (quando cadastrados com fonte) são semeados à parte, no
+ * `customEdital` deste concurso (`concurso-template-topics.ts`). Nada é
+ * copiado de outro concurso: disciplinas com o mesmo
  * nome em concursos diferentes são vínculos distintos sobre a mesma linha
  * global (`disciplines`), e o progresso do edital continua escopado ao
  * concurso ativo (P0/data-scope). Totais de tempo/questões seguem o escopo
@@ -148,6 +150,11 @@ export interface TemplateSeedResult {
   seeded: number
   /** Disciplinas do modelo que não puderam ser vinculadas. */
   failed: string[]
+  /**
+   * Vínculos resolvidos (nome do modelo → id global), para o seed de
+   * tópicos gravar no `customEdital` sob a disciplina certa.
+   */
+  disciplines: Array<ConcursoTemplateDiscipline & { disciplineId: string }>
 }
 
 /**
@@ -183,7 +190,7 @@ export async function seedTemplateDisciplines(
     withIds.push({ ...discipline, disciplineId: ref.id })
   }
 
-  if (withIds.length === 0) return { seeded: 0, failed }
+  if (withIds.length === 0) return { seeded: 0, failed, disciplines: [] }
 
   const { error } = await supabase
     .from("user_disciplines")
@@ -194,7 +201,11 @@ export async function seedTemplateDisciplines(
 
   if (error) {
     console.error("[template-seed] upsert de vínculos falhou:", error)
-    return { seeded: 0, failed: [...failed, ...withIds.map((d) => d.name)] }
+    return {
+      seeded: 0,
+      failed: [...failed, ...withIds.map((d) => d.name)],
+      disciplines: [],
+    }
   }
 
   // Nome exibido diferente do global (Língua Estrangeira (Inglês)) vai no
@@ -214,7 +225,7 @@ export async function seedTemplateDisciplines(
     }
   }
 
-  return { seeded: withIds.length, failed }
+  return { seeded: withIds.length, failed, disciplines: withIds }
 }
 
 /**

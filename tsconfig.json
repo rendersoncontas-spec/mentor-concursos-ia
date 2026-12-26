@@ -28,7 +28,10 @@
       }
     ],
 
-    /* Path Aliases — Clean Architecture */
+    /* Path Aliases — só pastas que existem em src/. Fase 4 (25/12/2026):
+       removidos @/services, @/types, @/styles, @/shared e @/store —
+       apontavam para pastas inexistentes e nenhum import os usava
+       (se usasse, o tsc/build já falharia resolvendo para o vazio). */
     "paths": {
       "@/*": ["./src/*"],
       "@/app/*": ["./src/app/*"],
@@ -36,14 +39,9 @@
       "@/features/*": ["./src/features/*"],
       "@/lib/*": ["./src/lib/*"],
       "@/hooks/*": ["./src/hooks/*"],
-      "@/services/*": ["./src/services/*"],
-      "@/types/*": ["./src/types/*"],
-      "@/styles/*": ["./src/styles/*"],
-      "@/shared/*": ["./src/shared/*"],
       "@/domain/*": ["./src/domain/*"],
       "@/application/*": ["./src/application/*"],
       "@/infrastructure/*": ["./src/infrastructure/*"],
-      "@/store/*": ["./src/store/*"],
       "@/config/*": ["./src/config/*"]
     }
   },

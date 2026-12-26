@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ShieldAlert, LogOut, Clock } from "lucide-react"
 import { toast } from "sonner"
@@ -23,7 +23,9 @@ export function SupportModeBanner({
   const [leaving, setLeaving] = useState(false)
   const [remainingTime, setRemainingTime] = useState<string>("")
 
-  const handleLeave = async () => {
+  // Fase 4C: handleLeave estável (useCallback) para entrar nas deps do
+  // efeito do countdown sem recriar o intervalo a cada render.
+  const handleLeave = useCallback(async () => {
     setLeaving(true)
     try {
       const res = await endSupportSessionAction()
@@ -39,15 +41,22 @@ export function SupportModeBanner({
     } finally {
       setLeaving(false)
     }
-  }
+  }, [router])
+
+  // Expiração dispara toast + saída uma única vez: o intervalo de 1s
+  // chamava handleLeave repetidamente até o banner desmontar.
+  const expiryHandledRef = useRef(false)
 
   useEffect(() => {
     const updateCountdown = () => {
       const diff = new Date(expiresAt).getTime() - Date.now()
       if (diff <= 0) {
         setRemainingTime("Expirado")
-        toast.warning("Sessão de suporte expirada.")
-        void handleLeave()
+        if (!expiryHandledRef.current) {
+          expiryHandledRef.current = true
+          toast.warning("Sessão de suporte expirada.")
+          void handleLeave()
+        }
         return
       }
       const minutes = Math.floor(diff / 60000)
@@ -58,7 +67,7 @@ export function SupportModeBanner({
     updateCountdown()
     const timer = setInterval(updateCountdown, 1000)
     return () => clearInterval(timer)
-  }, [expiresAt])
+  }, [expiresAt, handleLeave])
 
   return (
     <aside

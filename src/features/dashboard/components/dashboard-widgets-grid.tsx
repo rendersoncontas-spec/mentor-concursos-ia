@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { toast } from "sonner"
 
@@ -18,6 +18,7 @@ import {
   type WidgetLayoutChange,
 } from "@/domain/dashboard/dashboard-widget-layout"
 
+import { DailyGoalCard } from "./daily-goal-card"
 import { DashboardCustomizationModal } from "./dashboard-customization-modal"
 import { DashboardDndContext } from "./dashboard-dnd-context"
 import { WIDGET_REGISTRY } from "./dashboard-widget-catalog"
@@ -76,9 +77,20 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     layoutLoadFailed ? undefined : dashboardLayoutVersion(initialLayout),
   )
 
-  useEffect(() => {
+  // Fase 4C: layout novo vindo do servidor (router.refresh) é adotado
+  // durante o render (padrão "valor anterior" do React), sem setState em
+  // efeito. O efeito abaixo só sincroniza o sistema externo
+  // (localStorage), que é o papel legítimo de um efeito.
+  const [seenInitialLayout, setSeenInitialLayout] = useState(initialLayout)
+  if (seenInitialLayout !== initialLayout) {
+    setSeenInitialLayout(initialLayout)
     if (initialLayout && initialLayout.length > 0) {
       setLayout(initialLayout)
+    }
+  }
+
+  useEffect(() => {
+    if (initialLayout && initialLayout.length > 0) {
       try {
         localStorage.setItem("mentor_dashboard_layout", JSON.stringify(initialLayout))
       } catch { /* localStorage indisponível (modo privado/cota cheia): segue sem o cache local */ }
@@ -218,11 +230,14 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     // fora desta frente — mexer nele pede skeleton + loading juntos.
     <div className="space-y-3.5">
       {/* Área de destaque: foco de hoje (fora da grade arrastável) */}
-      {heroWidgets.length > 0 && (
+      {/* Meta do dia sempre no Foco (qualquer usuário/concurso, com ou sem
+          ciclo): sugestão compacta antes dos widgets-âncora. */}
+      {(
         <section aria-labelledby="foco-de-hoje" className="space-y-1.5">
           {/* Segunda passada (24/12/2026, frente A): título 14px/16px
               (antes leading 18px) — o skeleton h-4 espelha os 16px. */}
           <SectionHeader id="foco-de-hoje" title="Foco de hoje" className="[&_h2]:text-sm [&_h2]:leading-4" />
+          <DailyGoalCard snapshot={snapshot} />
           {heroWidgets.map((item) => {
             const widgetInfo = WIDGET_REGISTRY[item.widget_id]
             if (!widgetInfo) return null

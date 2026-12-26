@@ -196,12 +196,11 @@ export function AccountSettingsModal({
           setAvatarImg(profile.avatar_url ?? null)
           setAvatarDirty(false)
           const prefs = profile.preferences
-          const initialFirstDay =
-            profile.week_start_day === 1
-              ? "Segunda-feira"
-              : profile.week_start_day === 0
-                ? "Domingo"
-                : prefsValue<string>(prefs, "firstDayOfWeek", "Domingo")
+          const initialFirstDay = (() => {
+            if (profile.week_start_day === 1) return "Segunda-feira"
+            if (profile.week_start_day === 0) return "Domingo"
+            return prefsValue<string>(prefs, "firstDayOfWeek", "Domingo")
+          })()
           setPrimeiroDia(initialFirstDay)
           setSomTimer(normalizeTimerSoundOption(prefsValue<string>(prefs, "timerSound", "Melodia 1")))
           setFusoHorario(prefsValue<string>(prefs, "timezone", "(UTC-03:00) Brasília"))
@@ -390,11 +389,15 @@ export function AccountSettingsModal({
       // avatarDirty, para a foto antiga não continuar no header).
       clearLegacyAvatarStorage()
       setAvatarDirty(false)
+      const nextAvatarUrl = (() => {
+        if (tipoFoto === "iniciais") return null
+        if (avatarDirty) return uploadedAvatarUrl
+        return avatarImg
+      })()
       window.dispatchEvent(
         new CustomEvent("avatarUpdated", {
           detail: {
-            avatarUrl:
-              tipoFoto === "iniciais" ? null : avatarDirty ? uploadedAvatarUrl : avatarImg,
+            avatarUrl: nextAvatarUrl,
           },
         }),
       )

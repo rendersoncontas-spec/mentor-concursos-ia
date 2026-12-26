@@ -25,6 +25,8 @@ Se a rede bloquear o download do navegador, o Chromium pode vir de outro caminho
 
 A primeira execução demora mais, porque o Next compila as páginas sob demanda. A suíte completa leva cerca de 9 minutos (256 testes, 2 workers).
 
+**Cadência (fase 4, 25/12/2026):** o E2E não roda no vigia local nem em todo push/PR (o CI de push roda lint, unitários, tipos e build). Rode a suíte **antes de publicar mudança de tela/layout** e na **revisão semanal** — local com `npm run test:e2e` ou pelo GitHub Actions manual (`workflow_dispatch`, job `e2e` de `.github/workflows/ci.yml`). Política completa em `docs/qualidade-e-testes.md`.
+
 ## Isolamento (o que o servidor de teste usa)
 
 O `playwright.config.ts` sobe o servidor com variáveis próprias. Elas têm prioridade sobre o `.env.local`, porque o Next não sobrescreve variáveis já definidas no processo:
@@ -48,6 +50,7 @@ O servidor nunca é reaproveitado por padrão, para não rodar contra um `npm ru
 | rota | o que mostra |
 |---|---|
 | `/e2e-harness/account-menu` | cabeçalho real (`AppHeader`) com um aluno sintético |
+| `/e2e-harness/sidebar` | **Fase 4.** Sidebar real (`AppSidebar`) com drawer local: trava o padrão compacto único de 25/12/2026 — 232px em toda largura, ícone + rótulo sempre visíveis, item 32px desktop/40px mobile, sem modo recolhido (`e2e/specs/sidebar.spec.ts`) |
 | `/e2e-harness/mentor?state=…` | `/mentor` real com respostas controladas. Estados: `valid`, `low`, `empty`, `disabled`, `unavailable`, `rejected`, `timeout`, `rate`, `error` |
 | `/e2e-harness/simulados?state=…` | **G2.21.** `SimuladosView` real (lista, métricas, filtros, evolução, modal de registro/edição, exclusão, detalhe, Estudo × desempenho). O **banco** é trocado por um duplo em memória; a validação, a gravação (idempotência por `requestId`), a exclusão, a leitura e o cálculo de Estudo × desempenho são as funções reais do servidor (`src/lib/testing/fake-simulados-backend.ts`). Estados: `data`, `empty`, `load-error`, `load-reject`, `save-error`, `save-reject`, `save-slow`, `delete-error`, `perf-error` |
 | `/e2e-harness/dashboard?state=…` | **G2.21.** A mesma composição de `/dashboard` (`DashboardLayout` + `Suspense` + grade semeada por `InitialServerDataProvider`) com snapshot/layout sintéticos (`src/lib/testing/dashboard-fixtures.ts`). Estados: `data`, `empty`, `issues` (leituras que falharam), `loading` (esqueleto por 2,5 s) |

@@ -535,6 +535,21 @@ export async function endOwnActiveSupportSessions(
     throw new Error("Operador não identificado para encerrar o suporte.")
   }
 
+  // Sem sessão ACTIVE, encerrar é no-op de verdade (zero escritas):
+  // o endSupport idempotente não deve gravar UPDATE à toa. A corrida
+  // (sessão criada entre este select e o update) continua coberta pela
+  // verificação pós-encerramento abaixo quando há o que encerrar.
+  const { data: active, error: activeError } = await supabase
+    .from("support_sessions")
+    .select("id")
+    .eq("moderator_id", moderatorId)
+    .eq("status", "ACTIVE")
+
+  if (activeError) {
+    throw new Error("Não foi possível encerrar a sessão de suporte no banco.")
+  }
+  if ((active ?? []).length === 0) return []
+
   const { data, error } = await supabase
     .from("support_sessions")
     .update({ status: "ENDED", ended_at: new Date().toISOString() })

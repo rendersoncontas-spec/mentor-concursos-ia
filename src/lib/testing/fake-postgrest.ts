@@ -184,9 +184,11 @@ class FakeQuery
       const store: Row[] = (this.db.tables[this.table] ??= [])
       const matched = store.filter((r) => this.filters.every((f) => f(r)))
       if (this.method === "insert" || this.method === "upsert") {
-        const incoming = (
-          this.payload === undefined ? [] : Array.isArray(this.payload) ? this.payload : [this.payload]
-        ) as Row[]
+        const incoming = ((): Row[] => {
+          if (this.payload === undefined) return []
+          if (Array.isArray(this.payload)) return this.payload as Row[]
+          return [this.payload] as Row[]
+        })()
         const applied: Row[] = []
         for (const row of incoming) {
           const withId: Row =

@@ -23,7 +23,17 @@ function read(relativePath: string): string {
   return readFileSync(relativePath, "utf8")
 }
 
-const catalog = read("src/features/dashboard/components/dashboard-widget-catalog.tsx")
+// Fase 4D (qualidade): os widgets saíram do catálogo para arquivos
+// irmãos por grupo; a trava lê o conjunto inteiro (helpers + widgets +
+// registro) com exatamente as mesmas asserções de antes da extração.
+const catalog = [
+  "src/features/dashboard/components/dashboard-widget-shared.ts",
+  "src/features/dashboard/components/dashboard-widgets-tempo.tsx",
+  "src/features/dashboard/components/dashboard-widgets-questoes.tsx",
+  "src/features/dashboard/components/dashboard-widgets-materias.tsx",
+  "src/features/dashboard/components/dashboard-widget-calendario.tsx",
+  "src/features/dashboard/components/dashboard-widget-catalog.tsx"
+].map(read).join("\n")
 const layout = read("src/features/dashboard/components/dashboard-layout.tsx")
 const widgetsGrid = read("src/features/dashboard/components/dashboard-widgets-grid.tsx")
 const reminders = read("src/features/dashboard/components/reminders-widget.tsx")

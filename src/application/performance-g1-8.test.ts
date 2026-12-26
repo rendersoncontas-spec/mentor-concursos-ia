@@ -67,11 +67,8 @@ describe("G-18 — leituras independentes em paralelo", () => {
     assert.ok(fn.indexOf("if (examError || !exam)") < fn.indexOf("if (mappingError || !mappings)"))
   })
 
-  it("4. cycle suggestions: sessions+skips em paralelo após items (×2 arquivos)", () => {
-    for (const path of [
-      "src/application/study-session/get-study-discipline-suggestions.action.ts",
-      "src/application/study-session/get-disciplines.action.ts",
-    ]) {
+  it("4. cycle suggestions: sessions+skips em paralelo após items", () => {
+    for (const path of ["src/application/study-session/get-disciplines.action.ts"]) {
       const body = src(path)
       const fn = body.slice(body.indexOf("if (!items || items.length === 0) return []"))
       assert.match(fn, /Promise\.all\(\[/, path)
@@ -114,10 +111,7 @@ describe("G-18 — otimização sem quebrar contrato", () => {
   })
 
   it("9. cycle suggestions ainda filtram por dono", () => {
-    for (const path of [
-      "src/application/study-session/get-study-discipline-suggestions.action.ts",
-      "src/application/study-session/get-disciplines.action.ts",
-    ]) {
+    for (const path of ["src/application/study-session/get-disciplines.action.ts"]) {
       const body = src(path)
       assert.match(body, /\.eq\("user_id", userId\)/, path)
       assert.match(body, /\.eq\("status", "ACTIVE"\)/, path)

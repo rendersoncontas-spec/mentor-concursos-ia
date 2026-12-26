@@ -115,7 +115,8 @@ describe("A2 frente 7 — wiring do controle do topo", () => {
     assert.match(control, /clearHeaderSelectionOnTargetChange\(/)
     assert.match(control, /headerTargetSignature\(planTarget, cycleTarget\)/)
     // Primeira carga não limpa: só fixa a assinatura de referência.
-    assert.match(control, /if \(targetsLoading\) return/)
+    // Fase 4C: ajuste derivado no render (sem efeito); a guarda é a mesma.
+    assert.match(control, /if \(!targetsLoading && previousTargetSignature !== targetSignature\)/)
   })
 
   it("disciplina da sessão ativa continua sendo a exibida no topo", () => {

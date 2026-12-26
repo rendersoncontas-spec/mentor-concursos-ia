@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
 import { MENTOR_PROMPT_VERSION, type MentorLLMInput, type MentorPromptVersion } from "@/domain/mentor/mentor-ai"
@@ -620,7 +620,8 @@ describe("G2.18 — Fases 24–26: UI, feed antigo e segurança", () => {
 
   it("feed antigo segue só redirecionando e sem gravar mentor_history", () => {
     assert.match(read("src/app/(protected)/dashboard/mentor/page.tsx"), /redirect\("\/mentor"\)/)
-    assert.match(read("src/application/mentor-ai/config/intelligence.config.ts"), /saveHistory: false/)
+    // 26/12/2026: Mentor antigo removido (antes: saveHistory: false).
+    assert.equal(existsSync("src/application/mentor-ai"), false)
   })
 
   it("falha fechada: sem parâmetro do cliente, suporte e fora da allowlist bloqueados; nenhuma escrita", () => {

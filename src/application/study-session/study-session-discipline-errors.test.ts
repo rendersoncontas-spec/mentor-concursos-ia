@@ -17,6 +17,8 @@ import { before, beforeEach, describe, it, mock } from "node:test"
 
 import { FakePostgrest } from "@/lib/testing/fake-postgrest.ts"
 
+import type * as DisciplinesActionModule from "./get-disciplines.action.ts"
+
 type Row = Record<string, unknown>
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -47,11 +49,9 @@ mock.module("@sentry/nextjs", {
   },
 })
 
-let disciplinesAction: typeof import("./get-disciplines.action.ts")
-let suggestionsAction: typeof import("./get-study-discipline-suggestions.action.ts")
+let disciplinesAction: typeof DisciplinesActionModule
 before(async () => {
   disciplinesAction = await import("./get-disciplines.action.ts")
-  suggestionsAction = await import("./get-study-discipline-suggestions.action.ts")
 })
 
 function seed(overrides?: Partial<Record<string, Row[]>>) {
@@ -175,27 +175,3 @@ describe("get-disciplines.action — erro exposto, ausência real vazia", () => 
   })
 })
 
-describe("get-study-discipline-suggestions.action — erro exposto, ausência real vazia", () => {
-  it("getStudyDisciplineSuggestions: falha no ciclo retorna error preenchido em vez de NONE silencioso", async () => {
-    ;(H.db as FakePostgrest).failOn("study_cycles", 1, "falha ao buscar ciclo")
-    const res = await suggestionsAction.getStudyDisciplineSuggestions()
-    assert.equal(res.source, "NONE")
-    assert.deepEqual(res.suggestions, [])
-    assertGenericError(res.error, "Erro ao carregar sugestões de disciplinas.", "falha ao buscar ciclo")
-  })
-
-  it("getStudyDisciplineSuggestions: falha no histórico retorna error preenchido", async () => {
-    ;(H.db as FakePostgrest).failOn("study_history", 1, "falha no histórico")
-    const res = await suggestionsAction.getStudyDisciplineSuggestions()
-    assert.equal(res.source, "NONE")
-    assert.deepEqual(res.suggestions, [])
-    assertGenericError(res.error, "Erro ao carregar sugestões de disciplinas.", "falha no histórico")
-  })
-
-  it("getStudyDisciplineSuggestions: ausência real devolve NONE com error null", async () => {
-    const res = await suggestionsAction.getStudyDisciplineSuggestions()
-    assert.equal(res.source, "NONE")
-    assert.deepEqual(res.suggestions, [])
-    assert.equal(res.error, null)
-  })
-})

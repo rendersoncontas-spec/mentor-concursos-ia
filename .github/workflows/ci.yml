@@ -1,0 +1,108 @@
+# CI do Mentor Concursos IA (NomeIA) — fase 4 qualidade, 25/12/2026.
+#
+# Antes este workflow vivia só como rascunho em docs/ci/github-actions-ci.yml
+# e nunca rodava. Agora roda em push/PR para a main e manualmente.
+# NÃO publica, NÃO faz deploy, NÃO usa segredo nem credencial de produção:
+# o build usa variáveis públicas FICTÍCIAS (só satisfazem src/config/env.ts)
+# e o E2E sobe o servidor isolado do playwright.config.ts (Supabase
+# inexistente em 127.0.0.1, Mentor IA desligado, rede externa bloqueada).
+# Nenhum segredo do repositório é lido aqui. Deploy continua sendo o
+# publicar_mentor.bat do Renderson (push na main -> Vercel).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  HUSKY: "0"
+
+jobs:
+  checks:
+    name: Lint, unitários, tipos e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Mesma linha do engines do package.json (>=20.9; CI fixa a 22 LTS).
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências (reprodutível, pelo package-lock)
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Testes unitários
+        run: npm test
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: Build de produção (env pública fictícia, sem segredo)
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54399
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-sem-valor
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-sem-valor
+          NEXT_PUBLIC_APP_MODE: normal
+
+      - name: Conferir que o build não contém rotas de harness E2E
+        run: |
+          if [ -d .next/server/app/e2e-harness ]; then
+            echo "::error::rotas /e2e-harness apareceram no build normal"
+            exit 1
+          fi
+
+  # E2E é pesado (~9 min local, 2 workers): fora do caminho de push/PR.
+  # Cadência: rodar manualmente (workflow_dispatch) antes de publicar
+  # mudança de tela/layout e na revisão semanal — ver
+  # docs/qualidade-e-testes.md e docs/e2e-browser-testing.md.
+  e2e:
+    name: E2E (Playwright + axe) — manual
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências (reprodutível, pelo package-lock)
+        run: npm ci
+
+      - name: Instalar o Chromium do Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Testes E2E (desktop e mobile)
+        run: npm run test:e2e
+
+      - name: Guardar capturas, traces e relatório (só em falha)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-resultados
+          path: |
+            e2e/.results
+            e2e/.report
+          retention-days: 7
+          if-no-files-found: ignore

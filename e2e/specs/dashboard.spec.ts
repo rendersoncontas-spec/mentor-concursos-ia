@@ -187,3 +187,28 @@ for (const size of [
     })
   })
 }
+
+// Fase 4 (qualidade, 25/12/2026) — home compacta: cabeçalho, Foco de hoje
+// e o início da grade cabem na primeira tela do desktop sem rolagem
+// horizontal, e no celular a mesma composição empilha sem estourar.
+// (A sidebar compacta de 232px tem spec própria: sidebar.spec.ts.)
+test.describe("Dashboard — home compacta", () => {
+  test("desktop 1280px: foco e grade visíveis juntos, sem estouro", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "o tamanho vem do próprio teste")
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await open(page)
+    await expect(foco(page)).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible()
+    await expect(page.locator("[data-dashboard-grid]").first()).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+  })
+
+  test("celular 375px: mesma home empilhada, sem estouro nem corte", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "o tamanho vem do próprio teste")
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page)
+    await expect(foco(page)).toBeVisible()
+    await expect(page.getByRole("button", { name: "Adicionar estudo" })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+  })
+})

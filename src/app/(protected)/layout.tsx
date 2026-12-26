@@ -31,7 +31,7 @@ export default async function ProtectedLayout({ children }: { children: React.Re
   }
 
   const userEmail: string = effectiveUser?.email || ""
-  const userName: string = effectiveUser?.name || (userEmail ? userEmail.split("@")[0]! : "Estudante")
+  const userName: string = effectiveUser?.name || (userEmail ? userEmail.split("@")[0] ?? "Estudante" : "Estudante")
   const userId: string = effectiveUser?.id || ""
   const avatarUrl: string | null = effectiveUser?.avatarUrl || null
   const userRole: UserRole = effectiveUser?.role || "user"

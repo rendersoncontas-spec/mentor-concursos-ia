@@ -34,6 +34,17 @@ export function mapDifficultyToPriority(difficulty?: CycleItemDifficulty | strin
   return "MEDIA"
 }
 
+/** Rótulo exibido da dificuldade, com acento (enum interno segue sem). */
+export const DIFFICULTY_LABELS: Record<CycleItemDifficulty, string> = {
+  FACIL: "Fácil",
+  MEDIA: "Média",
+  DIFICIL: "Difícil",
+}
+
+export function difficultyLabel(difficulty?: string | null): string {
+  return DIFFICULTY_LABELS[normalizeDifficulty(difficulty)]
+}
+
 /** Minutos padrão sugeridos por dificuldade da matéria no ciclo. */
 export const DEFAULT_MINUTES_BY_DIFFICULTY: Record<CycleItemDifficulty, number> = {
   FACIL: 30,

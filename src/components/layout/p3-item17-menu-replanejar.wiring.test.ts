@@ -70,10 +70,14 @@ describe("P3 item 17 — modal Replanejar abre, fecha e reabre limpo", () => {
   })
 
   it("cada abertura reseta passo, erro e busca (só na transição fechado -> aberto)", () => {
-    assert.match(wizard, /wasOpenRef/)
-    assert.match(wizard, /if \(open && !wasOpenRef\.current\)/)
-    assert.match(wizard, /setCurrentStep\(1\)/)
-    assert.match(wizard, /setSaveError\(null\)/)
+    // Fase 4C: remount por key na transição fechado<->aberto em vez de
+    // reset com setState em efeito (wasOpenRef saiu). Cada abertura nasce
+    // do buildPlanningWizardOpenState, passo 1, sem erro e sem busca.
+    assert.match(wizard, /key=\{props\.open \? "aberto" : "fechado"\}/)
+    assert.match(wizard, /useState\(\(\) => buildPlanningWizardOpenState\(mode, initialBlocks\)\)/)
+    assert.match(wizard, /useState<1 \| 2 \| 3 \| 4>\(1\)/)
+    assert.match(wizard, /useState<string \| null>\(null\)/)
+    assert.match(wizard, /const \[searchTerm, setSearchTerm\] = useState\(""\)/)
   })
 
   it("título e descrição reais do Dialog", () => {

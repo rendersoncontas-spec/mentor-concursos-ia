@@ -105,7 +105,17 @@ describe("Dashboard — widget-display", () => {
   })
 
   it("widgets usam as regras (sem `idx < streak`, sem rótulos DOM→SÁB fixos, sem '0%' de campos inexistentes)", () => {
-    const catalog = code("src/features/dashboard/components/dashboard-widget-catalog.tsx")
+    // Fase 4D: widgets divididos em arquivos irmãos; a trava lê o conjunto.
+    const catalog = [
+      "dashboard-widget-catalog.tsx",
+      "dashboard-widgets-tempo.tsx",
+      "dashboard-widgets-questoes.tsx",
+      "dashboard-widgets-materias.tsx",
+      "dashboard-widget-calendario.tsx",
+      "dashboard-widget-shared.ts",
+    ]
+      .map((f) => code(`src/features/dashboard/components/${f}`))
+      .join("\n")
     assert.equal(catalog.includes("idx < streak"), false)
     assert.equal(catalog.includes('["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"].map((day, idx)'), false)
     assert.equal(catalog.includes("item.accuracy || item.percentage || 0"), false)
@@ -229,12 +239,6 @@ describe("Adaptive e Mentor — sem índice calculado com valores fixos", () => 
     assert.equal(service.includes("mockContext"), false)
     assert.equal(service.includes("generateAdaptiveDecisions"), false)
     assert.equal(/averageEnergy:\s*3/.test(service), false)
-  })
-
-  it("Mentor não exibe o 'Índice Geral de Aprendizado' nem a tendência fixa", () => {
-    const feed = code("src/features/mentor-ai/components/mentor-feed.tsx")
-    assert.equal(feed.includes("globalScore"), false)
-    assert.equal(feed.includes("Índice Geral de Aprendizado"), false)
   })
 
   it("insights com scores fixos saíram do Dashboard", () => {

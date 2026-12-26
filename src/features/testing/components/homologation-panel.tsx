@@ -5,7 +5,7 @@ import { Play, CheckCircle2, XCircle, RefreshCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import type { HomologationResult } from "@/application/testing/homologation.service"
-import { runHomologationFlow1Action, runHomologationMentorAction } from "@/application/testing/homologation.actions"
+import { runHomologationFlow1Action } from "@/application/testing/homologation.actions"
 
 function getLogStatusClass(status: HomologationResult["status"]): string | undefined {
   if (status === "FAILED") return "text-red-400"
@@ -20,56 +20,29 @@ export function HomologationPanel() {
   const runFlow1 = async () => {
     setIsRunning(true)
     setLogs([{ step: "Iniciando", status: "PENDING", message: "Preparando ambiente de teste..." }])
-    
-    const { data, error } = await runHomologationFlow1Action()
-    
-    if (error) {
-      setLogs(prev => [...prev, { step: "Falha de Execução", status: "FAILED", message: error }])
-    } else if (data) {
-      setLogs(data)
-    }
-    
-    setIsRunning(false)
-  }
 
-  const runMentorTest = async () => {
-    setIsRunning(true)
-    setLogs([{ step: "Iniciando Teste Mentor", status: "PENDING", message: "Preparando..." }])
-    
-    const { data, error } = await runHomologationMentorAction()
-    
+    const { data, error } = await runHomologationFlow1Action()
+
     if (error) {
       setLogs(prev => [...prev, { step: "Falha de Execução", status: "FAILED", message: error }])
     } else if (data) {
       setLogs(data)
     }
-    
+
     setIsRunning(false)
   }
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Fluxo 1: Completo</CardTitle>
-            <CardDescription>Criação {'->'} Cronograma {'->'} Sessão {'->'} Mentor</CardDescription>
+            <CardDescription>Criação {'->'} Cronograma {'->'} Sessão</CardDescription>
           </CardHeader>
           <CardContent>
             <Button onClick={runFlow1} disabled={isRunning} className="w-full gap-2">
               <Play className="w-4 h-4" /> Executar Fluxo de Teste
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Teste: Diferenciação de Energia</CardTitle>
-            <CardDescription>Valida se o MentorIA produz insights diferentes (Energia 5 vs 2)</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button onClick={runMentorTest} disabled={isRunning} variant="secondary" className="w-full gap-2 border">
-              <Play className="w-4 h-4" /> Testar Motor IA
             </Button>
           </CardContent>
         </Card>
@@ -92,7 +65,7 @@ export function HomologationPanel() {
                 {log.status === "SUCCESS" && <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" />}
                 {log.status === "FAILED" && <XCircle className="w-5 h-5 text-red-500 shrink-0" />}
                 {log.status === "PENDING" && <RefreshCcw className="w-5 h-5 text-info shrink-0 animate-spin" />}
-                
+
                 <div className="space-y-1 w-full">
                   <div className="flex gap-2">
                     <span className="font-semibold text-white">[{log.step}]</span>

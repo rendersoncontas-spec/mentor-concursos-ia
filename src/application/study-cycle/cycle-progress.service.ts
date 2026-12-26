@@ -55,7 +55,7 @@ export function buildCycleOverview(
   const fallbackCurrentSeconds = Math.round((cycle.current_item_progress_min || 0) * 60)
   const currentItemProgressSeconds = Math.max(
     0,
-    rawCurrentSeconds != null && (rawCurrentSeconds > 0 || fallbackCurrentSeconds === 0)
+    rawCurrentSeconds !== null && rawCurrentSeconds !== undefined && (rawCurrentSeconds > 0 || fallbackCurrentSeconds === 0)
       ? rawCurrentSeconds
       : fallbackCurrentSeconds
   )
@@ -73,14 +73,14 @@ export function buildCycleOverview(
     const fallbackContributed = Math.round((s.minutes_contributed || 0) * 60)
     const contributed = Math.max(
       0,
-      s.seconds_contributed != null && (s.seconds_contributed > 0 || fallbackContributed === 0)
+      s.seconds_contributed !== null && s.seconds_contributed !== undefined && (s.seconds_contributed > 0 || fallbackContributed === 0)
         ? s.seconds_contributed
         : fallbackContributed
     ) / 60
     const fallbackExtra = Math.round((s.extra_minutes || 0) * 60)
     const extra = Math.max(
       0,
-      s.extra_seconds != null && (s.extra_seconds > 0 || fallbackExtra === 0)
+      s.extra_seconds !== null && s.extra_seconds !== undefined && (s.extra_seconds > 0 || fallbackExtra === 0)
         ? s.extra_seconds
         : fallbackExtra
     ) / 60

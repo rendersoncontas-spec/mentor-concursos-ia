@@ -194,7 +194,7 @@ export default tseslint.config(
     // CLI/scripts: a saída no terminal É a interface (relatório, progresso,
     // erro de migration). console liberado só aqui; globals de Node e
     // sourceType corretos resolvem o no-undef sem tocar na regra.
-    files: ["scripts/**/*.{js,mjs,cjs,ts}", "docs/**/*.mjs"],
+    files: ["scripts/**/*.{js,mjs,cjs,ts}", "docs/**/*.mjs", "seed-*.mjs"],
     languageOptions: {
       sourceType: "module",
       globals: nodeGlobals,
@@ -204,8 +204,9 @@ export default tseslint.config(
     },
   },
   {
-    // Scripts CommonJS da raiz (seed-*.js usa require): ambiente Node/CJS.
-    files: ["seed-*.js", "**/*.cjs"],
+    // Scripts CommonJS: ambiente Node/CJS. (O seed da raiz virou
+    // seed-disciplines.mjs/ESM na fase 4 e entrou no escopo CLI acima.)
+    files: ["**/*.cjs"],
     languageOptions: {
       sourceType: "commonjs",
       globals: nodeGlobals,

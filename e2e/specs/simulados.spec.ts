@@ -23,8 +23,18 @@ async function openRegister(page: Page) {
   await page.getByRole("button", { name: "Registrar simulado" }).click()
   await expect(dialog(page).getByRole("heading", { name: "Registrar Simulado" })).toBeVisible()
 }
+// Formulário em branco não assume fonte nem banca (qualquer concurso):
+// o aluno escolhe. Nos testes, fonte = primeira opção e banca = FGV.
+async function selectSourceAndBoard(page: Page) {
+  const d = dialog(page)
+  await d.getByLabel("Fonte", { exact: true }).click()
+  await page.getByRole("option").first().click()
+  await d.getByLabel("Banca", { exact: true }).click()
+  await page.getByRole("option", { name: "FGV", exact: true }).click()
+}
 async function fillGeneral(page: Page, name: string, q: number, c: number, b: number) {
   const d = dialog(page)
+  await selectSourceAndBoard(page)
   await d.getByLabel("Nome do Simulado *").fill(name)
   await d.getByLabel("Questões *").fill(String(q))
   await d.getByLabel("Acertos").fill(String(c))
@@ -102,6 +112,8 @@ test.describe("Simulados — lista, métricas e análise", () => {
 
   test("estado vazio: mensagem e ação de registrar o primeiro simulado", async ({ page }) => {
     await open(page, "empty")
+    // Sem anterior não há molde: rápido desabilitado, nada inventado.
+    await expect(page.getByRole("button", { name: "Lançar em 30s" })).toBeDisabled()
     await expect(page.getByRole("heading", { name: "Nenhum simulado registrado" })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Evolução de acertos" })).toHaveCount(0)
     await page.getByRole("button", { name: "Registrar primeiro simulado" }).click()
@@ -155,10 +167,45 @@ test.describe("Simulados — registrar, editar e excluir", () => {
     await expect(listItem(page, "4º Simulado Receita Federal")).toBeVisible()
   })
 
+  test("lançar em 30s: reaproveita o último (Receita/FGV), só acertos/brancos, duplo clique grava uma vez", async ({ page }) => {
+    await open(page, "save-slow")
+    await page.getByRole("button", { name: "Lançar em 30s" }).click()
+    const d = dialog(page)
+    await expect(d.getByText(/Lançamento rápido:/)).toBeVisible()
+    // Estrutura do último simulado do aluno — concurso/banca dele, sem padrão.
+    await expect(d.getByLabel("Nome do Simulado *")).toHaveValue("3º Simulado Receita Federal")
+    await expect(d.getByLabel("Concurso", { exact: true })).toHaveValue("Receita Federal")
+    await expect(d.getByLabel("Cargo", { exact: true })).toHaveValue("Auditor Fiscal")
+    await expect(d.getByLabel("Banca", { exact: true })).toContainText("FGV")
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date())
+    await expect(d.getByLabel("Data *")).toHaveValue(today)
+    // Matérias e questões vêm prontas; acertos/brancos nascem vazios.
+    await expect(d.getByLabel("Questões — Língua Portuguesa")).toHaveValue("20")
+    await expect(d.getByLabel("Questões — Contabilidade Geral")).toHaveValue("30")
+    await expect(d.getByLabel("Questões — Direito Tributário")).toHaveValue("30")
+    await expect(d.getByLabel("Acertos — Língua Portuguesa")).toHaveValue("")
+    await expect(d.getByLabel("Em branco — Língua Portuguesa")).toHaveValue("")
+    // Editável antes de salvar: renomeia e só preenche o resultado.
+    await d.getByLabel("Nome do Simulado *").fill("4º Simulado Receita Federal")
+    await d.getByLabel("Acertos — Língua Portuguesa").fill("18")
+    await d.getByLabel("Em branco — Língua Portuguesa").fill("1")
+    await d.getByLabel("Acertos — Contabilidade Geral").fill("20")
+    await d.getByLabel("Em branco — Contabilidade Geral").fill("2")
+    await d.getByLabel("Acertos — Direito Tributário").fill("25")
+    await d.getByLabel("Em branco — Direito Tributário").fill("1")
+    await d.getByRole("button", { name: "Salvar simulado" }).dblclick()
+    await expect(page.getByText("Simulado registrado com sucesso!")).toBeVisible()
+    await expect(dialog(page)).toHaveCount(0)
+    expect(await calls(page, "saveRecord")).toBe(1)
+    await expect(recordCount(page)).toHaveText("5 registros")
+    await expect(listItem(page, "4º Simulado Receita Federal")).toBeVisible()
+  })
+
   test("registrar detalhado por matéria: escolhe matéria do catálogo e preenche pela linha rotulada", async ({ page }) => {
     await open(page)
     await openRegister(page)
     const d = dialog(page)
+    await selectSourceAndBoard(page)
     await d.getByLabel("Nome do Simulado *").fill("Simulado de Raciocínio")
     await d.getByRole("button", { name: /Detalhar por matéria/ }).click()
     await expect(d.getByRole("button", { name: /Detalhar por matéria/ })).toHaveAttribute("aria-pressed", "true")

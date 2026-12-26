@@ -20,7 +20,17 @@ function readPartitionFile(relativePath: string): string {
   return readFileSync(`src/features/dashboard/${relativePath}`, "utf8")
 }
 
-const catalog = readPartitionFile("components/dashboard-widget-catalog.tsx")
+// Fase 4D (qualidade): os widgets saíram do catálogo para arquivos
+// irmãos por grupo; a trava lê o conjunto inteiro (helpers + widgets +
+// registro) com exatamente as mesmas asserções de antes da extração.
+const catalog = [
+  "components/dashboard-widget-shared.ts",
+  "components/dashboard-widgets-tempo.tsx",
+  "components/dashboard-widgets-questoes.tsx",
+  "components/dashboard-widgets-materias.tsx",
+  "components/dashboard-widget-calendario.tsx",
+  "components/dashboard-widget-catalog.tsx"
+].map(readPartitionFile).join("\n")
 const targetSelector = readPartitionFile("components/target-selector-dropdown.tsx")
 
 describe("Fase 3 frente A — plurais do dashboard concordam com 0, 1 e 2", () => {
@@ -93,6 +103,11 @@ describe("Fase 3 frente A — piso de fonte e acabamento na partição", () => {
   it("nenhum text-[10px] nos arquivos do dashboard", () => {
     const files = [
       "components/dashboard-widget-catalog.tsx",
+      "components/dashboard-widget-shared.ts",
+      "components/dashboard-widgets-tempo.tsx",
+      "components/dashboard-widgets-questoes.tsx",
+      "components/dashboard-widgets-materias.tsx",
+      "components/dashboard-widget-calendario.tsx",
       "components/dashboard-customization-modal.tsx",
       "components/manual-study-time-modal.tsx",
       "components/reminders-widget.tsx",

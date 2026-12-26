@@ -21,6 +21,11 @@ import { disciplineColorHex } from "@/domain/disciplines/discipline-colors"
 import { useDisciplineData } from "@/features/study-session/hooks/use-discipline-data"
 import { cn } from "@/lib/utils"
 
+// Fase 4C: array vazio estável — `?? []` criava um array novo a cada
+// render e invalidava os useMemo que dependem das listas.
+const EMPTY_DISCIPLINES: DisciplineOption[] = []
+const EMPTY_SUGGESTIONS: DisciplineSuggestion[] = []
+
 function difficultyLabel(difficulty?: string): string {
   const upper = (difficulty || "").toUpperCase().trim()
   if (upper === "FACIL" || upper === "FÁCIL" || upper === "EASY" || upper === "BAIXA")
@@ -52,9 +57,9 @@ export function DisciplinePopover({
   const [search, setSearch] = useState("")
   const { data: disciplineData } = useDisciplineData()
 
-  const planDisciplines = disciplineData?.planDisciplines ?? []
-  const allDisciplines = disciplineData?.allDisciplines ?? []
-  const suggestions = disciplineData?.suggestions ?? []
+  const planDisciplines = disciplineData?.planDisciplines ?? EMPTY_DISCIPLINES
+  const allDisciplines = disciplineData?.allDisciplines ?? EMPTY_DISCIPLINES
+  const suggestions = disciplineData?.suggestions ?? EMPTY_SUGGESTIONS
   const suggestionsSource = disciplineData?.suggestionsSource ?? "NONE"
 
   const suggestionsHeading = useMemo(() => {

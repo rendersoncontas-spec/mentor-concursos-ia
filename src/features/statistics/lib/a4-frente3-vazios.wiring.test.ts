@@ -22,7 +22,17 @@ const CICLOS = "src/features/study-cycle/components/study-cycles-view.tsx"
 const BIBLIOTECA = "src/features/biblioteca/components/biblioteca-view.tsx"
 const REVIEWS = "src/features/reviews/components/reviews-view.tsx"
 const PLANOS = "src/features/planos/components/planos-view.tsx"
-const STATS = "src/features/statistics/components/statistics-center-view.tsx"
+// Fase 4D (qualidade): helpers/subcomponentes saíram da view para
+// arquivos irmãos; a trava lê o conjunto inteiro (format + view +
+// sections) com exatamente as mesmas asserções de antes da extração.
+const STATS_FILES = [
+  "src/features/statistics/components/statistics-center-format.ts",
+  "src/features/statistics/components/statistics-center-view.tsx",
+  "src/features/statistics/components/statistics-center-sections.tsx"
+]
+function readStats(): string {
+  return STATS_FILES.map(readSource).join("\n")
+}
 const CHARTS = "src/features/statistics/components/statistics-charts.tsx"
 const SIMULADO = "src/features/simulados/components/simulado-result.tsx"
 
@@ -136,7 +146,7 @@ describe("A4 frente 3 — Planos: janela, vazio único e modal no token", () => 
 
 describe("A4 frente 3 — Estatísticas: gráfico proporcional e vazio enxuto", () => {
   it("alturas de gráfico proporcionais à tela (menores no celular)", () => {
-    const source = readSource(STATS)
+    const source = readStats()
     assert.match(source, /className="h-44 sm:h-56"/)
     assert.match(source, /className="h-40 sm:h-48"/)
     assert.match(source, /className="h-48 sm:h-60"/)
@@ -146,13 +156,13 @@ describe("A4 frente 3 — Estatísticas: gráfico proporcional e vazio enxuto", 
   })
 
   it("skeleton do gráfico na mesma altura proporcional", () => {
-    const source = readSource(STATS)
+    const source = readStats()
     assert.match(source, /<Skeleton className="h-48 w-full rounded-lg sm:h-60" \/>/)
   })
 
   it("vazio de gráfico sem altura artificial", () => {
     const source = readSource(CHARTS)
-    assert.doesNotMatch(source, /min-h-24[^\"]*py-8/)
+    assert.doesNotMatch(source, /min-h-24[^"]*py-8/)
     assert.match(source, /rounded-lg px-4 py-6/)
   })
 })

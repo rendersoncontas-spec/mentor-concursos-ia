@@ -18,7 +18,6 @@ export type PlanType = "CICLO_ROTATIVO" | "CRONOGRAMA_SEMANAL"
 export type ReplanTrigger = "AUTO" | "MANUAL" | "DAY_CLOSE"
 
 export const DEFAULT_TOLERANCE_MINUTES = 1
-export const FUTURE_HORIZON_DAYS = 7
 export const CRITICAL_MISSED_DAYS = 3
 export const MAX_DAILY_MINUTES_CAP = 240
 

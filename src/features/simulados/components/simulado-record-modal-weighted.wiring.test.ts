@@ -18,7 +18,8 @@ const modal = readSource("src/features/simulados/components/simulado-record-moda
 
 test("peso por matéria: padrão 1, decimal pt-BR e aria-label por matéria", () => {
   assert.ok(modal.includes('weightText: "1"'))
-  assert.ok(modal.includes("weightText: formatInputDecimal(s.weight ?? 1)"))
+  // Fase 4C: estado inicial preguiçoso a partir de editing (sem efeito).
+  assert.ok(modal.includes("weightText: formatInputDecimal(subject.weight ?? 1)"))
   assert.ok(modal.includes("aria-label={`Peso — ${s.disciplineName}`}"))
   assert.ok(modal.includes('placeholder="Peso"'))
   // "1,5" funciona: teclado decimal + vírgula vira ponto no parse.
@@ -39,8 +40,11 @@ test("nota máxima e corte opcionais perto da regra, vazios = não informado", (
   assert.ok(modal.includes("Nota de corte (opcional)"))
   assert.ok(modal.includes('id="sim-max-score"'))
   assert.ok(modal.includes('id="sim-cutoff-score"'))
-  assert.ok(modal.includes("const editingMaxScore = editing.maxScore ?? \"\""))
-  assert.ok(modal.includes("const editingCutoffScore = editing.cutoffScore ?? \"\""))
+  // Fase 4C: máxima/corte nascem do editing no initializer (vazio = não
+  // informado), sem efeito de sincronização. No lançamento rápido vêm do
+  // molde do último simulado (quick), com a mesma regra de vazio.
+  assert.ok(modal.includes("const value = editing?.maxScore ?? quick?.maxScore ?? \"\""))
+  assert.ok(modal.includes("const value = editing?.cutoffScore ?? quick?.cutoffScore ?? \"\""))
   assert.ok(modal.includes("        maxScore,\n        cutoffScore,"))
 })
 

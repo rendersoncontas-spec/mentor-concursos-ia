@@ -127,17 +127,6 @@ describe("homologation: runHomologationGuarded (o que as Server Actions executam
     }
   })
 
-  it("D + F. o mesmo vale para o teste do Mentor", async () => {
-    const HomologationService = await homologationService()
-    const { db, supabase } = client(COMMON)
-    const res = await runHomologationGuarded(supabase, (uid) =>
-      HomologationService.runTest_MentorEnergyDifference(supabase, uid),
-    )
-    assert.equal(res.data, null)
-    assert.equal(res.error, HOMOLOGATION_FORBIDDEN_MESSAGE)
-    assert.equal(db.writes.length, 0)
-  })
-
   it("E. sem sessão → 'Não autenticado' e nada roda", async () => {
     const { db, supabase } = client(null)
     let ran = false
@@ -169,7 +158,8 @@ describe("homologation: wiring (página e Server Actions usam a checagem)", () =
   it("toda Server Action exportada passa por runHomologationGuarded antes do HomologationService", () => {
     assert.ok(actions.startsWith('"use server"'))
     const exported = [...actions.matchAll(/export async function (\w+)/g)].map((m) => m[1])
-    assert.deepEqual(exported, ["runHomologationFlow1Action", "runHomologationMentorAction"])
+    // 26/12/2026: runHomologationMentorAction saiu com o Mentor antigo.
+    assert.deepEqual(exported, ["runHomologationFlow1Action"])
     const bodies = actions.split(/export async function /).slice(1)
     for (const body of bodies) {
       const guard = body.indexOf("runHomologationGuarded(")

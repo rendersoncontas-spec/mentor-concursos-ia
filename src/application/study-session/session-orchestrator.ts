@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { SessionCompletionPayload, SessionSummary } from "./study-session.models"
 import { finishStudySession } from "@/application/study-history/study-history.service"
-import { MentorAIService } from "@/application/mentor-ai/mentor-ai.service"
 import { registerStudyToCycle } from "@/application/study-cycle/cycle-study-registration.service"
 import { ensureAutoReview } from "@/application/review-engine/auto-review"
 
@@ -34,16 +33,12 @@ export class SessionOrchestrator {
     // repetir a finalização.
     const warnings: string[] = []
 
-    // 2. Question Engine (Delega inserção de questões)
-    if (payload.questionsAnswered > 0) {
-      try {
-        await this.logQuestionsToEngine(supabase, userId, payload)
-      } catch {
-        warnings.push("Estudo salvo, mas as questões não foram registradas.")
-      }
-    }
+    // Questões em lote (acertos/erros) NÃO viram linhas em question_attempts:
+    // a tabela exige question_id e a UI registra só o agregado da sessão
+    // (vai nas notes do histórico, passo 1). O antigo stub logQuestionsToEngine
+    // só fazia console.warn — removido na auditoria de código morto (26/12/2026).
 
-    // 3. P1 item 6 — revisão automática (substitui a antiga decisão D2, que
+    // 2. P1 item 6 — revisão automática (substitui a antiga decisão D2, que
     // deixava a fila vazia após sessões com erros — auditoria de 21/12/2026).
     // O conteúdo estudado entra na revisão vencendo em 24h e erros antecipam
     // item existente; concluir revisão continua sendo só respondendo os cards
@@ -66,7 +61,7 @@ export class SessionOrchestrator {
       }
     }
 
-    // 4. Registrar no ciclo se a disciplina estiver no ciclo ativo
+    // 3. Registrar no ciclo se a disciplina estiver no ciclo ativo
     // Qualquer origem de estudo pode contribuir para o ciclo (não só CYCLE)
     if (payload.disciplineId && historyResult.duration_minutes && historyResult.duration_minutes > 0) {
       try {
@@ -86,19 +81,10 @@ export class SessionOrchestrator {
       }
     }
 
-    // 5. Mentor IA (Calcula o impacto global após as inserções)
-    let mentorMessage = "Sessão concluída com sucesso!"
-    try {
-      const mentorResponse = await MentorAIService.generateMentorSession(supabase, userId, {
-        logSession: true,
-        useCache: false, // Forçamos recalcular IGA
-      })
-      mentorMessage = mentorResponse.feed.now[0]?.message ?? mentorMessage
-    } catch {
-      warnings.push("Estudo salvo, mas a análise do Mentor não foi gerada.")
-    }
-
-    // 6. Compila o resumo final
+    // 4. Compila o resumo final
+    // (O antigo passo 4 chamava o Mentor heurístico @deprecated
+    // src/application/mentor-ai — removido em 26/12/2026. O Mentor atual
+    // é o mentor-llm, na tela /mentor, e não roda na finalização da sessão.)
     return {
       durationMinutes: historyResult.duration_minutes || payload.durationMinutes,
       focusVariation: payload.focusFinal - payload.focusInitial,
@@ -107,27 +93,7 @@ export class SessionOrchestrator {
       accuracy: payload.questionsAnswered > 0 
         ? Math.round((payload.correctAnswers / payload.questionsAnswered) * 100) 
         : 0,
-      mentorResponse: mentorMessage,
       warning: warnings.length > 0 ? warnings.join(" ") : null,
     }
   }
-
-  /**
-   * Stub para o Question Engine (Grava as métricas brutas geradas na sessão)
-   */
-  private static async logQuestionsToEngine(
-    supabase: SupabaseClient, 
-    userId: string, 
-    payload: SessionCompletionPayload
-  ) {
-    if (!payload.disciplineId) return
-    
-    // Como a UI permite registrar "N Acertos e N Erros" em lote,
-    // e o BD de question_attempts exige um question_id,
-    // Em um cenário real, estas questões viriam de uma prova gerada no sistema.
-    // Para cumprir o fluxo sem quebrar constraint, delegamos ao Analytics ou 
-    // registramos como tentativas "Livre" num serviço dedicado.
-    console.warn(`[QuestionEngine] Logando ${payload.questionsAnswered} questões...`)
-  }
-
 }

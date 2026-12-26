@@ -1,24 +1,14 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState, type ElementType, type ReactNode } from "react"
+// Fase 4D (qualidade): helpers puros em statistics-center-format.ts e
+// subcomponentes em statistics-center-sections.tsx (extração sem mudar
+// comportamento/visual). Aqui fica o componente principal: estado, filtros,
+// derivados e a montagem da página.
 
+import { useCallback, useEffect, useMemo, useState } from "react"
+
+import { Download, ListChecks, RefreshCw } from "lucide-react"
 import {
-  AlertTriangle,
-  BookOpen,
-  Brain,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  Download,
-  Info,
-  ListChecks,
-  RefreshCw,
-  Clock3,
-  XCircle,
-} from "lucide-react"
-import {
-  Area,
-  AreaChart,
   Bar,
   CartesianGrid,
   ComposedChart,
@@ -32,15 +22,6 @@ import {
 import { toast } from "sonner"
 
 import {
-  type ComparisonRow,
-  type DailyBucket,
-  type DisciplineStat,
-  type HourBucket,
-  type Insight,
-  type MetricComparison,
-  type PriorityItem,
-  type TimeOfDayAnalysis,
-  type TopicStat,
   addDaysToKey,
   buildDayBuckets,
   buildDayBucketsFromKeys,
@@ -69,15 +50,20 @@ import {
   formatDurationRaw,
   generateInsights,
   keysBetween,
-  mondayKeyOf,
   todayKey,
   weekStartKeyOf,
 } from "@/application/study-analytics/engine/stats-engine"
 import { type StatisticsCenterPayload } from "@/application/study-analytics/statistics-center.action"
-import { formatPercentOrDash, percentOf } from "@/application/study-analytics/metrics"
+import { formatPercentOrDash } from "@/application/study-analytics/metrics"
 import { Button } from "@/components/ui/button"
 import { Metric, MetricStrip } from "@/components/ui/metric"
 import { Skeleton } from "@/components/ui/skeleton"
+import { canonicalIdOf } from "@/domain/disciplines/discipline-identity"
+import { filterAttempts } from "@/features/statistics/lib/attempts-filter"
+import {
+  filterSimuladosForStatistics,
+  simuladoAnalysisByDiscipline,
+} from "@/features/statistics/lib/simulados-by-discipline"
 import { buildStatisticsPdf } from "@/features/statistics/lib/statistics-pdf"
 import {
   PARTIAL_WINDOW_NOTE,
@@ -87,22 +73,50 @@ import {
   buildTruncationWarnings,
   qualifyWindowTotalLabel,
 } from "@/features/statistics/lib/statistics-export"
-import {
-  disciplineTrendLabel,
-  reportDeltaLabel,
-  type ComparisonUnit,
-} from "@/features/statistics/lib/statistics-trend-labels"
+import { disciplineTrendLabel } from "@/features/statistics/lib/statistics-trend-labels"
 import { pluralize, pluralWord } from "@/lib/plural"
 import { useStatisticsActionsRef } from "@/features/statistics/statistics-actions"
 
 import {
   ClassificationChip,
-  DeltaBadge,
   EmptyState,
   HeatmapCalendar,
   ProgressBar,
   SectionCard,
 } from "./statistics-charts"
+import {
+  RANGES,
+  WEEK_START_LABEL,
+  adherenceClass,
+  buildChartData,
+  dateFromToday,
+  daysSinceLastStudyLabel,
+  filterSessions,
+  focusBarCls,
+  formatDecimal,
+  formatPlanningSubtitle,
+  rangeDays,
+  shortDate,
+  typeLabel,
+  type RangeId,
+} from "./statistics-center-format"
+import {
+  BestTimeOfDaySection,
+  ComparisonsTable,
+  DisciplinasSection,
+  Donut,
+  ErrorMap,
+  EvolutionChart,
+  HeatmapLegendNote,
+  HoursSection,
+  INSIGHT_STYLES,
+  PlanTooltip,
+  PrioritiesList,
+  QTooltip,
+  ReportTable,
+  RevisionSection,
+  statusLabel,
+} from "./statistics-center-sections"
 
 const TIMEZONE = "America/Sao_Paulo"
 
@@ -120,85 +134,6 @@ const EMPTY_REVISION_STATISTICS: ReturnType<typeof computeRevisionStatistics> = 
   completedLast30: 0,
   completionRate: null,
   byDiscipline: [],
-}
-
-/** Fase H: rótulo do card "Semana" pelo dia de início configurado (antes fixo "segunda"). */
-const WEEK_START_LABEL = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"]
-
-type RangeId = "all" | "7" | "30" | "90" | "365" | "custom"
-
-const RANGES: { id: RangeId; label: string; days: number }[] = [
-  { id: "all", label: "Tudo", days: 0 },
-  { id: "7", label: "7 dias", days: 7 },
-  { id: "30", label: "30 dias", days: 30 },
-  { id: "90", label: "90 dias", days: 90 },
-  { id: "365", label: "365 dias", days: 365 },
-  { id: "custom", label: "Personalizado", days: 0 },
-]
-
-function rangeDays(range: RangeId, customStart: string, customEnd: string): number {
-  if (range === "all") return 0
-  if (range !== "custom") return RANGES.find((r) => r.id === range)?.days ?? 30
-  const from = new Date(customStart + "T00:00:00")
-  const to = new Date(customEnd + "T00:00:00")
-  if (isNaN(from.getTime()) || isNaN(to.getTime()) || to < from) return 30
-  return Math.round((to.getTime() - from.getTime()) / 86400000) + 1
-}
-
-type CmpKey = "minutes" | "questions" | "accuracy" | "focus" | "pages" | "sessions" | "days"
-
-function metricCmpValue(m: MetricComparison | undefined, key: CmpKey): string {
-  if (!m) return "—"
-  const v = m.current
-  if (v === null) return "—"
-  if (key === "accuracy" || key === "focus") return `${Math.round(v)}%`
-  if (key === "minutes") return formatDurationRaw(v)
-  return String(Math.round(v))
-}
-
-function formatPlanningSubtitle(planning: {
-  weeklyTargetMinutes: number
-  weeklyTargetQuestions: number
-  weeklyTargetDays: number
-  weeklyTargetSource?: "configured" | "suggested" | null
-}): string {
-  const questionTarget =
-    planning.weeklyTargetQuestions > 0
-      ? pluralize(planning.weeklyTargetQuestions, "questão", "questões")
-      : "sem meta de questões"
-  const dayTarget =
-    planning.weeklyTargetDays > 0
-      ? ` · ${pluralize(planning.weeklyTargetDays, "dia", "dias")}`
-      : ""
-  // S1.3 — mesma terminologia do Planejamento: derivada dos itens = sugerida.
-  const goalKind = planning.weeklyTargetSource === "suggested" ? "Meta sugerida" : "Meta semanal"
-  return `${goalKind}: ${formatDurationRaw(planning.weeklyTargetMinutes)} · ${questionTarget}${dayTarget}`
-}
-
-/** Percentual/score em pt-BR (vírgula decimal), sem mudar o valor. */
-function formatDecimal(value: number): string {
-  return value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })
-}
-
-function adherenceClass(adherencePct: number | null): string {
-  // Sem base (null/NaN): nem verde, nem vermelho — percentual não existe.
-  if (adherencePct === null || !Number.isFinite(adherencePct)) return "text-muted-foreground"
-  if (adherencePct >= 100) return "text-emerald-700 dark:text-emerald-400"
-  if (adherencePct >= 50) return "text-amber-700 dark:text-amber-400"
-  return "text-rose-700 dark:text-rose-400"
-}
-
-function daysSinceLastStudyLabel(days: number | null): string {
-  if (days === null) return "nunca"
-  if (days === 0) return "hoje"
-  return `${days}d`
-}
-
-const INSIGHT_STYLES: Record<Insight["severity"], { icon: typeof Info; cls: string }> = {
-  positive: { icon: CheckCircle2, cls: "border-emerald-500/30 bg-emerald-500/5" },
-  info: { icon: Info, cls: "border-border bg-muted/40" },
-  warning: { icon: AlertTriangle, cls: "border-amber-500/30 bg-amber-500/5" },
-  danger: { icon: XCircle, cls: "border-rose-500/30 bg-rose-500/5" },
 }
 
 export interface StatisticsCenterInitialData {
@@ -366,10 +301,13 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
   // ── Fase I.8: o que NÃO pôde ser lido ────────────────────────────────────
   // Cada leitura do payload que falha vira estado de erro da SEÇÃO que fala
   // sobre aquele dado — a página continua mostrando o resto, que é verdadeiro.
-  const attemptsUnavailable = payload != null && payload.attempts === null
-  const editalUnavailable = payload != null && payload.userDisciplines === null
+  const attemptsUnavailable =
+    payload !== null && payload !== undefined && payload.attempts === null
+  const editalUnavailable =
+    payload !== null && payload !== undefined && payload.userDisciplines === null
   const planUnavailable = payload?.activePlanError === true
-  const weekStartUnknown = payload != null && payload.weekStartDay === null
+  const weekStartUnknown =
+    payload !== null && payload !== undefined && payload.weekStartDay === null
 
   // A semana continua começando no domingo quando não há preferência: a regra
   // do produto não mudou. O que a tela passa a saber é QUANDO esse domingo veio
@@ -1289,14 +1227,16 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           title="Questões ao longo do tempo"
           subtitle="Volume diário e acurácia em linha"
         >
-          {attemptsUnavailable ? (
+          {attemptsUnavailable && (
             <EmptyState
               title="Questões indisponíveis"
               message="Não foi possível carregar suas tentativas de questões. Isto não significa que você não respondeu nenhuma — atualize a página em instantes."
             />
-          ) : questionTrend.length === 0 ? (
+          )}
+          {!attemptsUnavailable && questionTrend.length === 0 && (
             <EmptyState title="Sem questões" message="Sem questões registradas no período." />
-          ) : (
+          )}
+          {!attemptsUnavailable && questionTrend.length > 0 && (
             <div className="h-44 sm:h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
@@ -1497,14 +1437,16 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           ) : null
         }
       >
-        {planUnavailable ? (
+        {planUnavailable && (
           <EmptyState
             title="Plano indisponível"
             message="Não foi possível consultar seu plano de estudo. Isto não quer dizer que você está sem plano ativo — atualize a página em instantes."
           />
-        ) : !planning.hasPlan ? (
+        )}
+        {!planUnavailable && !planning.hasPlan && (
           <EmptyState title="Sem plano ativo" message="Quando houver um plano ativo, o gráfico mostra o planejado por dia da semana (pela grade do plano) contra o realizado." />
-        ) : (
+        )}
+        {!planUnavailable && planning.hasPlan && (
           <>
             <MetricStrip className="-mx-4">
               <Metric
@@ -1599,14 +1541,16 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           </div>
         }
       >
-        {editalUnavailable ? (
+        {editalUnavailable && (
           <EmptyState
             title="Edital indisponível"
             message="Não foi possível carregar suas disciplinas. Isto não significa que você está sem edital cadastrado — atualize a página em instantes."
           />
-        ) : edital.total === 0 ? (
+        )}
+        {!editalUnavailable && edital.total === 0 && (
           <EmptyState title="Sem edital" message="Adicione um concurso (edital) para acompanhar a cobertura por disciplina." />
-        ) : (
+        )}
+        {!editalUnavailable && edital.total > 0 && (
           <>
             <MetricStrip className="-mx-4">
               <Metric label="Total" value={edital.total} hint="disciplinas no edital" />
@@ -1677,1263 +1621,6 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           <ReportTable rows={monthlyReport} />
         </SectionCard>
       </div>
-    </div>
-  )
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// HELPERS
-// ═══════════════════════════════════════════════════════════════════════════
-
-function dateFromToday(today: string, offsetDays: number): string | null {
-  const d = new Date(today + "T00:00:00Z")
-  d.setUTCDate(d.getUTCDate() + offsetDays)
-  return d.toISOString().slice(0, 10)
-}
-
-function filterSessions(
-  sessions: StatisticsCenterPayload["sessions"],
-  rangeKeys: string[],
-  disciplineId: string,
-  studyType: string,
-  timezone: string,
-  isAllRange: boolean,
-) {
-  if (isAllRange) {
-    return sessions.filter((s) => {
-      if (disciplineId !== "all" && s.disciplineId !== disciplineId) return false
-      if (studyType !== "all" && s.studyType !== studyType) return false
-      return true
-    })
-  }
-  const min = rangeKeys[0]
-  const max = rangeKeys[rangeKeys.length - 1]
-  return sessions.filter((s) => {
-    const k = dateKeyOf(s.startedAt, timezone)
-    if (!k || !min || !max) return false
-    if (k < min || k > max) return false
-    if (disciplineId !== "all" && s.disciplineId !== disciplineId) return false
-    if (studyType !== "all" && s.studyType !== studyType) return false
-    return true
-  })
-}
-
-import { filterAttempts } from "@/features/statistics/lib/attempts-filter"
-import { filterSimuladosForStatistics, simuladoAnalysisByDiscipline } from "@/features/statistics/lib/simulados-by-discipline"
-import { canonicalIdOf } from "@/domain/disciplines/discipline-identity"
-import type { SimuladoSubjectAnalysis } from "@/domain/simulados/types"
-
-function buildChartData(buckets: DailyBucket[], rangeDays: number, _timezone: string) {
-  if (rangeDays > 90) {
-    const groups = new Map<string, DailyBucket>()
-    buckets.forEach((b) => {
-      const monday = mondayKeyOf(b.date)
-      if (!monday) return
-      let g = groups.get(monday)
-      if (!g) {
-        g = { ...b }
-        groups.set(monday, g)
-      } else {
-        g.minutes += b.minutes
-        g.sessions += b.sessions
-        g.questions += b.questions
-        g.correct += b.correct
-        g.wrong += b.wrong
-        g.pages += b.pages
-        g.focusSum += b.focusSum
-        g.focusCount += b.focusCount
-      }
-    })
-    return [...groups.entries()].map(([monday, g]) => ({
-      label: shortDate(monday),
-      date: monday,
-      minutos: Math.round(g.minutes),
-      questoes: g.questions,
-      acuracia: g.questions > 0 ? Math.round((g.correct / g.questions) * 100) : null,
-      foco: g.focusCount > 0 ? Math.round(g.focusSum / g.focusCount) : null,
-      paginas: g.pages,
-      sessoes: g.sessions,
-    }))
-  }
-  return buckets.map((b) => ({
-    label: shortDate(b.date),
-    date: b.date,
-    minutos: Math.round(b.minutes),
-    questoes: b.questions,
-    acuracia: b.accuracy === null ? null : Math.round(b.accuracy),
-    foco: b.focusAvg === null ? null : Math.round(b.focusAvg),
-    paginas: b.pages,
-    sessoes: b.sessions,
-  }))
-}
-
-function shortDate(key: string): string {
-  const [, m, d] = key.split("-")
-  return `${d}/${m}`
-}
-
-function typeLabel(t: string): string {
-  const map: Record<string, string> = {
-    TEORIA: "Teoria",
-    QUESTOES: "Questões",
-    REVISAO: "Revisão",
-    RESUMO: "Resumo",
-    MAPA_MENTAL: "Mapa mental",
-    FLASHCARDS: "Flashcards",
-    VIDEOAULA: "Videoaula",
-    AUDIO: "Áudio",
-    AULA_VIVO: "Aula ao vivo",
-    LEITURA: "Leitura",
-    LEI_SECA: "Lei seca",
-    JURISPRUDENCIA: "Jurisprudência",
-    INFORMATIVOS: "Informativo",
-    DOUTRINA: "Doutrina",
-    SIMULADO: "Simulado",
-    MONITORIA: "Monitoria",
-    ESTUDO_IA: "Estudo com IA",
-    DISCUSSAO: "Discussão",
-    OUTRO: "Outro",
-  }
-  return map[t] ?? t
-}
-
-function statusLabel(status: string): ReactNode {
-  const map: Record<string, { label: string; icon: ElementType; className: string }> = {
-    CONCLUIDA: { label: "Concluída", icon: CheckCircle2, className: "text-emerald-700 dark:text-emerald-400" },
-    COMPLETED: { label: "Concluída", icon: CheckCircle2, className: "text-emerald-700 dark:text-emerald-400" },
-    CONCLUÍDA: { label: "Concluída", icon: CheckCircle2, className: "text-emerald-700 dark:text-emerald-400" },
-    EM_ESTUDO: { label: "Em estudo", icon: BookOpen, className: "text-primary" },
-    STUDYING: { label: "Em estudo", icon: BookOpen, className: "text-primary" },
-    EM_REVISAO: { label: "Em revisão", icon: RefreshCw, className: "text-amber-700 dark:text-amber-400" },
-    REVISING: { label: "Em revisão", icon: RefreshCw, className: "text-amber-700 dark:text-amber-400" },
-    NOT_STARTED: { label: "Não iniciada", icon: Clock, className: "text-muted-foreground" },
-    NOT_STARTED_: { label: "Não iniciada", icon: Clock, className: "text-muted-foreground" },
-  }
-  const entry = map[status]
-  if (!entry) return status
-  const Icon = entry.icon
-  return (
-    <span className={`inline-flex items-center gap-1 justify-end ${entry.className}`}>
-      <Icon className="h-3.5 w-3.5 shrink-0" />
-      {entry.label}
-    </span>
-  )
-}
-
-function focusBarCls(pct: number | null): string {
-  if (pct === null) return "bg-muted"
-  // V2.5: marca para a quantidade, terracota só abaixo de 50%.
-  if (pct >= 50) return "bg-primary"
-  return "bg-accent"
-}
-
-function Donut({ value, size }: { value: number | null; size: number }) {
-  const v = value === null ? 0 : Math.max(0, Math.min(100, Math.round(value)))
-  return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
-        <circle
-          cx="18"
-          cy="18"
-          r="15.9"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.8"
-          className="text-muted/40"
-        />
-        <circle
-          cx="18"
-          cy="18"
-          r="15.9"
-          fill="none"
-          stroke="hsl(var(--primary))"
-          strokeWidth="3.8"
-          strokeLinecap="round"
-          strokeDasharray={`${v}, 100`}
-          className={value === null ? "opacity-30" : ""}
-        />
-      </svg>
-      <div
-        className="absolute inset-0 flex items-center justify-center font-semibold tabular-nums"
-        style={{ fontSize: size / 4.6 }}
-      >
-        {value === null ? "—" : `${v}%`}
-      </div>
-    </div>
-  )
-}
-
-function HeatmapLegendNote({ weekStartUnknown = false }: { weekStartUnknown?: boolean }) {
-  // Fase I.8: quando a preferência de início de semana não pôde ser lida, a tela
-  // usa o domingo padrão do produto e DIZ que está fazendo isso — em vez de
-  // apresentar o padrão como se fosse a configuração do aluno.
-  if (weekStartUnknown) {
-    return (
-      <span className="text-xs text-muted-foreground">
-        Não foi possível ler sua preferência de início de semana; exibindo a partir de domingo.
-      </span>
-    )
-  }
-  return (
-    <span className="type-caption">
-      níveis por percentil de minutos por dia
-    </span>
-  )
-}
-
-function formatEvolutionValue(metric: string, value: number): string {
-  if (metric === "minutos") return formatDurationRaw(value)
-  if (metric === "acuracia" || metric === "foco") return `${Math.round(value)}%`
-  return String(Math.round(value))
-}
-
-// ─── Evolução ───────────────────────────────────────────────────────────────
-
-const EVO_METRICS = [
-  { id: "minutos", label: "Tempo" },
-  { id: "questoes", label: "Questões" },
-  { id: "acuracia", label: "Acurácia" },
-  { id: "foco", label: "Foco" },
-  { id: "paginas", label: "Páginas" },
-  { id: "sessoes", label: "Sessões" },
-]
-
-type EvolutionDataPoint = {
-  label: string
-  date: string
-  minutos: number
-  questoes: number
-  acuracia: number | null
-  foco: number | null
-  paginas: number
-  sessoes: number
-}
-
-type ChartTooltipProps = {
-  active?: boolean
-  label?: string
-  payload?: {
-    value?: number
-    payload?: EvolutionDataPoint & {
-      actualMinutes?: number
-      plannedMinutes?: number
-      actualSessions?: number
-    }
-  }[]
-}
-
-function EvolutionChart({
-  data,
-  rangeDays,
-  empty,
-}: {
-  data: EvolutionDataPoint[]
-  rangeDays: number
-  empty: boolean
-}) {
-  const [metric, setMetric] = useState("minutos")
-  const lineBased = metric === "acuracia" || metric === "foco"
-  let color = "hsl(var(--primary))"
-  if (metric === "acuracia") color = "#22c55e"
-  else if (metric === "foco") color = "#8b5cf6"
-
-  const fmt = (value: number) => formatEvolutionValue(metric, value)
-
-  return (
-    <SectionCard
-      title="Evolução"
-      subtitle={rangeDays > 90 ? "Agregado por semana" : "Por dia"}
-      action={
-        <div className="flex gap-1 bg-muted/50 p-1 rounded-lg flex-wrap print:hidden">
-          {EVO_METRICS.map((m) => (
-            <button
-              key={m.id}
-              onClick={() => setMetric(m.id)}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                metric === m.id
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-      }
-    >
-      {empty || data.length === 0 ? (
-        <EmptyState title="Sem sessões" message="Sem sessões no período selecionado." />
-      ) : (
-        <div className="h-48 sm:h-60">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 5, right: 10, bottom: 5, left: 0 }}>
-              <defs>
-                <linearGradient id="evoFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={color} stopOpacity={0.3} />
-                  <stop offset="100%" stopColor={color} stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-              <XAxis
-                dataKey="label"
-                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                tickLine={false}
-                axisLine={false}
-                minTickGap={24}
-              />
-              <YAxis
-                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                tickLine={false}
-                axisLine={false}
-                width={38}
-                tickFormatter={fmt}
-              />
-              <Tooltip content={<EvoTooltip metric={metric} />} />
-              {lineBased ? (
-                <Line
-                  type="monotone"
-                  dataKey={metric}
-                  stroke={color}
-                  strokeWidth={2.5}
-                  dot={false}
-                  activeDot={{ r: 5 }}
-                />
-              ) : (
-                <Area
-                  type="monotone"
-                  dataKey={metric}
-                  stroke={color}
-                  strokeWidth={2.5}
-                  fill="url(#evoFill)"
-                  dot={false}
-                />
-              )}
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      )}
-    </SectionCard>
-  )
-}
-
-function EvoTooltip({ active, payload, label, metric }: ChartTooltipProps & { metric: string }) {
-  if (!active || !payload?.length) return null
-  const v = payload[0]?.value
-  const full = payload[0]?.payload
-  return (
-    <div className="rounded-lg border bg-card p-3 shadow-lg text-xs space-y-1">
-      <p className="font-semibold mb-1">{label}</p>
-      <p>
-        <span className="text-muted-foreground">
-          {EVO_METRICS.find((m) => m.id === metric)?.label}:{" "}
-        </span>
-        <span className="font-semibold">{formatEvolutionValue(metric, v ?? 0)}</span>
-      </p>
-      {(full?.sessoes ?? 0) > 0 && (
-        <p className="text-muted-foreground">
-          {pluralize(full?.sessoes ?? 0, "sessão", "sessões")}
-        </p>
-      )}
-      {(full?.questoes ?? 0) > 0 && (
-        <p className="text-muted-foreground">
-          {pluralize(full?.questoes ?? 0, "questão", "questões")}
-        </p>
-      )}
-    </div>
-  )
-}
-
-function QTooltip({ active, payload, label }: ChartTooltipProps) {
-  if (!active || !payload?.length) return null
-  const p = payload[0]?.payload as { questions?: number; accuracy?: number | null } | undefined
-  return (
-    <div className="rounded-lg border bg-card p-3 shadow-lg text-xs space-y-0.5">
-      <p className="font-semibold mb-1">{label}</p>
-      {(p?.questions ?? 0) > 0 && (
-        <p>
-          <span className="text-muted-foreground">Questões: </span>
-          <span className="font-semibold">{p?.questions}</span>
-        </p>
-      )}
-      {p?.accuracy !== null && p?.accuracy !== undefined && (
-        <p>
-          <span className="text-muted-foreground">Acurácia: </span>
-          <span className="font-semibold">{Math.round(p.accuracy)}%</span>
-        </p>
-      )}
-    </div>
-  )
-}
-
-function PlanTooltip({ active, payload, label }: ChartTooltipProps) {
-  if (!active || !payload?.length) return null
-  const p = payload[0]?.payload
-  return (
-    <div className="rounded-lg border bg-card p-3 shadow-lg text-xs space-y-0.5">
-      <p className="font-semibold mb-1">{label}</p>
-      <p>
-        <span className="text-muted-foreground">Realizado: </span>
-        <span className="font-semibold">{formatDurationRaw(p?.actualMinutes ?? 0)}</span>
-      </p>
-      <p>
-        <span className="text-muted-foreground">Planejado: </span>
-        <span className="font-semibold">{formatDurationRaw(p?.plannedMinutes ?? 0)}</span>
-      </p>
-      {(p?.actualSessions ?? 0) > 0 && (
-        <p className="text-muted-foreground">
-          {pluralize(p?.actualSessions ?? 0, "sessão", "sessões")}
-        </p>
-      )}
-    </div>
-  )
-}
-
-// ─── Prioridades (lista compacta: 1 linha por item, máx. 10 + ver todas) ───
-
-const PRIORITIES_VISIBLE = 10
-
-function PrioritiesList({ priorities }: { priorities: PriorityItem[] }) {
-  const [showAll, setShowAll] = useState(false)
-  const visible = showAll ? priorities : priorities.slice(0, PRIORITIES_VISIBLE)
-
-  return (
-    <div>
-      <ol className="divide-y divide-border rounded-lg border">
-        {visible.map((p, i) => (
-          <li
-            key={p.disciplineId}
-            className="flex items-start gap-2.5 px-3 py-2 hover:bg-muted/30"
-          >
-            <span
-              aria-hidden="true"
-              className="text-[11px] font-semibold tabular-nums text-muted-foreground pt-px shrink-0 w-5"
-            >
-              {String(i + 1).padStart(2, "0")}
-            </span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-xs font-semibold truncate" title={p.name}>{p.name}</span>
-              {p.reasons.length > 0 && (
-                <span className="block text-[11px] text-muted-foreground truncate" title={p.reasons.join(" · ")}>
-                  {p.reasons.join(" · ")}
-                </span>
-              )}
-              <span className="block text-xs text-foreground/80 font-medium truncate" title={p.action}>
-                → {p.action}
-              </span>
-            </span>
-            <span className="shrink-0 text-right">
-              <span className="block text-sm font-semibold tabular-nums text-primary leading-none">
-                {formatDecimal(p.score)}
-              </span>
-              <span className="block text-[11px] text-muted-foreground tabular-nums">
-                /100
-              </span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      {priorities.length > PRIORITIES_VISIBLE && (
-        <button
-          type="button"
-          onClick={() => setShowAll((v) => !v)}
-          aria-expanded={showAll}
-          className="mt-2 w-full rounded-lg border px-3 py-1.5 text-xs font-semibold text-primary hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
-        >
-          {showAll
-            ? "Mostrar menos"
-            : `Ver todas as prioridades (${priorities.length})`}
-        </button>
-      )}
-    </div>
-  )
-}
-
-// ─── Disciplinas ────────────────────────────────────────────────────────────
-
-type SortKey = "tempo" | "questoes" | "acuracia" | "prioridade" | "erros"
-
-function DisciplinasSection({
-  stats,
-  totalMinutes,
-  empty,
-  simuladoByDiscipline,
-  simuladosUnavailable,
-  mergedNames,
-}: {
-  stats: DisciplineStat[]
-  totalMinutes: number
-  empty: boolean
-  /** G2.13: análise de simulados por identidade canônica, no período/filtro. */
-  simuladoByDiscipline: Map<string, SimuladoSubjectAnalysis>
-  simuladosUnavailable: boolean
-  /** G2.13: outras entradas do catálogo somadas em cada identidade. */
-  mergedNames: Record<string, string[]>
-}) {
-  const [sort, setSort] = useState<SortKey>("tempo")
-
-  // Reformulação visual: uma linha por disciplina (accordion); só o detalhe
-  // expande. Nenhum dado some — secundários vão para a 2ª linha/detalhe.
-  const [openId, setOpenId] = useState<string | null>(null)
-
-  const sorted = useMemo(() => {
-    const list = [...stats]
-    switch (sort) {
-      case "tempo":
-        return list.sort((a, b) => b.minutes - a.minutes)
-      case "questoes":
-        return list.sort((a, b) => b.questions - a.questions)
-      case "acuracia":
-        return list.sort((a, b) => (b.accuracy ?? -1) - (a.accuracy ?? -1))
-      case "erros":
-        return list.sort((a, b) => b.wrong - a.wrong)
-      case "prioridade":
-        return list.sort((a, b) => b.attentionScore - a.attentionScore)
-      default:
-        return list
-    }
-  }, [stats, sort])
-
-  return (
-    <SectionCard
-      title="Desempenho por disciplina"
-      subtitle="Fórmulas documentadas: acurácia = acertos ÷ questões · tendência = 2ª metade ÷ 1ª metade do período · classificação pelas regras do painel"
-      action={
-        <select
-          aria-label="Ordenar disciplinas"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as SortKey)}
-          className="rounded-lg border bg-card px-2.5 py-1.5 text-xs text-foreground print:hidden"
-        >
-          <option value="tempo">Por tempo</option>
-          <option value="questoes">Por questões</option>
-          <option value="acuracia">Por acurácia</option>
-          <option value="erros">Por erros</option>
-          <option value="prioridade">Por prioridade</option>
-        </select>
-      }
-    >
-      {empty || sorted.length === 0 ? (
-        <EmptyState title="Sem sessões" message="Sem sessões no período — estude uma disciplina para vê-la aqui." />
-      ) : (
-        <div>
-          {/* Cabeçalho da lista (desktop; mobile usa linha compacta) */}
-          <div
-            aria-hidden="true"
-            className="hidden md:grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4.5rem_4rem_5.5rem_10rem] items-center gap-2 px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
-          >
-            <span>Disciplina</span>
-            <span className="text-right">Tempo</span>
-            <span className="text-right">Quest.</span>
-            <span className="text-right">Acurác.</span>
-            <span className="text-right">Erros</span>
-            <span className="text-right">Tendência</span>
-            <span className="text-right">Situação</span>
-          </div>
-          <ul className="divide-y divide-border rounded-lg border">
-            {sorted.map((d) => {
-              const maxMinutes = Math.max(...sorted.map((x) => x.minutes), 1)
-              const pct = (d.minutes / maxMinutes) * 100
-              // A1: participação no tempo pela fonte única — total 0 é sem
-              // base ("— do tempo"), nunca "0% do tempo".
-              const shareLabel = formatPercentOrDash(percentOf(d.minutes, totalMinutes))
-              const isOpen = openId === d.disciplineId
-              const detailId = `disc-detail-${d.disciplineId}`
-              let lastStudy: string | null = null
-              if (d.daysSinceLastStudy === 0) lastStudy = "hoje"
-              else if (d.daysSinceLastStudy !== null) {
-                lastStudy = `${d.daysSinceLastStudy}d`
-              }
-              let lastStudyDetail = "nunca"
-              if (lastStudy === "hoje") lastStudyDetail = "hoje"
-              else if (lastStudy !== null) {
-                lastStudyDetail = `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`
-              }
-              return (
-                <li key={d.disciplineId}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-controls={detailId}
-                    aria-label={`${d.name}: ${formatDurationRaw(d.minutes)}, ${pluralize(d.questions, "questão", "questões")}, ver detalhes`}
-                    onClick={() => setOpenId(isOpen ? null : d.disciplineId)}
-                    className="w-full text-left px-3 py-2 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
-                  >
-                    <span className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4.5rem_4rem_5.5rem_10rem] items-center gap-x-2 gap-y-0.5">
-                      <span className="min-w-0">
-                        <span className="block text-xs font-semibold truncate" title={d.name}>{d.name}</span>
-                        <span
-                          className="block text-[11px] text-muted-foreground truncate"
-                          title={`${d.area ?? "Geral"} · ${pluralize(d.sessions, "sessão", "sessões")} · ${shareLabel} do tempo${lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}` : ""}`}
-                        >
-                          {d.area ?? "Geral"} · {pluralize(d.sessions, "sessão", "sessões")} · {shareLabel} do tempo
-                          {lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}` : ""}
-                        </span>
-                        {/* Linha compacta mobile: Questões · Acurácia · Erros */}
-                        <span className="block text-[11px] text-muted-foreground md:hidden">
-                          Questões {d.questions} · Acurácia {d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`} · Erros {d.wrong}
-                        </span>
-                      </span>
-                      <span className="md:hidden justify-self-end">
-                        <ClassificationChip classification={d.classification} />
-                      </span>
-                      <span className="hidden md:block text-right text-xs font-semibold tabular-nums whitespace-nowrap">
-                        {formatDurationRaw(d.minutes)}
-                      </span>
-                      <span className="hidden md:block text-right text-xs tabular-nums">
-                        {d.questions}
-                      </span>
-                      <span className="hidden md:block text-right text-xs tabular-nums">
-                        {d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`}
-                      </span>
-                      <span className="hidden md:block text-right text-xs font-semibold tabular-nums text-rose-700 dark:text-rose-400">
-                        {d.wrong}
-                      </span>
-                      <span className="hidden md:flex md:justify-end">
-                        <TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} />
-                      </span>
-                      <span className="hidden md:flex md:justify-end">
-                        <ClassificationChip classification={d.classification} />
-                      </span>
-                    </span>
-                    {/* Linha mobile 2: tendência à direita da 2ª linha */}
-                    <span className="mt-0.5 flex items-center justify-between md:hidden">
-                      <TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} />
-                      <span
-                        aria-hidden="true"
-                        className={`text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
-                      >
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      </span>
-                    </span>
-                  </button>
-                  {isOpen && (
-                    <div
-                      id={detailId}
-                      className="px-3 pb-3 pt-1 border-t border-border/50 bg-muted/20"
-                    >
-                      <div className="flex items-center gap-2 py-1.5">
-                        <div className="flex-1">
-                          <ProgressBar pct={pct} height="h-1.5" />
-                        </div>
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {shareLabel} do tempo total · atenção {formatDecimal(d.attentionScore)}/100
-                        </span>
-                      </div>
-                      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-xs">
-                        <div><dt className="text-muted-foreground">Tempo total</dt><dd className="font-semibold">{formatDurationRaw(d.minutes)}</dd></div>
-                        <div><dt className="text-muted-foreground">Sessões</dt><dd className="font-semibold">{d.sessions}</dd></div>
-                        <div><dt className="text-muted-foreground">Questões</dt><dd className="font-semibold">{d.questions}</dd></div>
-                        <div><dt className="text-muted-foreground">Acurácia</dt><dd className="font-semibold">{d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`}</dd></div>
-                        <div><dt className="text-muted-foreground">Erros</dt><dd className="font-semibold text-rose-700 dark:text-rose-400">{d.wrong}</dd></div>
-                        <div><dt className="text-muted-foreground">Foco</dt><dd className="font-semibold">{d.focusAvg === null ? "—" : `${Math.round(d.focusAvg)}%`}</dd></div>
-                        <div><dt className="text-muted-foreground">Tendência</dt><dd className="font-semibold"><TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} /></dd></div>
-                        <div><dt className="text-muted-foreground">Atenção</dt><dd className="font-semibold">{formatDecimal(d.attentionScore)}/100</dd></div>
-                        <div><dt className="text-muted-foreground">Páginas</dt><dd className="font-semibold">{d.pages}</dd></div>
-                        <div><dt className="text-muted-foreground">Flashcards</dt><dd className="font-semibold">{d.flashcards}</dd></div>
-                        <div><dt className="text-muted-foreground">Último estudo</dt><dd className="font-semibold">{lastStudyDetail}</dd></div>
-                      </dl>
-                      <SimuladoDisciplineSummary
-                        analysis={simuladoByDiscipline.get(d.disciplineId)}
-                        unavailable={simuladosUnavailable}
-                      />
-                      {(mergedNames[d.disciplineId] ?? []).length > 0 && (
-                        <p className="mt-1.5 text-xs text-muted-foreground">
-                          Inclui também: {(mergedNames[d.disciplineId] ?? []).join(", ")} (mesma matéria no catálogo).
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
-    </SectionCard>
-  )
-}
-
-/** G2.13 — simulados da disciplina no período (cálculo de buildSubjectAnalysis). */
-function SimuladoDisciplineSummary({
-  analysis,
-  unavailable,
-}: {
-  analysis: SimuladoSubjectAnalysis | undefined
-  unavailable: boolean
-}) {
-  if (unavailable) {
-    return <p className="mt-1.5 text-xs text-muted-foreground">Simulados indisponíveis no momento.</p>
-  }
-  if (!analysis) return null
-  const evolution = analysis.evolutionPp
-  let evolutionLabel = "—"
-  if (evolution !== null) evolutionLabel = `${evolution > 0 ? "+" : ""}${evolution.toFixed(1).replace(".", ",")} p.p.`
-  return (
-    <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1 border-t border-border/40 pt-1.5 text-xs">
-      <div><dt className="text-muted-foreground">Simulados</dt><dd className="font-semibold">{analysis.simuladosCount}</dd></div>
-      <div><dt className="text-muted-foreground">Média nos simulados</dt><dd className="font-semibold">{analysis.accuracy === null ? "—" : `${Math.round(analysis.accuracy)}%`}</dd></div>
-      <div><dt className="text-muted-foreground">Evolução</dt><dd className="font-semibold">{evolutionLabel}</dd></div>
-    </dl>
-  )
-}
-
-function TendenciaChip({
-  trend,
-  delta,
-  firstHalfMinutes,
-  secondHalfMinutes,
-}: {
-  trend: "UP" | "DOWN" | "STABLE"
-  delta: number | null
-  firstHalfMinutes: number
-  secondHalfMinutes: number
-}) {
-  // Fase A1: percentual só com base suficiente; base pequena sai em tempo
-  // absoluto e sem base o texto diz isso (nada de "+2792%").
-  const label = disciplineTrendLabel({
-    trendDirection: trend,
-    deltaPct: delta,
-    firstHalfMinutes,
-    secondHalfMinutes,
-  })
-  let cls = "text-rose-700 dark:text-rose-400"
-  if (delta === null || trend === "STABLE") cls = "text-muted-foreground"
-  else if (trend === "UP") cls = "text-emerald-700 dark:text-emerald-400"
-  return <span className={cls}>{label}</span>
-}
-
-// ─── Mapa de erros ──────────────────────────────────────────────────────────
-
-function ErrorMap({
-  disciplineStats,
-  topicStats,
-  empty,
-  unavailable,
-}: {
-  disciplineStats: DisciplineStat[]
-  topicStats: TopicStat[]
-  empty: boolean
-  /** Fase I.8: a leitura das tentativas falhou — "sem erros" seria mentira. */
-  unavailable: boolean
-}) {
-  const byDiscipline = [...disciplineStats]
-    .sort((a, b) => b.wrong - a.wrong)
-    .filter((d) => d.wrong > 0)
-  const byTopic = [...topicStats].sort((a, b) => b.wrong - a.wrong).slice(0, 5)
-
-  if (unavailable) {
-    return (
-      <div>
-        <EmptyState
-          title="Erros indisponíveis"
-          message="A leitura das suas tentativas de questões falhou, então não dá para dizer onde você errou. Atualize a página em instantes."
-        />
-      </div>
-    )
-  }
-
-  if (empty || (byDiscipline.length === 0 && byTopic.length === 0)) {
-    return (
-      <div>
-        <EmptyState title="Sem erros" message="Nenhum erro registrado — sem questões respondidas ou tudo certo por aqui." />
-      </div>
-    )
-  }
-
-  const maxErr = Math.max(...byDiscipline.map((d) => d.wrong), 1)
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <p className="type-label mb-2">Por disciplina</p>
-        <div className="space-y-2">
-          {byDiscipline.slice(0, 5).map((d) => (
-            <div key={d.disciplineId} className="flex items-center gap-2 text-xs">
-              <span className="w-28 min-w-0 shrink truncate font-semibold sm:w-40" title={d.name}>{d.name}</span>
-              <div className="flex-1 h-2 bg-muted/40 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-accent rounded-full"
-                  style={{ width: `${(d.wrong / maxErr) * 100}%` }}
-                />
-              </div>
-              <span className="font-semibold tabular-nums text-foreground w-6 text-right">{d.wrong}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      {byTopic.length > 0 && (
-        <div>
-          <p className="type-label mb-2">Por tópico</p>
-          <div className="space-y-1.5">
-            {byTopic.map((t) => (
-              <div
-                key={`${t.disciplineId}-${t.topicName}`}
-                className="flex items-center justify-between text-xs border border-border/40 rounded-md px-2.5 py-1.5"
-              >
-                <span className="truncate font-medium" title={`${t.topicName} · ${t.disciplineName}`}>
-                  {t.topicName} <span className="text-muted-foreground">· {t.disciplineName}</span>
-                </span>
-                <span className="font-semibold text-rose-700 dark:text-rose-400">
-                  {pluralize(t.wrong, "erro", "erros")}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ─── Revisões ───────────────────────────────────────────────────────────────
-
-function RevisionSection({
-  revision,
-}: {
-  revision: ReturnType<typeof computeRevisionStatistics> | null
-}) {
-  return (
-    <SectionCard
-      title="Revisões (memória)"
-      subtitle="Fila do motor de repetição espaçada — atrasadas, de hoje e concluídas nos últimos 30 dias"
-      action={<Brain className="h-4 w-4 text-primary" />}
-    >
-      {/*
-        Fase I.6 (M3): três estados distintos. `null` = a consulta não respondeu,
-        e aí não mostramos número nenhum — antes esse caso caía no estado vazio e
-        dizia "Sem revisões", como se o aluno nunca tivesse revisado.
-      */}
-      {revision === null && (
-        <EmptyState
-          title="Não foi possível carregar as revisões"
-          message="A consulta ao servidor falhou, então não temos como mostrar sua fila nem as revisões concluídas. Atualize a página em instantes."
-        />
-      )}
-      {revision !== null && revision.totalPending === 0 && revision.completedLast30 === 0 && (
-        <EmptyState title="Sem revisões" message="Nenhum item de revisão ainda. Quando o motor de repetição espaçada tiver itens, eles aparecem aqui com a taxa de conclusão." />
-      )}
-      {revision !== null && (revision.totalPending > 0 || revision.completedLast30 > 0) && (
-        <>
-          <MetricStrip className="-mx-4">
-            <Metric label="Pendentes" value={revision.totalPending} hint="em fila" />
-            <Metric
-              label="Atrasadas"
-              value={revision.overdue}
-              hint="vencidas"
-            />
-            <Metric label="Para hoje" value={revision.dueToday} hint="vencimento de hoje" />
-            <Metric label="Concluídas 30d" value={revision.completedLast30} hint="últimos 30 dias" />
-            <Metric
-              label="Taxa de conclusão"
-              value={
-                revision.completionRate === null ? "—" : `${Math.round(revision.completionRate)}%`
-              }
-              hint="concluídas ÷ (concluídas + pendentes)"
-            />
-          </MetricStrip>
-          {revision.byDiscipline.length > 0 && (
-            <div role="region" aria-label="Revisões por disciplina (tabela rolável)" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:max-h-56 sm:overflow-auto">
-              <table className="w-full text-xs min-w-[380px]">
-                <thead>
-                  <tr className="type-label border-b">
-                    <th className="py-2.5 px-3 text-left font-semibold">Disciplina</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Atrasadas</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Próximas</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {revision.byDiscipline.map((d) => (
-                    <tr key={d.disciplineId} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
-                      <td className="py-2.5 px-3 font-semibold">{d.name}</td>
-                      <td
-                        className={`font-semibold py-2.5 px-3 text-right ${d.overdue > 0 ? "text-rose-700 dark:text-rose-400" : ""}`}
-                      >
-                        {d.overdue}
-                      </td>
-                      <td className="py-2.5 px-3 text-right">{d.dueSoon}</td>
-                      <td className="py-2.5 px-3 text-right">{d.total}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
-    </SectionCard>
-  )
-}
-
-// ─── Eu × Eu ────────────────────────────────────────────────────────────────
-
-const CMP_UNITS: Record<CmpKey, ComparisonUnit> = {
-  minutes: "minutes",
-  sessions: "sessions",
-  days: "days",
-  questions: "questions",
-  accuracy: "pp",
-  focus: "pp",
-  pages: "pages",
-}
-
-const CMP_COLUMNS: { key: CmpKey; label: string }[] = [
-  { key: "minutes", label: "Tempo" },
-  { key: "sessions", label: "Sessões" },
-  { key: "days", label: "Dias" },
-  { key: "questions", label: "Questões" },
-  { key: "accuracy", label: "Acurácia" },
-  { key: "focus", label: "Foco" },
-  { key: "pages", label: "Páginas" },
-]
-
-function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
-  return (
-    <div role="region" aria-label="Comparação entre períodos (tabela rolável)" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-      <table className="w-full min-w-[720px] text-xs">
-        <thead>
-          <tr className="type-label border-b">
-            <th className="py-2.5 px-3 text-left font-semibold">Comparação</th>
-            {CMP_COLUMNS.map((c) => (
-              <th key={c.key} className="py-2.5 px-3 text-right font-semibold min-w-16">
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
-              <td className="py-2.5 px-3">
-                <p className="font-semibold">{r.label}</p>
-                <p className="text-[11px] text-muted-foreground">{r.detail}</p>
-              </td>
-              {CMP_COLUMNS.map((c) => {
-                const m = r.metrics[c.key]
-                return (
-                  <td key={c.key} className="whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums">
-                    <p className="font-semibold">{metricCmpValue(m, c.key)}</p>
-                    <p>
-                      <DeltaBadge delta={m?.delta ?? null} previous={m?.previous ?? null} unit={CMP_UNITS[c.key]} />
-                    </p>
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-// ─── Horários ───────────────────────────────────────────────────────────────
-
-function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
-  if (!analysis.hasEnoughData || !analysis.overallBest) {
-    return (
-      <div className="rounded-lg border border-border/60 bg-muted/5 p-4">
-        <div className="flex items-center gap-2 mb-2">
-          <Clock3 aria-hidden className="h-4 w-4 text-muted-foreground" />
-          <p className="text-xs font-semibold">Análise de melhor horário</p>
-        </div>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          {analysis.notEnoughDataMessage ??
-            "Ainda não temos dados suficientes para identificar seu melhor horário."}
-        </p>
-      </div>
-    )
-  }
-
-  const ob = analysis.overallBest
-  const bf = analysis.bestByFocus
-  const ba = analysis.bestByAccuracy
-
-  return (
-    <div className="space-y-4">
-      {/* === DESTAQUE: MELHOR HORÁRIO === */}
-      <div className="rounded-lg border border-primary/40 bg-primary/5 p-4">
-        <div className="flex items-center gap-2 mb-3">
-          <Clock3 aria-hidden className="h-4 w-4 text-primary" />
-          <p className="text-xs font-semibold text-foreground">Melhor horário para você</p>
-        </div>
-
-        <div className="flex flex-wrap items-baseline gap-2 mb-3">
-          <p className="metric-value text-lg text-foreground">{ob.label}</p>
-          <span className="text-sm tabular-nums text-muted-foreground">{ob.range}</span>
-        </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div>
-            <p className="type-label">
-              Foco médio
-            </p>
-            <p className="text-lg font-semibold text-foreground">
-              {ob.focusAvg !== null ? `${Math.round(ob.focusAvg)}%` : "—"}
-            </p>
-          </div>
-          <div>
-            <p className="type-label">
-              Acerto
-            </p>
-            <p className="text-lg font-semibold text-foreground">
-              {ob.accuracy !== null ? `${Math.round(ob.accuracy)}%` : "—"}
-            </p>
-          </div>
-          <div>
-            <p className="type-label">
-              Tempo estudado
-            </p>
-            <p className="text-lg font-semibold text-foreground">
-              {formatDurationRaw(ob.totalMinutes)}
-            </p>
-          </div>
-          <div>
-            <p className="type-label">
-              Questões
-            </p>
-            <p className="text-lg font-semibold text-foreground">{ob.questions}</p>
-          </div>
-        </div>
-
-        <p className="text-xs text-muted-foreground mt-3 leading-relaxed">
-          {analysis.recommendation}
-        </p>
-      </div>
-
-      {/* === MELHOR FOCO & MELHOR ACERTO === */}
-      {(bf || ba) && bf?.period !== ba?.period && (
-        <div className={bf && ba ? "grid grid-cols-1 gap-3 divide-y divide-border/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0" : ""}>
-          {bf && (
-            <div className="pt-3 sm:pt-0 sm:pr-3">
-              <p className="type-label">
-                Melhor foco
-              </p>
-              <p className="text-sm font-semibold text-foreground mt-0.5">{bf.label}</p>
-              <p className="text-xs tabular-nums text-muted-foreground">{bf.range}</p>
-              <p className="metric-value text-lg text-foreground mt-1">
-                {bf.focusAvg !== null ? `${Math.round(bf.focusAvg)}%` : "—"}
-              </p>
-            </div>
-          )}
-          {ba && (
-            <div className="pt-3 sm:pt-0 sm:pl-3">
-              <p className="type-label">
-                Melhor acerto
-              </p>
-              <p className="text-sm font-semibold text-foreground mt-0.5">{ba.label}</p>
-              <p className="text-xs tabular-nums text-muted-foreground">{ba.range}</p>
-              <p className="metric-value text-lg text-foreground mt-1">
-                {ba.accuracy !== null ? `${Math.round(ba.accuracy)}%` : "—"}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* === TABELA COMPARATIVA === */}
-      <div className="rounded-lg border border-border/60 overflow-hidden">
-        <div className="px-3 py-2 border-b border-border/40 bg-muted/5">
-          <p className="text-xs font-semibold text-foreground">Desempenho por horário</p>
-        </div>
-        <div role="region" aria-label="Desempenho por horário (tabela rolável)" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-          <table className="w-full min-w-[640px] text-xs">
-            <thead>
-              <tr className="type-label border-b">
-                <th className="py-2.5 px-3 text-left font-semibold">Horário</th>
-                <th className="py-2.5 px-3 text-left font-semibold">Período</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Foco</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Acerto</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Tempo</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Sessões</th>
-              </tr>
-            </thead>
-            <tbody>
-              {analysis.buckets.map((b) => {
-                const isBest = ob.period === b.period
-                return (
-                  <tr
-                    key={b.period}
-                    className={`border-b border-border/20 transition-colors ${isBest ? "bg-primary/5" : "hover:bg-muted/20"}`}
-                  >
-                    <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums">{b.range}</td>
-                    <td className="py-2.5 px-3">
-                      <span className="font-semibold">{b.label}</span>
-                      {isBest && (
-                        <span className="ml-2 inline-flex items-center text-[11px] font-medium text-primary bg-primary/10 px-1.5 py-0.5 rounded-sm">
-                          Melhor
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <span
-                        className={`font-semibold ${b.focusAvg !== null ? "text-foreground" : "text-muted-foreground"}`}
-                      >
-                        {b.focusAvg !== null ? `${Math.round(b.focusAvg)}%` : "—"}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <span
-                        className={`font-semibold ${b.accuracy !== null ? "text-foreground" : "text-muted-foreground"}`}
-                      >
-                        {b.accuracy !== null ? `${Math.round(b.accuracy)}%` : "—"}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">
-                      {formatDurationRaw(b.totalMinutes)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-semibold">{b.sessions}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* DETALHAMENTO COMPLETO POR FAIXA */}
-        <div className="px-3 py-2.5 border-t border-border/40 space-y-1.5">
-          {analysis.buckets.map((b) => {
-            const isBest = ob.period === b.period
-            return (
-              <div
-                key={b.period}
-                className={`text-xs ${isBest ? "text-primary font-semibold" : "text-muted-foreground"}`}
-              >
-                <span className="tabular-nums">{b.range}</span>
-                {" — "}
-                <span>Tempo: {formatDurationRaw(b.totalMinutes)}</span>
-                {" · "}
-                <span>Sessões: {b.sessions}</span>
-                {" · "}
-                <span>Questões: {b.questions}</span>
-                {" · "}
-                <span>Acertos: {b.correct}</span>
-                {" · "}
-                <span>Taxa: {b.accuracy !== null ? `${Math.round(b.accuracy)}%` : "—"}</span>
-                {" · "}
-                <span>Foco: {b.focusAvg !== null ? `${Math.round(b.focusAvg)}%` : "—"}</span>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function HoursSection({ hours, empty }: { hours: HourBucket[]; empty: boolean }) {
-  if (empty || hours.every((h) => h.minutes === 0 && h.questions === 0)) {
-    return <EmptyState title="Sem sessões" message="Sem sessões no período — os períodos do dia aparecem aqui." />
-  }
-  const maxMinutes = Math.max(...hours.map((h) => h.minutes), 1)
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-      {hours.map((h) => (
-        <div
-          key={h.period}
-          className={`rounded-lg border p-4 ${h.best ? "border-emerald-500/40 bg-emerald-500/5" : "border-border/60"}`}
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold">{h.label}</p>
-            {/* Fase H: o destaque vem da maior acurácia (≥ 5 questões) OU, sem
-                nenhum período com 5 questões, do maior tempo — o texto diz qual. */}
-            {h.best && (
-              <span className="text-[11px] font-medium text-success">
-                {h.questions >= 5 ? "Melhor rendimento" : "Mais tempo de estudo"}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2 mt-2">
-            <div className="flex-1 h-2 bg-muted/40 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-primary rounded-full"
-                style={{ width: `${(h.minutes / maxMinutes) * 100}%` }}
-              />
-            </div>
-            <span className="text-xs font-semibold tabular-nums">{formatDurationRaw(h.minutes)}</span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 mt-2 text-xs">
-            <div>
-              <p className="text-muted-foreground">Sessões</p>
-              <p className="font-semibold">{h.sessions}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Questões</p>
-              <p className="font-semibold">{h.questions}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Acurácia</p>
-              <p className="font-semibold">
-                {h.accuracy === null ? "—" : `${Math.round(h.accuracy)}%`}
-              </p>
-            </div>
-          </div>
-          {h.best && h.questions >= 5 && (
-            <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1.5">
-              Melhor desempenho registrado (maior acurácia com ≥ 5 questões) — considere fixar a
-              prática nesse horário.
-            </p>
-          )}
-          {h.best && h.questions < 5 && (
-            <p className="text-xs text-muted-foreground mt-1.5">
-              Período com mais tempo de estudo. Nenhum período tem 5 ou mais questões para comparar
-              acurácia.
-            </p>
-          )}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-// ─── Relatório ──────────────────────────────────────────────────────────────
-
-function ReportTable({
-  rows,
-}: {
-  rows: {
-    id: string
-    label: string
-    current: string
-    previous: string
-    deltaLabel: string
-    positive: boolean
-  }[]
-}) {
-  return (
-    <div role="region" aria-label="Relatório do período (tabela rolável)" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="type-label border-b">
-            <th className="py-2.5 px-3 text-left font-semibold">Métrica</th>
-            <th className="py-2.5 px-3 text-right font-semibold">Atual</th>
-            <th className="py-2.5 px-3 text-right font-semibold">Anterior</th>
-            <th className="py-2.5 px-3 text-right font-semibold">Δ</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            let deltaCls = "text-rose-700 dark:text-rose-400"
-            if (r.deltaLabel === "—" || r.deltaLabel.startsWith("0")) {
-              deltaCls = "text-muted-foreground"
-            } else if (r.positive) {
-              deltaCls = "text-emerald-700 dark:text-emerald-400"
-            }
-            return (
-            <tr key={r.id} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
-              <td className="py-2.5 px-3 font-semibold">{r.label}</td>
-              <td className="py-2.5 px-3 text-right font-semibold">{r.current}</td>
-              <td className="py-2.5 px-3 text-right text-muted-foreground">{r.previous}</td>
-              <td
-                className={`py-2.5 px-3 text-right font-semibold ${deltaCls}`}
-              >
-                {reportDeltaLabel(r.id, r.deltaLabel)}
-              </td>
-            </tr>
-            )
-          })}
-        </tbody>
-      </table>
     </div>
   )
 }

@@ -31,7 +31,6 @@ export type InternalSession = {
 }
 
 const MIN_BLOCK_MINUTES = 30
-const MAX_BLOCK_MINUTES = 60
 const REVIEW_BLOCK_MINUTES = 20
 
 // ==============================================================================

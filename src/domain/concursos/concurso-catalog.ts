@@ -9,13 +9,35 @@
  * testável, sem migração de dados) e o servidor é quem resolve as
  * disciplinas a partir do `templateId`, nunca de uma lista vinda do cliente.
  *
- * Tópicos detalhados do edital NÃO são inventados aqui: o modelo traz só
- * as disciplinas. Os tópicos continuam na estrutura existente
- * (`customEdital` por concurso, editável em Disciplinas/Edital, e o
- * catálogo de tópicos por disciplina), prontos para cadastrar/importar.
+ * Tópicos detalhados: um modelo pode declarar os tópicos do seu edital
+ * (estrutura genérica em `concurso-template-topics.ts`), SOMENTE com
+ * fonte oficial citada — nunca inventados. Ao criar um concurso pelo
+ * modelo (ou aplicar o modelo a um concurso existente), os tópicos são
+ * semeados no `customEdital` daquele concurso, sem duplicar nem apagar
+ * progresso. Modelo sem tópicos cadastrados continua só com as
+ * disciplinas, como antes. O site é para qualquer usuário/concurso:
+ * nenhum modelo é padrão nem privilegiado fora do catálogo.
  */
 
-export type ForeignLanguageChoice = "Inglês" | "Espanhol"
+import type {
+  ConcursoTemplateTopicsDef,
+  ForeignLanguageChoice,
+} from "./concurso-template-topics"
+import { PRF_2021_TOPICS } from "./prf-2021-edital-topics"
+
+export type { ForeignLanguageChoice } from "./concurso-template-topics"
+export {
+  countTemplateTopics,
+  resolveTemplateTopics,
+  templateHasTopics,
+} from "./concurso-template-topics"
+export type {
+  ConcursoTemplateTopic,
+  ConcursoTemplateTopicsDef,
+  ConcursoTemplateTopicsSource,
+  ResolvedTemplateDisciplineTopics,
+  ResolvedTemplateTopic,
+} from "./concurso-template-topics"
 
 export const FOREIGN_LANGUAGE_OPTIONS: readonly ForeignLanguageChoice[] = [
   "Inglês",
@@ -35,7 +57,7 @@ export interface ConcursoTemplateDiscipline {
   displayName: string
 }
 
-export interface ConcursoTemplate {
+export interface ConcursoTemplate extends ConcursoTemplateTopicsDef {
   id: string
   name: string
   role: string
@@ -54,7 +76,10 @@ export interface ConcursoTemplate {
  * (Cebraspe). Exatamente as 14 disciplinas do edital; História não é
  * matéria da PRF e não entra. Língua Estrangeira é UMA disciplina: o
  * aluno escolhe Inglês ou Espanhol e a escolha muda só o nome exibido
- * do vínculo neste concurso.
+ * do vínculo neste concurso. Tópicos: item 24.2.1 do edital nº 1/2021
+ * com a retificação do edital nº 2/2021 (fonte em
+ * `prf-2021-edital-topics.ts`) — 234 tópicos, só os 2 do idioma escolhido
+ * na Língua Estrangeira.
  */
 export const PRF_TEMPLATE: ConcursoTemplate = {
   id: "prf-2021",
@@ -81,6 +106,7 @@ export const PRF_TEMPLATE: ConcursoTemplate = {
     "Legislação Especial",
     "Direitos Humanos",
   ],
+  ...PRF_2021_TOPICS,
 }
 
 export const CONCURSO_CATALOG: readonly ConcursoTemplate[] = [PRF_TEMPLATE]

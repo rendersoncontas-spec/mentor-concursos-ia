@@ -11,6 +11,7 @@ import { getDailyMessage } from "@/features/dashboard/components/daily-message-b
 import { TargetSelectorDropdown } from "@/features/dashboard/components/target-selector-dropdown"
 import { UserExamModal } from "@/features/dashboard/components/user-exam-modal"
 import { WeeklyGoalsModal } from "@/features/dashboard/components/weekly-goals-modal"
+import { formatDisplayName } from "@/lib/display-name"
 import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
 
 export interface DashboardLayoutProps {
@@ -80,8 +81,8 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
             // secundária discreta e ações à direita.
             // V2.5 — cabeçalho compacto (o espaço vertical é o recurso mais caro
             // num notebook de 768 px de altura): saudação e data na mesma linha,
-            // mensagem do dia em uma linha só no desktop (o texto inteiro fica no
-            // `title`), ações à direita.
+            // mensagem do dia inteira, quebrando linha quando precisar
+            // (25/12/2026: o corte em 1 linha escondia o fim no PC), ações à direita.
             // Segunda passada (24/12/2026, frente A): pb-2 (antes 2.5),
             // gap-1.5 no empilhamento do celular (antes 2) e saudação sem
             // space-y próprio — a frase encosta na linha da saudação.
@@ -89,12 +90,12 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                   <h1 className="text-lg font-semibold leading-6 tracking-[-0.01em] text-foreground">
-                    Olá, {snapshot?.user?.name || "Estudante"}
+                    Olá, {formatDisplayName(snapshot?.user?.name)}
                   </h1>
                   <p className="text-xs text-muted-foreground">{capitalizedDate}</p>
                 </div>
                 <p
-                  className="text-[13px] text-muted-foreground leading-tight max-w-3xl max-md:line-clamp-2 md:line-clamp-1"
+                  className="text-[13px] text-muted-foreground leading-tight text-pretty break-words"
                   style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
                   title={`“${msg.text}” — ${msg.author}`}
                 >

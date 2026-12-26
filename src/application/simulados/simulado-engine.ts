@@ -1,13 +1,11 @@
 import type {
   DifficultyFilter,
-  PlayerQuestion,
   ScoreBand,
   SimuladoAlternative,
   SimuladoAnalysisInsight,
   SimuladoComparisonEntry,
   SimuladoDisciplineResult,
   SimuladoHeader,
-  SimuladoQuestionResult,
   SimuladoTimeStats,
   SimuladoTopicResult,
   TrendSummary,
@@ -680,23 +678,6 @@ export function pickNextAdaptive(
   return { next, message: null, state: { boosted, reduced, streak: lastResults.length } }
 }
 
-/** Constrói o payload do player sem revelar o gabarito. */
-export function toPlayerQuestion(
-  q: { id: string; statement: string; alternatives: SimuladoAlternative[] | null; correctAnswer: string; disciplineId: string | null; disciplineName: string; topicName: string | null; difficultyLevel: number | null }
-): PlayerQuestion {
-  return {
-    id: q.id,
-    orderIndex: 0,
-    statement: q.statement,
-    alternatives: q.alternatives,
-    isCertoErrado: isCertoErradoQuestion(q.correctAnswer),
-    disciplineId: q.disciplineId ?? "UNKNOWN",
-    disciplineName: q.disciplineName || "Sem disciplina",
-    topicName: q.topicName,
-    difficultyLabel: difficultyLabelOf(q.difficultyLevel),
-  }
-}
-
 export function formatTimer(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds))
   const h = Math.floor(s / 3600)
@@ -705,29 +686,4 @@ export function formatTimer(totalSeconds: number): string {
   const mm = String(m).padStart(2, "0")
   const ss = String(sec).padStart(2, "0")
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
-}
-
-export function formatSimuladoQuestionResult(
-  c: CorrectedQuestion,
-  alternatives: SimuladoAlternative[] | null
-): SimuladoQuestionResult {
-  return {
-    questionId: c.questionId,
-    orderIndex: c.orderIndex,
-    statement: c.statement,
-    alternatives,
-    isCertoErrado: c.isCertoErrado,
-    disciplineId: c.disciplineId,
-    disciplineName: c.disciplineName || "Sem disciplina",
-    topicId: c.topicId,
-    topicName: c.topicName,
-    selectedAnswer: c.selectedAnswer,
-    correctAnswer: c.correctAnswer,
-    explanation: c.explanation,
-    isCorrect: c.isCorrect,
-    isMarked: c.isMarked,
-    answered: c.answered,
-    responseTimeSeconds: c.responseTimeSeconds,
-    difficultyLabel: difficultyLabelOf(c.difficultyLevel),
-  }
 }

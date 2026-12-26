@@ -172,8 +172,10 @@ describe("G-34 — completed:true só com estudo registrado", () => {
     const { sessionId } = await sessionWithOneAnswer(db)
 
     // db.rows() = referências vivas (db.table() retorna cópias).
-    db.rows("review_sessions")[0]!["status"] = "COMPLETED"
-    db.rows("review_sessions")[0]!["finished_at"] = LATER
+    const completedSession = db.rows("review_sessions")[0]
+    assert.ok(completedSession, "sessão de revisão existe para concluir")
+    completedSession["status"] = "COMPLETED"
+    completedSession["finished_at"] = LATER
     db.rows("study_history").push({
       id: "sh-1",
       user_id: USER,
@@ -194,7 +196,9 @@ describe("G-34 — completed:true só com estudo registrado", () => {
     const db = fixture()
     const { sessionId } = await sessionWithOneAnswer(db)
 
-    db.rows("review_sessions")[0]!["status"] = "DISCARDED"
+    const discardedSession = db.rows("review_sessions")[0]
+    assert.ok(discardedSession, "sessão de revisão existe para descartar")
+    discardedSession["status"] = "DISCARDED"
     const res = await finalizeSession(client(db), USER, sessionId, LATER)
 
     assert.equal(res.completed ?? false, false)
@@ -446,10 +450,7 @@ describe("§7 — classificação dos símbolos sem tabela/coluna no banco real"
     )
   })
 
-  it("62. block_status/parent_cycle_id/total_cycle_minutes: LEGACY (só migration legada)", () => {
-    const legacy = src("src/application/study-cycle/migration/cycle-migration.service.ts")
-    assert.match(legacy, /block_status/)
-    assert.match(legacy, /parent_cycle_id/)
+  it("62. block_status/parent_cycle_id/total_cycle_minutes fora das actions vivas", () => {
     const actions = src("src/application/study-cycle/study-cycle.actions.ts")
     assert.doesNotMatch(actions, /block_status/)
     assert.doesNotMatch(actions, /parent_cycle_id/)
@@ -545,7 +546,9 @@ describe("G-08 — rebuild após mutação preserva cursor/round/progresso", () 
     const r = reconcileCycleFromStudies(G8_ITEMS, studies)
     assert.equal(r.state.currentItemIndex, 0)
     assert.equal(r.state.currentItemProgressSeconds, 0)
-    const onlyLast = [G8_ITEMS[5]!]
+    const lastItem = G8_ITEMS[5]
+    assert.ok(lastItem, "fixture G8 tem o sexto item")
+    const onlyLast = [lastItem]
     const r2 = reconcileCycleFromStudies(onlyLast, studies)
     assert.equal(r2.state.currentItemIndex, 0)
     assert.equal(r2.state.currentItemProgressSeconds, 1200)

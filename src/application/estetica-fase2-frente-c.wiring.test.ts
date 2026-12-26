@@ -29,6 +29,18 @@ const PLANOS = "src/features/planos/components/planos-view.tsx"
 const BIBLIOTECA = "src/features/biblioteca/components/biblioteca-view.tsx"
 const RANKING = "src/features/ranking/components/ranking-view.tsx"
 const RANKING_MODAL = "src/features/ranking/components/public-study-profile-modal.tsx"
+// Fase 4D (qualidade): helpers/subcomponentes saíram da view para
+// arquivos irmãos; onde a trava contava faixas da tela inteira, ela lê
+// o conjunto (format + view + sections), sem afrouxar a contagem.
+const STATS_FILES = [
+  "src/features/statistics/components/statistics-center-format.ts",
+  "src/features/statistics/components/statistics-center-view.tsx",
+  "src/features/statistics/components/statistics-center-sections.tsx"
+]
+function readStats(): string {
+  return STATS_FILES.map(readSource).join("\n")
+}
+// A raiz da página (space-y-5) mora na view; sections/format são irmãos.
 const STATS = "src/features/statistics/components/statistics-center-view.tsx"
 const SUBSCRIPTION = "src/features/subscription/components/subscription-view.tsx"
 
@@ -103,7 +115,7 @@ describe("skeletons espelhando o layout real (sem spinner solto)", () => {
   })
 
   it("estatísticas: skeleton com faixas MetricStrip, sem spinner p-20", () => {
-    const source = readSource(STATS)
+    const source = readStats()
     assert.match(source, /import \{ Metric, MetricStrip \} from "@\/components\/ui\/metric"/)
     assert.doesNotMatch(source, /p-20/)
     // 6 faixas reais + 2 do skeleton
@@ -120,7 +132,7 @@ describe("skeletons espelhando o layout real (sem spinner solto)", () => {
 
 describe("tokens únicos e empilhamento no mobile", () => {
   it("nenhuma tela da partição usa rounded-xl", () => {
-    for (const file of [CONCURSOS, EDITAL, PLANOS, BIBLIOTECA, RANKING, RANKING_MODAL, STATS, SUBSCRIPTION]) {
+    for (const file of [CONCURSOS, EDITAL, PLANOS, BIBLIOTECA, RANKING, RANKING_MODAL, ...STATS_FILES, SUBSCRIPTION]) {
       assert.doesNotMatch(readSource(file), /rounded-xl/, `${file} voltou a usar rounded-xl`)
     }
   })

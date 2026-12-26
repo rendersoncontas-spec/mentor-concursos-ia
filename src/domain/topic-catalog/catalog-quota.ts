@@ -41,8 +41,6 @@
 
 export type CatalogKind = "discipline" | "topic" | "subtopic"
 
-export const CATALOG_KINDS: readonly CatalogKind[] = ["discipline", "topic", "subtopic"]
-
 export function isCatalogKind(value: unknown): value is CatalogKind {
   return value === "discipline" || value === "topic" || value === "subtopic"
 }

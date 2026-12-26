@@ -126,6 +126,12 @@ function studyRows(): Record<string, unknown>[] {
   return db.table("study_history") as unknown as Record<string, unknown>[]
 }
 
+function firstStudyRow(): Record<string, unknown> {
+  const row = studyRows()[0]
+  if (!row) throw new Error("o estudo da revisão foi gravado")
+  return row
+}
+
 describe("I.7 — sessão com respostas gera UM estudo real", () => {
   it("grava uma linha com origem, tipo, aluno, disciplina e duração reais", async () => {
     const sessionId = await sessionAnswering(["a-1", "a-2"])
@@ -134,7 +140,7 @@ describe("I.7 — sessão com respostas gera UM estudo real", () => {
     const rows = studyRows()
     assert.equal(rows.length, 1, "uma sessão encerrada = um estudo")
 
-    const row = rows[0]!
+    const row = firstStudyRow()
     assert.equal(row["user_id"], USER)
     assert.equal(row["study_source"], "REVIEW")
     assert.equal(row["study_type"], "REVISAO")
@@ -154,7 +160,7 @@ describe("I.7 — sessão com respostas gera UM estudo real", () => {
     assert.equal(segundos, 1800)
     assert.equal(minutos, 30)
 
-    const row = studyRows()[0]!
+    const row = firstStudyRow()
     assert.equal(row["duration_minutes"], minutos)
     assert.equal(row["active_minutes"], minutos)
     assert.equal(row["paused_minutes"], 0)
@@ -165,7 +171,7 @@ describe("I.7 — sessão com respostas gera UM estudo real", () => {
     const sessionId = await sessionAnswering(["a-1"])
     await finalizeIgnoringCycle(sessionId, CURTO)
 
-    const row = studyRows()[0]!
+    const row = firstStudyRow()
     assert.equal(row["duration_minutes"], 1, "uma revisão respondida não vale 0 min de estudo")
     assert.equal(
       (row["metadata"] as { duration_seconds?: number }).duration_seconds,
@@ -178,7 +184,7 @@ describe("I.7 — sessão com respostas gera UM estudo real", () => {
     const sessionId = await sessionAnswering(["a-1", "a-2"])
     await finalizeIgnoringCycle(sessionId, LATER)
 
-    const row = studyRows()[0]!
+    const row = firstStudyRow()
     assert.equal((row["metadata"] as { reviews_completed?: number }).reviews_completed, 2)
     assert.equal(row["notes"], "Sessão de revisão — 2 itens")
   })
@@ -187,14 +193,14 @@ describe("I.7 — sessão com respostas gera UM estudo real", () => {
     const sessionId = await sessionAnswering(["a-1"])
     await finalizeIgnoringCycle(sessionId, LATER)
 
-    assert.equal(studyRows()[0]!["notes"], "Sessão de revisão — 1 item")
+    assert.equal(firstStudyRow()["notes"], "Sessão de revisão — 1 item")
   })
 
   it("o estudo aponta para a sessão de revisão que o originou", async () => {
     const sessionId = await sessionAnswering(["a-1"])
     await finalizeIgnoringCycle(sessionId, LATER)
 
-    const meta = studyRows()[0]!["metadata"] as { review_session_id?: string }
+    const meta = firstStudyRow()["metadata"] as { review_session_id?: string }
     assert.equal(meta.review_session_id, sessionId, "dá para auditar a origem de cada estudo de revisão")
   })
 })
@@ -205,14 +211,14 @@ describe("I.7 — a disciplina do estudo é derivada das respostas", () => {
     const sessionId = await sessionAnswering(["b-1", "b-2", "a-1"])
     await finalizeIgnoringCycle(sessionId, LATER)
 
-    assert.equal(studyRows()[0]!["discipline_id"], DISC_B)
+    assert.equal(firstStudyRow()["discipline_id"], DISC_B)
   })
 
   it("no empate, a escolha é determinística (nunca depende da ordem do banco)", async () => {
     const sessionId = await sessionAnswering(["b-1", "a-1"])
     await finalizeIgnoringCycle(sessionId, LATER)
 
-    assert.equal(studyRows()[0]!["discipline_id"], DISC_A, "empate resolve pelo id menor, sempre igual")
+    assert.equal(firstStudyRow()["discipline_id"], DISC_A, "empate resolve pelo id menor, sempre igual")
   })
 })
 

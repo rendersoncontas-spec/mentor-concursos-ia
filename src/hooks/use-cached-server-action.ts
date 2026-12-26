@@ -80,7 +80,10 @@ export function useCachedServerAction<T>(
       : { key: effectiveKey, data: null, loaded: false }
   })
   const [fetching, setFetching] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Fase 4C: erro chaveado — erro da chave anterior não faz a chave nova
+  // parecer "sem dado e sem loading" (zero falso) enquanto ela busca.
+  const [errorState, setErrorState] = useState<{ key: string; message: string } | null>(null)
+  const error = errorState?.key === effectiveKey ? errorState.message : null
 
   // Fase F.2: depois de um router.refresh() a página chega do servidor com um
   // NOVO objeto de dados no InitialServerDataProvider. Antes o hook usava esses
@@ -106,37 +109,53 @@ export function useCachedServerAction<T>(
     fetcherRef.current = fetcher
   })
 
-  const load = useCallback(
-    async (force = false) => {
-      if (!force) {
-        const cached = readFreshCache<T>(effectiveKey, ttl)
-        if (cached) {
-          setState((prev) =>
-            prev.key === effectiveKey && prev.loaded && prev.data === cached.data
-              ? prev
-              : { key: effectiveKey, data: cached.data, loaded: true },
-          )
-          return
-        }
-      }
+  // Fase 4C: busca como cadeia de promessa — setState só nos callbacks
+  // assíncronos, nunca síncrono no efeito de carga. fetchWithCache já
+  // devolve o cache fresco sem chamar o fetcher. A guarda de chave
+  // impede resposta atrasada de uma chave anterior (ex.: mês anterior
+  // do calendário) de sobrescrever o estado da chave atual.
+  const effectiveKeyRef = useRef(effectiveKey)
+  useEffect(() => {
+    effectiveKeyRef.current = effectiveKey
+  }, [effectiveKey])
 
-      setFetching(true)
-      setError(null)
-      try {
-        const result = await fetchWithCache<T>(effectiveKey, () => fetcherRef.current(), { ttl, force })
-        setState({ key: effectiveKey, data: result, loaded: true })
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erro ao carregar dados")
-      } finally {
-        setFetching(false)
-      }
-    },
+  const fetchData = useCallback(
+    (force = false) =>
+      fetchWithCache<T>(effectiveKey, () => fetcherRef.current(), { ttl, force })
+        .then((result) => {
+          if (effectiveKeyRef.current !== effectiveKey) return
+          setState((prev) =>
+            prev.key === effectiveKey && prev.loaded && prev.data === result
+              ? prev
+              : { key: effectiveKey, data: result, loaded: true },
+          )
+        })
+        .catch((err: unknown) => {
+          if (effectiveKeyRef.current !== effectiveKey) return
+          setErrorState({
+            key: effectiveKey,
+            message: err instanceof Error ? err.message : "Erro ao carregar dados",
+          })
+        })
+        .finally(() => {
+          if (effectiveKeyRef.current === effectiveKey) setFetching(false)
+        }),
     [effectiveKey, ttl],
   )
 
+  // Refresh manual (evento): liga fetching e limpa o erro na hora.
+  const load = useCallback(
+    (force = false) => {
+      setFetching(true)
+      setErrorState(null)
+      return fetchData(force)
+    },
+    [fetchData],
+  )
+
   useEffect(() => {
-    void load()
-  }, [load])
+    void fetchData()
+  }, [fetchData])
 
   const refresh = useCallback(() => load(true), [load])
 

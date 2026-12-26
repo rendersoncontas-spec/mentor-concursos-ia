@@ -40,10 +40,12 @@ describe("Fase 2 fechamento — Mentor e sidebar", () => {
     assert.doesNotMatch(mentorPage, /space-y-6/)
   })
 
-  it("--sidebar-width-collapsed igual aos 60px forçados no componente", () => {
-    assert.ok(globals.includes("--sidebar-width-collapsed: 60px"))
-    assert.doesNotMatch(globals, /--sidebar-width-collapsed: 76px/)
-    assert.ok(sidebar.includes('effectiveCollapsed ? "w-[60px]"'))
+  it("sidebar compacta única, sem largura recolhida (25/12/2026)", () => {
+    // Garantia nova: um padrão só em toda tela — --sidebar-width no
+    // desktop e no drawer, sem modo recolhido mudando o espaçamento.
+    assert.ok(globals.includes("--sidebar-width:"))
+    assert.ok(sidebar.includes("w-[var(--sidebar-width)]"))
+    assert.doesNotMatch(sidebar, /w-\[60px\]|w-\[280px\]|collapsed/i)
   })
 })
 

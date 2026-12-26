@@ -2,17 +2,25 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
-// Fase 3 (fechamento, 25/12/2026) — resíduos das 5 frentes:
+// Fase 3 (fechamento, 25/12/2026) — resíduos das 5 frentes.
+// Fase 4 (fechamento): travas de widgets leem o conjunto de arquivos.
 // 2) Marcos listava só 2 itens com contador "3 / 4" no widget estreito;
 // 4) semana do Dashboard sem teto (>= início) divergia de Estatísticas;
 // 5) goals.*.percentage do snapshot travado em 100%.
 
 describe("fase3 fechamento — dashboard", () => {
   it("Marcos lista todos os itens do contador, sem corte por largura", () => {
-    const catalog = readFileSync(
-      "src/features/dashboard/components/dashboard-widget-catalog.tsx",
-      "utf8",
-    )
+    // Fase 4D: widgets divididos em arquivos irmãos; a trava lê o conjunto.
+    const catalog = [
+      "dashboard-widget-catalog.tsx",
+      "dashboard-widgets-tempo.tsx",
+      "dashboard-widgets-questoes.tsx",
+      "dashboard-widgets-materias.tsx",
+      "dashboard-widget-calendario.tsx",
+      "dashboard-widget-shared.ts",
+    ]
+      .map((f) => readFileSync(`src/features/dashboard/components/${f}`, "utf8"))
+      .join("\n")
     assert.doesNotMatch(catalog, /badges\.slice\(0, colSpan/)
     assert.match(catalog, /\{badges\.map\(\(b, idx\) => \(/)
     assert.match(catalog, /badges\.filter\(\(b\) => b\.unlocked\)\.length\} \/ \$\{badges\.length\}/)

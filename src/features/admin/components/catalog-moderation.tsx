@@ -28,24 +28,29 @@ export function CatalogModeration() {
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
 
-  // Busca sem setLoading síncrono: o efeito inicial já nasce com
-  // loading=true, e setState síncrono dentro de efeito é proibido
-  // (react-hooks/set-state-in-effect). O botão Atualizar usa load().
-  const fetchEntries = useCallback(async () => {
-    try {
-      const res = await listRecentCatalogEntriesAction(30)
-      if (res.success) setEntries(res.entries)
-      else toast.error(res.error || "Erro ao listar o catálogo.")
-    } catch {
-      toast.error("Erro ao listar o catálogo.")
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  // Fase 4C: busca como cadeia de promessa — setState só nos callbacks
+  // assíncronos (.then/.catch/.finally), nunca síncrono no efeito. O
+  // efeito inicial já nasce com loading=true; o botão Atualizar usa
+  // load(), que liga o loading no clique (evento, não efeito).
+  const fetchEntries = useCallback(
+    () =>
+      listRecentCatalogEntriesAction(30)
+        .then((res) => {
+          if (res.success) setEntries(res.entries)
+          else toast.error(res.error || "Erro ao listar o catálogo.")
+        })
+        .catch(() => {
+          toast.error("Erro ao listar o catálogo.")
+        })
+        .finally(() => {
+          setLoading(false)
+        }),
+    [],
+  )
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     setLoading(true)
-    await fetchEntries()
+    return fetchEntries()
   }, [fetchEntries])
 
   useEffect(() => {

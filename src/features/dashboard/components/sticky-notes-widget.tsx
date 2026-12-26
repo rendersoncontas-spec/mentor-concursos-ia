@@ -107,12 +107,44 @@ function cleanNoteContent(html: string): string {
 const LOCAL_STORAGE_CACHE_KEY = "mentor_quick_notes_list_cache"
 const LOCAL_STORAGE_ACTIVE_ID = "mentor_quick_notes_active_id"
 
+// Fase 4C: cache local lido na inicialização preguiçosa do estado
+// (exibição instantânea ao abrir), não com setState síncrono em efeito.
+// No servidor devolve vazio; o widget fechado não renderiza nada, então
+// não há divergência de hidratação. A sincronização com o banco continua
+// no efeito de abertura (setState só no callback assíncrono).
+function readCachedNotes(): { notes: UserNote[]; activeId: string | null } {
+  if (typeof window === "undefined") return { notes: [], activeId: null }
+  try {
+    const cached = localStorage.getItem(LOCAL_STORAGE_CACHE_KEY)
+    if (!cached) return { notes: [], activeId: null }
+    const parsed: UserNote[] = JSON.parse(cached)
+    if (!Array.isArray(parsed) || parsed.length === 0) return { notes: [], activeId: null }
+    const cleaned = parsed.map((n) => ({ ...n, content: cleanNoteContent(n.content || "") }))
+    const savedActiveId = localStorage.getItem(LOCAL_STORAGE_ACTIVE_ID)
+    const matched = cleaned.find((n) => n.id === savedActiveId) || cleaned[0]
+    return { notes: cleaned, activeId: matched?.id ?? null }
+  } catch {
+    // Cache local ausente ou corrompido: as notas vêm do servidor.
+    return { notes: [], activeId: null }
+  }
+}
+
+interface NoteDraft {
+  noteId: string
+  title: string
+  discipline: string
+  tagsText: string
+  color: string
+  isPinned: boolean
+}
+
 export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
-  const [notes, setNotes] = useState<UserNote[]>([])
-  const [activeNoteId, setActiveNoteId] = useState<string | null>(null)
+  const [notes, setNotes] = useState<UserNote[]>(() => readCachedNotes().notes)
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(
+    () => readCachedNotes().activeId,
+  )
   const [viewMode, setViewMode] = useState<ViewMode>("EDITOR")
   const [isMinimized, setIsMinimized] = useState(false)
-  const [isPinned, setIsPinned] = useState(false)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved")
   // Fase H: começa vazio — "Salvo agora" aparecia antes de qualquer salvamento.
   const [lastSavedText, setLastSavedText] = useState<string>("")
@@ -120,41 +152,48 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
 
-  // Campos da nota ativa em edição
-  const [noteTitle, setNoteTitle] = useState("")
-  const [noteDiscipline, setNoteDiscipline] = useState("")
-  const [noteTagsText, setNoteTagsText] = useState("")
-  const [noteColor, setNoteColor] = useState("yellow")
+  // Fase 4C: campos da nota ativa são um rascunho chaveado pelo id da
+  // nota. Sem rascunho para a nota ativa, os valores derivam da própria
+  // nota no render — trocar de nota nunca precisa de efeito para
+  // sincronizar título/disciplina/tags/cor/pin (e o autosave, que
+  // atualiza `notes`, não apaga o que está sendo digitado).
+  const [draft, setDraft] = useState<NoteDraft | null>(null)
+  const activeNote = notes.find((n) => n.id === activeNoteId) || notes[0]
+  const activeDraft = draft && activeNote && draft.noteId === activeNote.id ? draft : null
+  const noteTitle = activeDraft?.title ?? activeNote?.title ?? ""
+  const noteDiscipline = activeDraft?.discipline ?? activeNote?.discipline_name ?? ""
+  const noteTagsText =
+    activeDraft?.tagsText ?? (activeNote?.tags ? activeNote.tags.join(" ") : "")
+  const noteColor = activeDraft?.color ?? activeNote?.color ?? "yellow"
+  const isPinned = activeDraft?.isPinned ?? Boolean(activeNote?.is_pinned)
+
+  const updateDraft = (patch: Partial<Omit<NoteDraft, "noteId">>) => {
+    if (!activeNote) return
+    setDraft({
+      noteId: activeNote.id,
+      title: noteTitle,
+      discipline: noteDiscipline,
+      tagsText: noteTagsText,
+      color: noteColor,
+      isPinned,
+      ...patch,
+    })
+  }
+  const setNoteTitle = (title: string) => updateDraft({ title })
+  const setNoteDiscipline = (discipline: string) => updateDraft({ discipline })
+  const setNoteTagsText = (tagsText: string) => updateDraft({ tagsText })
+  const setNoteColor = (color: string) => updateDraft({ color })
+  const setIsPinned = (pinned: boolean) => updateDraft({ isPinned: pinned })
 
   const editorRef = useRef<HTMLDivElement>(null)
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
   const isInitialLoadRef = useRef(true)
 
-  // 1. Carregar notas do cache e depois sincronizar com o banco
+  // 1. Cache local já entrou na inicialização do estado (acima); ao
+  // abrir, sincroniza com o banco. Campos da nota ativa derivam da
+  // nota/rascunho no render — nada de sincronizar campo em efeito.
   useEffect(() => {
     if (!isOpen) return
-
-    // Carregar cache local primeiro para exibição instantânea
-    try {
-      const cached = localStorage.getItem(LOCAL_STORAGE_CACHE_KEY)
-      if (cached) {
-        const parsed: UserNote[] = JSON.parse(cached)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const cleaned = parsed.map((n) => ({ ...n, content: cleanNoteContent(n.content || "") }))
-          setNotes(cleaned)
-          const savedActiveId = localStorage.getItem(LOCAL_STORAGE_ACTIVE_ID)
-          const matched = cleaned.find((n) => n.id === savedActiveId) || cleaned[0]
-          if (matched) {
-            setActiveNoteId(matched.id)
-            setNoteTitle(matched.title || "")
-            setNoteDiscipline(matched.discipline_name || "")
-            setNoteTagsText(matched.tags ? matched.tags.join(" ") : "")
-            setNoteColor(matched.color || "yellow")
-            setIsPinned(Boolean(matched.is_pinned))
-          }
-        }
-      }
-    } catch { /* cache local ausente ou corrompido: as notas vêm do servidor logo abaixo */ }
 
     // Buscar dados atualizados do servidor
     getUserNotesAction().then((res) => {
@@ -177,8 +216,6 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
           }
           setNotes([initialNote])
           setActiveNoteId(initialNote.id)
-          setNoteTitle(initialNote.title || "")
-          setNoteColor(initialNote.color || "yellow")
           if (editorRef.current) {
             editorRef.current.innerHTML = ""
           }
@@ -195,11 +232,6 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
 
           if (currentActive) {
             setActiveNoteId(currentActive.id)
-            setNoteTitle(currentActive.title || "")
-            setNoteDiscipline(currentActive.discipline_name || "")
-            setNoteTagsText(currentActive.tags ? currentActive.tags.join(" ") : "")
-            setNoteColor(currentActive.color || "yellow")
-            setIsPinned(Boolean(currentActive.is_pinned))
             if (editorRef.current) {
               editorRef.current.innerHTML = cleanNoteContent(currentActive.content || "")
             }
@@ -210,21 +242,23 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
     })
   }, [isOpen])
 
-  // Sincronizar editor quando a nota ativa mudar
-  const activeNote = notes.find((n) => n.id === activeNoteId) || notes[0]
+  // Sincronizar o editor (contentEditable, sistema externo ao React)
+  // quando a nota ativa mudar. Lê as notas mais recentes via ref para
+  // não reexecutar a cada autosave (que atualiza `notes` e sobrescreveria
+  // o que está sendo digitado) — deps completas, sem disable.
+  const notesRef = useRef(notes)
+  useEffect(() => {
+    notesRef.current = notes
+  }, [notes])
 
   useEffect(() => {
-    if (!activeNote) return
-    setNoteTitle(activeNote.title || "")
-    setNoteDiscipline(activeNote.discipline_name || "")
-    setNoteTagsText(activeNote.tags ? activeNote.tags.join(" ") : "")
-    setNoteColor(activeNote.color || "yellow")
-    setIsPinned(Boolean(activeNote.is_pinned))
-    const cleanedContent = cleanNoteContent(activeNote.content || "")
+    const note = notesRef.current.find((n) => n.id === activeNoteId) || notesRef.current[0]
+    if (!note) return
+    const cleanedContent = cleanNoteContent(note.content || "")
     if (editorRef.current && editorRef.current.innerHTML !== cleanedContent) {
       editorRef.current.innerHTML = cleanedContent
     }
-  }, [activeNoteId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeNoteId])
 
   // Formatar horário de salvamento
   const updateSavedTimestamp = useCallback(() => {
@@ -328,10 +362,6 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
     }
     setNotes((prev) => [newNote, ...prev])
     setActiveNoteId(newId)
-    setNoteTitle(newNote.title)
-    setNoteDiscipline("")
-    setNoteTagsText("")
-    setIsPinned(false)
     setViewMode("EDITOR")
     if (editorRef.current) {
       editorRef.current.innerHTML = ""
@@ -355,8 +385,6 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
     // nota apagada na tela (e ainda criava outra via handleCreateNewNote).
     const previousNotes = notes
     const previousActiveId = activeNoteId
-    const previousTitle = noteTitle
-    const previousColor = noteColor
     const previousContent = editorRef.current?.innerHTML ?? null
 
     setNotes((prev) => {
@@ -372,8 +400,6 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
       const nextNote = remaining[0]
       if (nextNote) {
         setActiveNoteId(nextNote.id)
-        setNoteTitle(nextNote.title || "")
-        setNoteColor(nextNote.color || "yellow")
         if (editorRef.current) {
           editorRef.current.innerHTML = nextNote.content || ""
         }
@@ -391,9 +417,8 @@ export function StickyNotesWidget({ isOpen, onClose }: StickyNotesWidgetProps) {
       try {
         localStorage.setItem(LOCAL_STORAGE_CACHE_KEY, JSON.stringify(previousNotes))
       } catch { /* segue sem o cache local */ }
+      // O rascunho chaveado da nota restaurada volta a valer sozinho.
       setActiveNoteId(previousActiveId)
-      setNoteTitle(previousTitle)
-      setNoteColor(previousColor)
       if (editorRef.current && previousContent !== null) {
         editorRef.current.innerHTML = previousContent
       }

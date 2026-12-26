@@ -9,11 +9,9 @@ import { getEffectiveUserId } from "@/application/admin/auth-guard"
 import { createClient } from "@/infrastructure/supabase/server"
 
 import {
-  DEFAULT_AVAILABILITY,
   REPLAN_MAINTENANCE_PAUSED,
   type PeriodFilter,
   type PeriodGoalData,
-  type ReplanAvailability,
   type ReplanInfoPayload,
   type ReplanSummary,
   closeBlockManually,
@@ -32,29 +30,6 @@ export interface ReplanAvailabilityInput {
   scheduleMode?: string | undefined
   firstShiftDay?: number | undefined
   anchorShiftDate?: string | undefined
-}
-
-/**
- * P1.5: normalização legada só-cliente (sem banco). As actions usam
- * resolveServerAvailability (banco > input válido > default). Mantida para
- * compatibilidade de chamadas que não têm acesso ao servidor.
- */
-function normalizeAvailability(input?: ReplanAvailabilityInput): ReplanAvailability {
-  const result: ReplanAvailability = {
-    studyDays:
-      input?.studyDays && input.studyDays.length > 0
-        ? input.studyDays
-        : DEFAULT_AVAILABILITY.studyDays,
-    scheduleMode: input?.scheduleMode || DEFAULT_AVAILABILITY.scheduleMode,
-    firstShiftDay:
-      typeof input?.firstShiftDay === "number"
-        ? input.firstShiftDay
-        : DEFAULT_AVAILABILITY.firstShiftDay,
-  }
-  if (input?.anchorShiftDate) {
-    result.anchorShiftDate = input.anchorShiftDate
-  }
-  return result
 }
 
 /**

@@ -1,3 +1,8 @@
+# HISTÓRICO (G2.22) — NÃO é o workflow ativo. Desde a fase 4
+# (25/12/2026) o CI vive em .github/workflows/ci.yml (com lint e E2E
+# manual). Este arquivo fica só como registro da proposta original;
+# não edite aqui esperando efeito no GitHub.
+#
 # G2.22 — Integração contínua do NomeIA.
 #
 # Roda em push/PR para a main (e manualmente). NÃO publica, NÃO faz deploy,

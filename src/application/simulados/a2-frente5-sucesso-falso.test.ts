@@ -120,13 +120,6 @@ describe("A2 frente 5 — wiring das actions restantes da partição", () => {
     assert.match(src, /já não estava mais aqui/)
   })
 
-  it("grupos: sair/apagar conferem linhas removidas", () => {
-    const src = read("src/application/study-groups/study-group.actions.ts")
-    assert.match(src, /Você já não estava neste grupo/)
-    assert.match(src, /Esse grupo já não estava mais aqui/)
-    assert.match(src, /\.eq\("owner_id", user\.id\)/)
-  })
-
   it("simulados: criar/salvar respostas/excluir/cancelar/lista conferem linhas", () => {
     const src = read("src/application/simulados/simulados.actions.ts")
     assert.match(src, /insertedItems\.length !== items\.length/)
