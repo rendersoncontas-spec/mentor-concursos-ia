@@ -1,0 +1,26 @@
+# Quebras de linha consistentes (avisos LF/CRLF do publicar.bat).
+#
+# O repositório já guarda os arquivos em LF; sem este arquivo, o Git do
+# Windows (core.autocrlf) avisava "LF will be replaced by CRLF" para
+# praticamente todo arquivo a cada publicação. Com eol=lf o checkout
+# mantém LF em código e docs, igual ao repositório — sem renormalizar
+# nada de uma vez (nenhum diff gigante: o conteúdo já está em LF).
+# Scripts do Windows ficam em CRLF, que é o formato que o cmd/PowerShell
+# esperam.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binários: nunca converter.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.zip binary

@@ -103,7 +103,7 @@ Permitir que o estudante registre resoluções de questões (diretamente ou oriu
 ---
 
 ## 🎯 Prioridade
-**P1 (Essencial para paridade completa com o Estudei)**
+**P1 (Essencial para paridade completa com a plataforma de referência)**
 
 ---
 

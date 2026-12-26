@@ -84,7 +84,7 @@ Estimular a constância diária do estudante por meio da definição e acompanha
 ---
 
 ## 🎯 Prioridade
-**P1 (Essencial para paridade com o Estudei)**
+**P1 (Essencial para paridade com a plataforma de referência)**
 
 ---
 

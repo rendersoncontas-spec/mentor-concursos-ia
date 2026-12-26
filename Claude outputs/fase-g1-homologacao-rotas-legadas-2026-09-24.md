@@ -70,7 +70,7 @@ Nenhuma rota nova passou a ser revalidada: o comportamento de atualização das 
 - Sidebar, header, FAB, atalhos, breadcrumbs e estados vazios **nunca apontaram** para essas rotas. As únicas referências vinham das barras internas das próprias páginas antigas: duas foram removidas junto com as páginas, e a de `/dashboard/adaptive` perdeu os links "Performance", "Questões" e "Analytics". "Analytics" virou "Estatísticas", com link direto para `/estatisticas`, que era para onde o link antigo já levaria.
 - Um teste varre todo o código de produção (sem comentários) e falha se aparecer `href`, `push`, `revalidatePath` ou lista de rotas com `/dashboard/analytics`, `/performance` ou `/questions`.
 - **SEO:** o app não tem `sitemap`, `robots`, Open Graph nem `canonical` para essas rotas. Eram páginas internas autenticadas só com `title`/`description`, que foram junto com as páginas removidas. Nenhuma página pública foi criada.
-- **Docs:** `docs/estudei/07-analytics.md` e `12-roadmap.md` diziam que a página de Estatísticas era `/dashboard/analytics` e citavam os gráficos removidos; agora apontam para `/estatisticas`. `overnight-stability-report.md` é histórico e ficou como estava.
+- **Docs:** `docs/plataforma-anterior/07-analytics.md` e `12-roadmap.md` diziam que a página de Estatísticas era `/dashboard/analytics` e citavam os gráficos removidos; agora apontam para `/estatisticas`. `overnight-stability-report.md` é histórico e ficou como estava.
 
 ## 6. Validação das rotas no build de produção (`next build` + `next start`)
 

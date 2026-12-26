@@ -88,7 +88,7 @@ Oferecer uma visão estruturada em calendário (mensal/semanal) para mapeamento 
 ---
 
 ## 🎯 Prioridade
-**P1 (Essencial para paridade com o Estudei)**
+**P1 (Essencial para paridade com a plataforma de referência)**
 
 ---
 

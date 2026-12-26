@@ -98,7 +98,7 @@ Automatizar o agendamento e a execução de revisões periódicas baseadas em al
 ---
 
 ## 🎯 Prioridade
-**P0 (Crítico para equivalência com o Estudei)**
+**P0 (Crítico para equivalência com a plataforma de referência)**
 
 ---
 

@@ -104,7 +104,7 @@ Fornecer um temporizador de horas líquidas de alta precisão com suporte a paus
 ---
 
 ## 🎯 Prioridade
-**P0 (Crítico para equivalência com o Estudei)**
+**P0 (Crítico para equivalência com a plataforma de referência)**
 
 ---
 

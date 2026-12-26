@@ -2,7 +2,11 @@ export type StudySource = 'PLAN' | 'FREE' | 'REVIEW' | 'SIMULADO' | 'QUESTOES' |
 
 /**
  * Plataforma de origem do estudo importado.
- * slug: "aprovado" | "estudei" | "gran" | "tec" | "qconcursos" | "outra" (nome customizado)
+ * slug: "aprovado" | "gran" | "tec" | "qconcursos" | "outra" (nome customizado)
+ * O slug legado 'estudei' só permanece no tipo para leitura silenciosa de
+ * registros antigos já gravados no banco: nunca é oferecido nem exibido
+ * (vira "Plataforma anterior"; ver LEGACY_EXTERNAL_ORIGIN_SLUG em
+ * features/importacao/lib/origin.ts).
  * Sessões criadas no Mentor IA têm origin_source = null.
  */
 export type OriginSource = 'aprovado' | 'estudei' | 'outra' | 'gran' | 'tec' | 'qconcursos'

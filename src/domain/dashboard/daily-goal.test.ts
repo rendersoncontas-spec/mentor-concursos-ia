@@ -10,6 +10,7 @@ import {
   buildDailyGoalSuggestion,
   deriveDailyGoalAvailableMinutes,
   parseDailyGoalAvailableMinutes,
+  shouldShowDailyGoalCard,
   type DailyGoalInput,
 } from "./daily-goal"
 
@@ -173,6 +174,25 @@ describe("meta do dia — descanso, sem plano e erro sem zero falso", () => {
     assert.doesNotMatch(suggestion.reason, /dia de descanso/)
   })
 
+  it("sem ciclo/plano vigente o cartão nem aparece na home", () => {
+    assert.equal(shouldShowDailyGoalCard({ hasPlan: false }), false)
+    assert.equal(
+      shouldShowDailyGoalCard({ hasPlan: false, planDataUnavailable: false }),
+      false,
+    )
+  })
+
+  it("com ciclo/plano vigente o cartão aparece", () => {
+    assert.equal(shouldShowDailyGoalCard({ hasPlan: true }), true)
+  })
+
+  it("leitura do ciclo/plano falhando não some como se não houvesse plano", () => {
+    assert.equal(
+      shouldShowDailyGoalCard({ hasPlan: false, planDataUnavailable: true }),
+      true,
+    )
+  })
+
   it("sem plano e sem revisão, pede planejamento em vez de inventar matéria", () => {
     const suggestion = buildDailyGoalSuggestion(
       baseInput({ hasPlan: false, blocks: [], scopeLabel: "seu concurso" }),
@@ -282,6 +302,13 @@ describe("meta do dia — fiação na home (compacta, genérica, sem zero falso)
     assert.match(card, /min-w-0/)
     assert.match(card, /max-md:min-h-10/)
     assert.doesNotMatch(card, /text-\[(?:[0-9]|10)px\]/)
+  })
+
+  it("sem ciclo/plano o cartão sai da home, sem cartão vazio de 0 min", () => {
+    assert.match(card, /shouldShowDailyGoalCard/)
+    assert.match(card, /return null/)
+    assert.match(grid, /showDailyGoal && <DailyGoalCard/)
+    assert.doesNotMatch(grid, /com ou sem\s+ciclo/)
   })
 
   it("nenhum texto da meta assume concurso ou banca específica", () => {

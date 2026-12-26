@@ -8,6 +8,7 @@ import {
 } from "@/application/admin/auth-guard"
 
 import { ProtectedLayoutClient } from "@/components/layout/protected-layout-client"
+import { shouldLogRuntimeWarning } from "@/lib/build-phase"
 
 async function handleLogout() {
   "use server"
@@ -21,7 +22,11 @@ export default async function ProtectedLayout({ children }: { children: React.Re
     const supabase = await createClient()
     effectiveUser = await getEffectiveSessionUser(supabase)
   } catch {
-    console.warn("Conexão Supabase indisponível no ProtectedLayout. Modo de desenvolvimento/contingência ativado.")
+    // No prerender do build não há sessão: silenciar só aí (ver
+    // src/lib/build-phase.ts). Em runtime real o aviso continua.
+    if (shouldLogRuntimeWarning(process.env)) {
+      console.warn("Conexão Supabase indisponível no ProtectedLayout. Modo de desenvolvimento/contingência ativado.")
+    }
   }
 
   const isDevMode = process.env.NODE_ENV === "development"

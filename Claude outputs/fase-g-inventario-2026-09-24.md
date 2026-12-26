@@ -11,17 +11,17 @@ Categorias: **A** usado em produção · **B** só em testes · **C** só em doc
 | `src/components/study/study-dock.tsx` | B | teste de wiring `study-provider-context-split` (lê o arquivo como texto) | dock antigo de estudo; substituído por `study-header-control` + FAB | baixo | **remover** + ajustar o teste |
 | `src/components/study/study-quick-access.tsx` | B | mesmo teste de wiring | acesso rápido antigo ("Central Inteligente") | baixo | **remover** + ajustar o teste |
 | `src/features/dashboard/components/quick-start-bar.tsx` | B | mesmo teste de wiring; comentários | barra antiga do Dashboard (último import removido no commit `04c0e4d`) | baixo | **remover** + ajustar o teste |
-| `src/features/dashboard/components/cycle-next-card.tsx` | C | `docs/estudei/01-dashboard.md` | só era usado pelo `dashboard/loading.tsx` antigo (substituído na Fase E) | baixo | **remover** + doc |
-| `src/features/dashboard/components/pending-reviews-widget.tsx` | C | `docs/estudei/01-dashboard.md`, relatório histórico fase 8 | idem | baixo | **remover** + doc |
-| `src/features/dashboard/components/recent-activities-list.tsx` | C | `docs/estudei/01-dashboard.md` | idem (era a única porta de entrada para `/dashboard/analytics`) | baixo | **remover** + doc |
+| `src/features/dashboard/components/cycle-next-card.tsx` | C | `docs/plataforma-anterior/01-dashboard.md` | só era usado pelo `dashboard/loading.tsx` antigo (substituído na Fase E) | baixo | **remover** + doc |
+| `src/features/dashboard/components/pending-reviews-widget.tsx` | C | `docs/plataforma-anterior/01-dashboard.md`, relatório histórico fase 8 | idem | baixo | **remover** + doc |
+| `src/features/dashboard/components/recent-activities-list.tsx` | C | `docs/plataforma-anterior/01-dashboard.md` | idem (era a única porta de entrada para `/dashboard/analytics`) | baixo | **remover** + doc |
 | `src/features/dashboard/components/dashboard-floating-button.tsx` | C | relatórios históricos | botão flutuante antigo; substituído pelo FAB global | baixo | **remover** |
 | `src/features/dashboard/components/widget-error-boundary.tsx` | D | nenhuma | nunca usado | baixo | **remover** |
 | `src/features/study-cycle/components/study-cycle-widget.tsx` | D | nenhuma (último import removido em `ed26309`) | substituído pelo `intelligent-cycle-widget` | baixo | **remover** |
 | `src/features/study-cycle/lib/cycle-intelligence-engine.ts` | D | nenhuma | motor de "inteligência do ciclo" nunca chamado | baixo | **remover** (o tipo `CycleIntelligence` em `domain/study-cycle` fica — pasta protegida) |
-| `src/features/study-history/components/active-session-manager.tsx` | C | `docs/estudei/03-study-session.md` | gerenciador de sessão antigo; substituído pelo `study-provider` | baixo | **remover** + doc |
+| `src/features/study-history/components/active-session-manager.tsx` | C | `docs/plataforma-anterior/03-study-session.md` | gerenciador de sessão antigo; substituído pelo `study-provider` | baixo | **remover** + doc |
 | `src/features/study-session/components/driving-mode-view.tsx` | D | nenhuma (removido de uso em `b290a12 CRONO`) | modo direção antigo | baixo | **remover** |
 | `src/features/study-session/hooks/use-study-timer.ts` | C | relatório histórico | hook de timer antigo; o timer vive no `study-provider` | baixo | **remover** |
-| `src/application/study-session/study-session.actions.ts` | C | `docs/estudei/03-study-session.md` | `finalizeSmartSessionAction` — nenhum chamador (o `SessionOrchestrator` continua usado pela homologação) | baixo | **remover** + doc |
+| `src/application/study-session/study-session.actions.ts` | C | `docs/plataforma-anterior/03-study-session.md` | `finalizeSmartSessionAction` — nenhum chamador (o `SessionOrchestrator` continua usado pela homologação) | baixo | **remover** + doc |
 | `src/application/study-history/study-history.analytics.ts` | C | relatório F.1 (já listado como morto) | `getStudyStats` etc. — nunca chamados | baixo | **remover** |
 | `src/application/dashboard/greeting.service.ts` | D | nenhuma | saudação nunca usada | baixo | **remover** |
 | `src/application/concursos/get-active-target.action.ts` | D | nenhuma | action nunca chamada | baixo | **remover** |
@@ -34,7 +34,7 @@ Categorias: **A** usado em produção · **B** só em testes · **C** só em doc
 | `src/app/seed/page.tsx` + `seed.action.ts` | E | nenhuma | página **pública** (fora de `(protected)`) que dispara inserção de ~150 disciplinas no catálogo; ferramenta de desenvolvimento | médio (exposta em produção) | **remover** (rota) |
 | `src/features/reviews/components/flashcard-library.tsx` (894 linhas) | F | nenhuma; nunca foi importado em nenhum commit | biblioteca de flashcards completa (busca, import/export) — funcionalidade pronta mas não ligada à UI | perder trabalho | **manter — decisão sua** |
 | `src/features/simulados/components/simulado-result.tsx` + `src/application/simulados/simulados.actions.ts` (1.072 linhas) | F | teste `security-ownership` lê a action | fluxo antigo de resultado de simulado (desligado em `ed26309`) | perder trabalho | **manter — decisão sua** |
-| `src/application/questions/*`, `question-analytics/{ai-insights,performance}.ts`, `domain/questions/types.ts` | F | `docs/estudei/06-questions.md` (roadmap) | esqueleto do banco de questões | perder planejamento | **manter — decisão sua** |
+| `src/application/questions/*`, `question-analytics/{ai-insights,performance}.ts`, `domain/questions/types.ts` | F | `docs/plataforma-anterior/06-questions.md` (roadmap) | esqueleto do banco de questões | perder planejamento | **manter — decisão sua** |
 | `src/application/study-cycle/migration/cycle-migration.repository.ts` | F | relatório histórico | repositório da migração de ciclos (CLI com service role) | ferramenta operacional | **manter** |
 
 ## Rotas fora da navegação

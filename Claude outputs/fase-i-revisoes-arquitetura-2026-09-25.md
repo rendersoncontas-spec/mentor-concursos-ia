@@ -135,7 +135,7 @@ Não há biblioteca instalada (`package.json` não tem `ts-fsrs` nem similar). H
 ## 4. Unidade de revisão
 
 O que o projeto diz:
-- `docs/estudei/04-reviews.md`: "sempre que o usuário estuda um **tópico no Edital** ou finaliza uma sessão, um `review_item` é criado ou atualizado"; o player mostra "o **tópico** a ser revisado".
+- `docs/plataforma-anterior/04-reviews.md`: "sempre que o usuário estuda um **tópico no Edital** ou finaliza uma sessão, um `review_item` é criado ou atualizado"; o player mostra "o **tópico** a ser revisado".
 - Roadmap: "encerramento de um estudo gere/atualize o item de revisão correspondente".
 - Sprint 14 (código): o item carrega **conteúdo de flashcard** (frente/verso) e também nasce de **questões erradas** de simulado.
 - Banco: `source_type` aceita TOPIC, QUESTION, FLASHCARD, STUDY_SESSION.

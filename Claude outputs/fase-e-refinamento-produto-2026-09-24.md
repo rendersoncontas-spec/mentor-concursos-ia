@@ -176,7 +176,7 @@ Com a sidebar recolhida, o container chega a 1760px e sobram cerca de 66px de ca
 - **`CycleNextCard`, `PendingReviewsWidget` e `RecentActivitiesList`:**
   - Eram usados só pelos esqueletos do carregamento antigo do Dashboard, que foi reescrito.
   - Não têm mais referência no código.
-  - Mantidos porque `docs/estudei/01-dashboard.md` os descreve como widgets planejados.
+  - Mantidos porque `docs/plataforma-anterior/01-dashboard.md` os descreve como widgets planejados.
   - Hoje o conteúdo deles já aparece em outros widgets. Remover é uma decisão sua.
 
 ## 11. Acessibilidade

@@ -1,12 +1,12 @@
-# 🗺️ Módulo 12 — Roadmap de Execução (Paridade Estudei v1.0)
+# 🗺️ Módulo 12 — Roadmap de Execução (Paridade com a plataforma de referência v1.0)
 
 ## 🎯 Objetivo
-Definir o plano de ação cronológico, dividido em Sprints focadas e incrementais, para elevar o **Mentor Concursos IA** do seu estado atual até a **equivalência funcional total (v1.0) com a plataforma Estudei.com.br**.
+Definir o plano de ação cronológico, dividido em Sprints focadas e incrementais, para elevar o **Mentor Concursos IA** do seu estado atual até a **equivalência funcional total (v1.0) com a plataforma de referência**.
 
 ---
 
 ## 📌 Premissas do Roadmap
-1. **Foco Estrito:** Zero adição de novas funcionalidades não presentes no Estudei.
+1. **Foco Estrito:** Zero adição de novas funcionalidades não presentes na plataforma de referência.
 2. **Reaproveitamento Máximo:** Utilizar toda a estrutura atual de Clean Architecture, componentes UI, banco de dados Supabase e engines existentes.
 3. **Qualidade & Estabilidade:** Nenhuma Sprint avança sem testes de aceitação do fluxo do usuário.
 
@@ -72,8 +72,8 @@ Definir o plano de ação cronológico, dividido em Sprints focadas e incrementa
 
 ---
 
-## 🏁 Marco de Lançamento (Release v1.0 Estudei Parity)
-Ao final da **Sprint 6**, o **Mentor Concursos IA v1.0** terá alcançado **100% de paridade funcional com a plataforma Estudei.com.br**, oferecendo:
+## 🏁 Marco de Lançamento (Release v1.0 — paridade com a plataforma de referência)
+Ao final da **Sprint 6**, o **Mentor Concursos IA v1.0** terá alcançado **100% de paridade funcional com a plataforma de referência**, oferecendo:
 - Ciclo de Estudos Inteligente e Flexível.
 - Temporizador de Horas Líquidas com Pausa e Inatividade.
 - Motor de Revisões Espaçadas Automáticas (FSRS/SM2+).

@@ -198,8 +198,8 @@ Contagem: 1033 → 1105. Entraram 76 do ranking e 3 novos; saíram 7 testes de c
 
 ## 13. Documentação atualizada (só o que estava comprovadamente desatualizado)
 
-- `docs/estudei/01-dashboard.md`: `CycleNextCard`, `PendingReviewsWidget` e `RecentActivitiesList` foram trocados pelos widgets atuais, com nota de remoção.
-- `docs/estudei/03-study-session.md`: `ActiveSessionManager` e `finalizeSmartSessionAction` foram trocados por `StudyProvider`/FAB e pelo fluxo atual.
+- `docs/plataforma-anterior/01-dashboard.md`: `CycleNextCard`, `PendingReviewsWidget` e `RecentActivitiesList` foram trocados pelos widgets atuais, com nota de remoção.
+- `docs/plataforma-anterior/03-study-session.md`: `ActiveSessionManager` e `finalizeSmartSessionAction` foram trocados por `StudyProvider`/FAB e pelo fluxo atual.
 - Comentários de código que citavam componentes removidos: `study-provider.tsx` e `lib/format-duration.ts`.
 
 ## 14. Nomes antigos
@@ -238,7 +238,7 @@ Não houve reformatação global. Cada arquivo manteve o próprio padrão (LF, C
 3. Três funcionalidades prontas e desligadas foram mantidas (categoria F, decisão sua):
    - `flashcard-library.tsx` (894 linhas);
    - `simulado-result.tsx` + `simulados.actions.ts` (1.072 linhas);
-   - o esqueleto do banco de questões (`application/questions/*`, roadmap em `docs/estudei/06-questions.md`).
+   - o esqueleto do banco de questões (`application/questions/*`, roadmap em `docs/plataforma-anterior/06-questions.md`).
 4. O `tsconfig` inclui `**/*.ts`, então também checa tipos em `scripts/` e na pasta `Claude outputs/`. Essa pasta tem uma cópia antiga de um teste de wiring que não é executada. Não mexi.
 5. Os ~23 itens de lint da seção 16 que dependem de validação visual ou de decisão de config.
 6. `git diff --check` no seu computador lista milhares de "trailing whitespace". São os `\r` de arquivos que **já estavam** com fim de linha convertido na árvore de trabalho antes da Fase G (`.agents/`, `docs/`, `public/`, SQLs…). Nos arquivos alterados pela Fase G, o check com `core.whitespace=cr-at-eol` não acusa nada.

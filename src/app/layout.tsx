@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 
+import { resolveSiteUrl } from "@/config/site-url"
 import { Providers } from "@/components/providers"
 import { MaintenancePage } from "@/components/system/maintenance-page"
 import { isMaintenanceMode } from "@/lib/maintenance"
@@ -17,6 +18,7 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
+  metadataBase: resolveSiteUrl(process.env),
   title: {
     template: "%s | NomeIA",
     default: "NomeIA",
@@ -57,7 +59,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "pt_BR",
-    url: "https://nomeia.concursos",
+    url: resolveSiteUrl(process.env).href,
     title: "NomeIA — Sua preparação rumo à nomeação",
     description:
       "Sua preparação rumo à nomeação. Plataforma de gestão de estudos para concursos públicos.",

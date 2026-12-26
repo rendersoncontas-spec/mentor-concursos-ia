@@ -92,7 +92,7 @@ Fornecer um método de organização flexível e contínuo (Ciclo de Estudos Rot
 ---
 
 ## 🎯 Prioridade
-**P0 (Crítico para equivalência com o Estudei)**
+**P0 (Crítico para equivalência com a plataforma de referência)**
 
 ---
 

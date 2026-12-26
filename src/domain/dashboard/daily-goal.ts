@@ -89,6 +89,21 @@ export interface DailyGoalSuggestion {
   warnings: string[]
 }
 
+/**
+ * O cartão só aparece quando há ciclo ou plano vigente para distribuir.
+ * Sem ciclo/plano ele nem entra na home — nada de cartão vazio com
+ * "Sugestão: 0 min" pedindo planejamento (correção de 26/12/2026).
+ * Revisão vencida sozinha, sem ciclo/plano, também não traz o cartão.
+ * Única exceção: se a leitura do ciclo/plano falhou, não dá para afirmar
+ * que não há plano; o cartão fica no estado indisponível, sem zero falso.
+ */
+export function shouldShowDailyGoalCard(input: {
+  hasPlan: boolean
+  planDataUnavailable?: boolean
+}): boolean {
+  return input.hasPlan || input.planDataUnavailable === true
+}
+
 function cleanMinutes(value: number | null | undefined): number {
   if (value === null || value === undefined || !Number.isFinite(value)) return 0
   return Math.max(0, Math.round(value))

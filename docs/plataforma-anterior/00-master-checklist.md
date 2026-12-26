@@ -1,6 +1,6 @@
-# 📋 Master Checklist — Mentor Concursos IA (Equivalência Funcional Estudei v1.0)
+# 📋 Master Checklist — Mentor Concursos IA (Equivalência Funcional com a plataforma de referência v1.0)
 
-> Este documento contém o inventário mestre de todos os módulos necessários para tornar a plataforma **Mentor Concursos IA v1.0** funcionalmente equivalente ao **Estudei.com.br**.
+> Este documento contém o inventário mestre de todos os módulos necessários para tornar a plataforma **Mentor Concursos IA v1.0** funcionalmente equivalente à **plataforma de referência**.
 
 ---
 
@@ -104,12 +104,12 @@
 
 ### 12. Roadmap de Execução (`12-roadmap.md`)
 - **Status:** 📋 Planejado
-- **Foco:** Ordem cronológica das Sprints de desenvolvimento para levar o Mentor Concursos IA de seu estado atual até a paridade total com o Estudei v1.0.
+- **Foco:** Ordem cronológica das Sprints de desenvolvimento para levar o Mentor Concursos IA de seu estado atual até a paridade total com a plataforma de referência v1.0.
 
 ---
 
 ## 🎯 Critério Mestre de Conclusão (Definition of Done)
-Para considerar a versão 1.0 funcionalmente equivalente ao Estudei:
+Para considerar a versão 1.0 funcionalmente equivalente à plataforma de referência:
 1. O aluno deve conseguir cadastrar seu concurso e gerar um **Ciclo de Estudos** contínuo.
 2. O aluno deve poder iniciar e cronometrar uma **Sessão de Estudos** em tempo real com facilidade.
 3. O aluno deve receber **Revisões Automáticas** baseadas na sua rotina de estudos.

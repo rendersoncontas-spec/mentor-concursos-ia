@@ -17,7 +17,7 @@ import {
   type SubjectImportMap,
   compactToRecords,
 } from "@/features/importacao/lib/import-contract"
-import { type ImportOrigin, normalizeOrigin } from "@/features/importacao/lib/origin"
+import { type ImportOrigin, LEGACY_EXTERNAL_ORIGIN_SLUG, normalizeOrigin, originDisplayName } from "@/features/importacao/lib/origin"
 import { detectStudyType, studyTypeToSource } from "@/features/importacao/lib/study-map"
 import { normalizeText } from "@/features/importacao/lib/subject-matcher"
 import type {
@@ -241,9 +241,11 @@ export async function listDisciplinesForImportAction() {
   }
 }
 
+// O slug legado continua aceito só para um cliente antigo não quebrar:
+// normalizeOrigin o converte para "outra" / "Plataforma anterior".
 const ALLOWED_ORIGIN_SOURCES: OriginSource[] = [
   "aprovado",
-  "estudei",
+  LEGACY_EXTERNAL_ORIGIN_SLUG,
   "outra",
   "gran",
   "tec",
@@ -721,8 +723,8 @@ export async function listImportsAction(): Promise<{
 
     const items: ImportBatchItem[] = (batches ?? []).map((batch) => ({
       id: batch.id,
-      source: batch.source,
-      sourceName: batch.source_name,
+      source: batch.source === LEGACY_EXTERNAL_ORIGIN_SLUG ? "outra" : batch.source,
+      sourceName: originDisplayName(batch.source as OriginSource, batch.source_name),
       fileName: batch.file_name,
       totalRows: batch.total_rows,
       sessionCount: countByBatch.get(String(batch.id)) ?? 0,

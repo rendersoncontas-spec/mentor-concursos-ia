@@ -95,7 +95,7 @@ Transformar todos os registros de estudo, revisões e questões em relatórios g
 ---
 
 ## 🎯 Prioridade
-**P1 (Essencial para paridade com o Estudei)**
+**P1 (Essencial para paridade com a plataforma de referência)**
 
 ---
 

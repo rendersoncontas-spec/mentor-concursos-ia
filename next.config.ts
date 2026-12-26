@@ -1,3 +1,5 @@
+import path from "node:path"
+
 import type { NextConfig } from "next"
 
 import { withSentryConfig } from "@sentry/nextjs"
@@ -19,9 +21,11 @@ if (E2E_HARNESS && process.env["VERCEL_ENV"] === "production") {
 
 const nextConfig: NextConfig = {
   pageExtensions: E2E_HARNESS ? ["e2e.tsx", "tsx", "ts", "jsx", "js"] : ["tsx", "ts", "jsx", "js"],
-  // Explicitly set the Turbopack root to avoid issues with non‑ASCII characters in the workspace path
+  // Raiz do Turbopack absoluta e portável: "./" gerava o aviso
+  // "turbopack.root should be absolute" em todo build. process.cwd() é
+  // a raiz do projeto no PC e na Vercel.
   turbopack: {
-    root: "./",
+    root: path.resolve(process.cwd()),
   },
   // Fase G.1: rotas antigas do Dashboard substituídas por /estatisticas
   // (ver src/config/legacy-routes.ts).

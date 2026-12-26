@@ -29,6 +29,7 @@ import {
 import {
   buildDailyGoalSuggestion,
   deriveDailyGoalAvailableMinutes,
+  shouldShowDailyGoalCard,
   type DailyGoalBlockInput,
 } from "@/domain/dashboard/daily-goal"
 import type { DashboardSnapshot } from "@/domain/dashboard/dashboard.types"
@@ -242,6 +243,11 @@ export function DailyGoalCard({ snapshot }: DailyGoalCardProps) {
         snapshot?.activeTarget?.target_exam ||
         "seu plano atual"
 
+  const hasPlan =
+    cycleBlocks.length > 0 ||
+    todayPlanItems.length > 0 ||
+    (snapshot?.planScope !== null && snapshot?.planScope !== undefined)
+
   const suggestion = buildDailyGoalSuggestion({
     scopeLabel,
     availableMinutes: available.minutes,
@@ -249,10 +255,7 @@ export function DailyGoalCard({ snapshot }: DailyGoalCardProps) {
     studiedTodayMinutes: dataIssues?.history ? null : (snapshot?.stats?.dailyMinutes ?? 0),
     overdueReviews,
     blocks,
-    hasPlan:
-      cycleBlocks.length > 0 ||
-      todayPlanItems.length > 0 ||
-      (snapshot?.planScope !== null && snapshot?.planScope !== undefined),
+    hasPlan,
     scheduledTodayMinutes,
     restKind,
     dataUnavailable,
@@ -276,6 +279,18 @@ export function DailyGoalCard({ snapshot }: DailyGoalCardProps) {
     } finally {
       setSaving(false)
     }
+  }
+
+  // Sem ciclo ou plano vigente o cartão nem aparece na home (sem cartão
+  // vazio de 0 min). Se a leitura do ciclo/plano falhou, fica o estado
+  // indisponível honesto em vez de sumir como se não houvesse plano.
+  if (
+    !shouldShowDailyGoalCard({
+      hasPlan,
+      planDataUnavailable: Boolean(dataIssues?.cycle || dataIssues?.todayPlan),
+    })
+  ) {
+    return null
   }
 
   const options = AVAILABLE_OPTIONS.includes(available.minutes)

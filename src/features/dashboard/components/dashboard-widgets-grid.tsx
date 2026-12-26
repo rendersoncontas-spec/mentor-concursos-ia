@@ -10,6 +10,7 @@ import {
   saveDashboardWidgetChangesAction,
 } from "@/application/dashboard/dashboard-layout.action"
 import { SectionHeader } from "@/components/ui/section-header"
+import { shouldShowDailyGoalCard } from "@/domain/dashboard/daily-goal"
 import { type DashboardSnapshot, type WidgetConfigItem } from "@/domain/dashboard/dashboard.types"
 import {
   applyWidgetLayoutChanges,
@@ -205,6 +206,17 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
   // Continuam respeitando visibilidade e ordem entre si — apenas não são
   // reordenados/redimensionados junto com o restante da grade.
   const heroWidgets = visibleWidgets.filter((item) => HERO_WIDGET_IDS.has(item.widget_id))
+  // Meta do dia só com ciclo/plano vigente (ou leitura do plano falhando):
+  // sem isso o cartão nem aparece, e a seção não fica só com o título.
+  const showDailyGoal = shouldShowDailyGoalCard({
+    hasPlan:
+      (snapshot?.cycleBlocks?.length ?? 0) > 0 ||
+      (snapshot?.todayPlanItems?.length ?? 0) > 0 ||
+      (snapshot?.planScope !== null && snapshot?.planScope !== undefined),
+    planDataUnavailable: Boolean(
+      snapshot?.dataIssues?.cycle || snapshot?.dataIssues?.todayPlan,
+    ),
+  })
   const gridWidgets = visibleWidgets.filter((item) => !HERO_WIDGET_IDS.has(item.widget_id))
 
   const buildCycleBlocks = () =>
@@ -230,14 +242,15 @@ export function DashboardWidgetsGrid({ snapshot, initialLayout }: DashboardWidge
     // fora desta frente — mexer nele pede skeleton + loading juntos.
     <div className="space-y-3.5">
       {/* Área de destaque: foco de hoje (fora da grade arrastável) */}
-      {/* Meta do dia sempre no Foco (qualquer usuário/concurso, com ou sem
-          ciclo): sugestão compacta antes dos widgets-âncora. */}
-      {(
+      {/* Meta do dia no Foco só quando há ciclo/plano vigente para
+          distribuir (qualquer usuário/concurso); sem ciclo/plano o
+          cartão nem aparece. */}
+      {(showDailyGoal || heroWidgets.length > 0) && (
         <section aria-labelledby="foco-de-hoje" className="space-y-1.5">
           {/* Segunda passada (24/12/2026, frente A): título 14px/16px
               (antes leading 18px) — o skeleton h-4 espelha os 16px. */}
           <SectionHeader id="foco-de-hoje" title="Foco de hoje" className="[&_h2]:text-sm [&_h2]:leading-4" />
-          <DailyGoalCard snapshot={snapshot} />
+          {showDailyGoal && <DailyGoalCard snapshot={snapshot} />}
           {heroWidgets.map((item) => {
             const widgetInfo = WIDGET_REGISTRY[item.widget_id]
             if (!widgetInfo) return null

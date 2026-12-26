@@ -95,7 +95,7 @@ Transformar o edital oficial em uma estrutura navegável e interativa por discip
 ---
 
 ## 🎯 Prioridade
-**P0 (Crítico para equivalência com o Estudei)**
+**P0 (Crítico para equivalência com a plataforma de referência)**
 
 ---
 
