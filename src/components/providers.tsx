@@ -20,7 +20,12 @@ export function Providers({ children, ...props }: React.ComponentProps<typeof Ne
       <StudyProvider>
         {children}
       </StudyProvider>
-      <Toaster position="top-center" richColors />
+      {/* Toast rápido (2s, padrão do sonner é 4s) e não-bloqueante: a
+          mensagem não pode segurar clique de pausar/resetar — o
+          pointer-events fica no globals.css (toast atravessa, botão
+          de ação/fechar continua clicável). 28/12/2026, verificado pelo
+          vigia na mesma data. */}
+      <Toaster position="top-center" richColors duration={2000} />
       {/* UX-PWA-01: guarda o prompt de instalação assim que o navegador o oferecer. */}
       <PwaInstallCapture />
     </NextThemesProvider>

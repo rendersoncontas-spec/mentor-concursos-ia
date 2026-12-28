@@ -115,7 +115,16 @@ const HISTORICOS: readonly string[] = [
 
 // Wiring criado depois do congelamento. Formato obrigatório:
 //   { arquivo: "src/.../x.wiring.test.ts", motivo: "por que comportamento não cobre" }
-const NOVOS_COM_MOTIVO: readonly { arquivo: string; motivo: string }[] = []
+const NOVOS_COM_MOTIVO: readonly { arquivo: string; motivo: string }[] = [
+  {
+    arquivo: "src/components/toast-rapido-nao-bloqueante.wiring.test.ts",
+    motivo:
+      "duração do Toaster central e pointer-events do toast no globals.css " +
+      "são configuração/CSS global sem função pura nem harness de renderização " +
+      "para testar por comportamento; regressão voltaria a segurar o clique " +
+      "de pausar/resetar (28/12/2026)",
+  },
+]
 
 function findWiring(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

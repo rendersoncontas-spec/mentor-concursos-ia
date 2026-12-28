@@ -413,3 +413,15 @@ html [data-sonner-toaster][data-sonner-theme="light"] {
   --warning-text: #a85a00;
   --error-text: #c00000;
 }
+
+/* Toast não-bloqueante (28/12/2026): a mensagem fica na frente da tela
+   (top-center) e segurava o clique de pausar/resetar enquanto visível.
+   O clique atravessa o toast e o container; só botões dentro dele
+   (ação/desfazer/fechar, quando existirem) continuam clicáveis. */
+html [data-sonner-toaster],
+html [data-sonner-toast] {
+  pointer-events: none;
+}
+html [data-sonner-toast] button {
+  pointer-events: auto;
+}
