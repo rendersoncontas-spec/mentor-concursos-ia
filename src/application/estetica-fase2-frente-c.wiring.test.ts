@@ -40,7 +40,8 @@ const STATS_FILES = [
 function readStats(): string {
   return STATS_FILES.map(readSource).join("\n")
 }
-// A raiz da página (space-y-5) mora na view; sections/format são irmãos.
+// A raiz da página (space-y-3.5 desde 29/12/2026) mora na view;
+// sections/format são irmãos.
 const STATS = "src/features/statistics/components/statistics-center-view.tsx"
 const SUBSCRIPTION = "src/features/subscription/components/subscription-view.tsx"
 
@@ -99,8 +100,10 @@ describe("ranking: pódio, duelo, lista e skeleton", () => {
     const skeleton = source.slice(source.indexOf("function RankingSkeleton"))
     // Fase 3: respiro inferior duplicado (pb-8) removido da página e do
     // skeleton — o respiro final é só o do <main>.
-    assert.match(skeleton, /className="space-y-5" aria-busy/)
-    assert.doesNotMatch(skeleton, /space-y-5 pb-8/)
+    // 29/12/2026 (auditoria visual): a raiz do ranking apertou para
+    // space-y-3.5 e o skeleton acompanha o mesmo respiro.
+    assert.match(skeleton, /className="space-y-3\.5" aria-busy/)
+    assert.doesNotMatch(skeleton, /space-y-3\.5 pb-8/)
     assert.match(skeleton, /lg:grid-cols-12/)
     assert.doesNotMatch(skeleton, /pb-16/)
   })
@@ -137,17 +140,26 @@ describe("tokens únicos e empilhamento no mobile", () => {
     }
   })
 
-  it("raiz das páginas em space-y-5 sem respiro inferior duplicado", () => {
+  it("raiz das páginas no token da tela, sem respiro inferior duplicado", () => {
     // Fase 3 (regra do Renderson: diminuir espaços vazios): o pb-8 da raiz
     // duplicava o respiro do <main> e saiu; a trava garante o token da
     // raiz SEM pb-8, para o vazio não voltar. A2: a Biblioteca (tela
-    // densa de lista) apertou a raiz para space-y-4 de propósito; as
+    // densa de lista) apertou a raiz para space-y-4 de propósito.
+    // 29/12/2026 (auditoria visual): ranking e estatísticas apertaram a
+    // raiz para space-y-3.5 (estatísticas com print:space-y-3); as
     // demais seguem space-y-5.
     for (const file of [CONCURSOS, PLANOS, RANKING, STATS, EDITAL, BIBLIOTECA, SUBSCRIPTION]) {
       const source = readSource(file)
-      const rootToken = file === BIBLIOTECA ? /className="space-y-4"/ : /space-y-5/
+      const rootToken =
+        file === BIBLIOTECA
+          ? /className="space-y-4"/
+          : file === RANKING
+            ? /className="space-y-3\.5"/
+            : file === STATS
+              ? /className="space-y-3\.5 print:space-y-3"/
+              : /space-y-5/
       assert.match(source, rootToken, `${file} sem o token esperado na raiz`)
-      assert.doesNotMatch(source, /space-y-[45] pb-8/, `${file} voltou com respiro duplicado pb-8`)
+      assert.doesNotMatch(source, /space-y-(?:3\.5|[45]) pb-8/, `${file} voltou com respiro duplicado pb-8`)
     }
   })
 

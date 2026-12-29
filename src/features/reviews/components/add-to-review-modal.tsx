@@ -94,7 +94,7 @@ export function AddToReviewModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="p-4 sm:p-6 max-w-2xl">
         <DialogHeader>
           <DialogTitle>Adicionar à revisão</DialogTitle>
           <DialogDescription>
@@ -103,7 +103,7 @@ export function AddToReviewModal({
         </DialogHeader>
 
         {loading && !catalog && (
-          <div className="flex items-center justify-center py-10 text-muted-foreground">
+          <div className="flex items-center justify-center py-6 text-muted-foreground" role="status">
             <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
             <span className="ml-2 text-sm">Carregando o edital…</span>
           </div>
@@ -227,6 +227,7 @@ export function AddToReviewModal({
                                   <Button
                                     variant="ghost"
                                     size="sm"
+                                    className="max-md:min-w-10"
                                     disabled={adding === sub.id}
                                     aria-label={`Adicionar o subtópico ${sub.name} à revisão`}
                                     onClick={() => void add("EDITAL_SUBTOPIC", sub.id, sub.name)}

@@ -31,7 +31,7 @@ export function ResetTimerDialog({
 }: ResetTimerDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="p-4 sm:p-6 max-w-sm">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <RefreshCcw className="w-4 h-4" />

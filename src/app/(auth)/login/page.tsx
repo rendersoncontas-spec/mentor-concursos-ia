@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         Não tem uma conta ainda?{" "}
         <Link
           href="/register"
-          className="font-semibold text-primary hover:underline underline-offset-4"
+          className="inline-flex min-h-10 items-center font-semibold text-primary hover:underline underline-offset-4"
         >
           Cadastre-se grátis
         </Link>

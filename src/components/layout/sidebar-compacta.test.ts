@@ -46,7 +46,13 @@ describe("sidebar compacta única", () => {
     assert.ok(sidebar.includes("h-10 min-w-0 items-center gap-2.5"))
     assert.ok(sidebar.includes("md:h-8"))
     assert.ok(sidebar.includes("px-2.5 text-[13px]"))
-    assert.ok(sidebar.includes("space-y-2.5 overflow-x-hidden overflow-y-auto px-2 py-2"))
+    // 29/12/2026: respiro inferior soma a safe-area (último item do
+    // drawer não fica sob o indicador de início do celular).
+    assert.ok(
+      sidebar.includes(
+        "space-y-2.5 overflow-x-hidden overflow-y-auto px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]",
+      ),
+    )
     assert.ok(sidebar.includes("space-y-0.5"))
   })
 

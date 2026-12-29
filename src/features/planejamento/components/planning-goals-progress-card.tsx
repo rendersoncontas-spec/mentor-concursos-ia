@@ -187,7 +187,7 @@ export function PlanningGoalsProgressCard({
                   setCurrentOffset(0)
                 }}
                 aria-pressed={period === f}
-                className={`font-medium px-3 py-1.5 rounded-sm text-xs transition-colors ${
+                className={`font-medium px-3 py-1.5 max-md:min-h-10 rounded-sm text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   period === f
                     ? "bg-card text-foreground shadow-xs ring-1 ring-border"
                     : "text-muted-foreground hover:text-foreground"
@@ -204,7 +204,7 @@ export function PlanningGoalsProgressCard({
               type="button"
               aria-label="Período anterior"
               onClick={() => setCurrentOffset((prev) => prev - 1)}
-              className="p-2 border rounded-md hover:bg-muted text-muted-foreground transition-colors bg-background"
+              className="p-2 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center border rounded-md hover:bg-muted text-muted-foreground transition-colors bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ChevronLeft aria-hidden className="w-4 h-4" />
             </button>
@@ -217,7 +217,7 @@ export function PlanningGoalsProgressCard({
               type="button"
               aria-label="Próximo período"
               onClick={() => setCurrentOffset((prev) => prev + 1)}
-              className="p-2 border rounded-md hover:bg-muted text-muted-foreground transition-colors bg-background shrink-0"
+              className="p-2 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center border rounded-md hover:bg-muted text-muted-foreground transition-colors bg-background shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ChevronRight aria-hidden className="w-4 h-4" />
             </button>

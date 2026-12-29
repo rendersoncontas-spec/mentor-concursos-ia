@@ -863,7 +863,7 @@ export function StudyRegisterModal({
                     type="number"
                     min={0}
                     placeholder="0"
-                    className="h-8 text-xs tabular-nums"
+                    className="h-8 text-base sm:text-xs tabular-nums"
                     {...field}
                   />
                 </FormControl>
@@ -884,7 +884,7 @@ export function StudyRegisterModal({
                     type="number"
                     min={0}
                     placeholder="0"
-                    className="h-8 text-xs tabular-nums"
+                    className="h-8 text-base sm:text-xs tabular-nums"
                     {...field}
                   />
                 </FormControl>
@@ -905,7 +905,7 @@ export function StudyRegisterModal({
                     type="number"
                     min={0}
                     placeholder="0"
-                    className="h-8 text-xs tabular-nums"
+                    className="h-8 text-base sm:text-xs tabular-nums"
                     {...field}
                   />
                 </FormControl>
@@ -942,7 +942,7 @@ export function StudyRegisterModal({
                     type="number"
                     min={0}
                     placeholder="0"
-                    className="h-8 text-xs tabular-nums"
+                    className="h-8 text-base sm:text-xs tabular-nums"
                     {...field}
                   />
                 </FormControl>
@@ -961,7 +961,7 @@ export function StudyRegisterModal({
                     type="number"
                     min={0}
                     placeholder="0"
-                    className="h-8 text-xs tabular-nums"
+                    className="h-8 text-base sm:text-xs tabular-nums"
                     {...field}
                   />
                 </FormControl>
@@ -988,7 +988,7 @@ export function StudyRegisterModal({
                     type="number"
                     min={0}
                     placeholder="0"
-                    className="h-8 text-xs tabular-nums"
+                    className="h-8 text-base sm:text-xs tabular-nums"
                     {...field}
                   />
                 </FormControl>
@@ -1007,7 +1007,7 @@ export function StudyRegisterModal({
                     type="number"
                     min={0}
                     placeholder="0"
-                    className="h-8 text-xs tabular-nums"
+                    className="h-8 text-base sm:text-xs tabular-nums"
                     {...field}
                   />
                 </FormControl>
@@ -1032,7 +1032,7 @@ export function StudyRegisterModal({
                 <FormControl>
                   <Input
                     placeholder="Ex: Aula 03 - Direito Penal"
-                    className="h-8 text-xs"
+                    className="h-8 text-base sm:text-xs"
                     {...field}
                   />
                 </FormControl>
@@ -1049,7 +1049,7 @@ export function StudyRegisterModal({
                   Autor / Professor
                 </FormLabel>
                 <FormControl>
-                  <Input placeholder="Ex: Prof. Silva" className="h-8 text-xs" {...field} />
+                  <Input placeholder="Ex: Prof. Silva" className="h-8 text-base sm:text-xs" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -1066,7 +1066,7 @@ export function StudyRegisterModal({
                 <FormControl>
                   <Input
                     placeholder="Spotify, Gran, YouTube..."
-                    className="h-8 text-xs"
+                    className="h-8 text-base sm:text-xs"
                     {...field}
                   />
                 </FormControl>
@@ -1083,7 +1083,7 @@ export function StudyRegisterModal({
                   Link (Opcional)
                 </FormLabel>
                 <FormControl>
-                  <Input type="url" placeholder="https://..." className="h-8 text-xs" {...field} />
+                  <Input type="url" placeholder="https://..." className="h-8 text-base sm:text-xs" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -1099,7 +1099,7 @@ export function StudyRegisterModal({
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent
         // Fase E: acompanha monitores grandes (960 → 1080 → 1180px) sem virar tela cheia.
-        className="max-w-[960px] xl:max-w-[1080px] min-[1600px]:max-w-[1180px] w-[calc(100vw-32px)] max-h-[82vh] p-0 flex flex-col overflow-hidden bg-background border-border shadow-xl rounded-lg z-[150]"
+        className="max-w-[960px] xl:max-w-[1080px] min-[1600px]:max-w-[1180px] w-[calc(100vw-32px)] max-h-[82dvh] p-0 flex flex-col overflow-hidden bg-background border-border shadow-xl rounded-lg z-[150]"
         overlayOnClick={handleMinimize}
         hideCloseButton
       >
@@ -1265,7 +1265,7 @@ export function StudyRegisterModal({
                       tabIndex={isManualMode ? -1 : 0}
                       onClick={() => setMode(false)}
                       className={cn(
-                        "flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-[5px] text-[13px] font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "flex items-center justify-center gap-1.5 py-1.5 max-md:min-h-10 px-3 rounded-[5px] text-[13px] font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         !isManualMode
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground",
@@ -1283,7 +1283,7 @@ export function StudyRegisterModal({
                       tabIndex={isManualMode ? 0 : -1}
                       onClick={() => setMode(true)}
                       className={cn(
-                        "flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-[5px] text-[13px] font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "flex items-center justify-center gap-1.5 py-1.5 max-md:min-h-10 px-3 rounded-[5px] text-[13px] font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         isManualMode
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground",
@@ -1584,7 +1584,7 @@ export function StudyRegisterModal({
                                     <FormControl>
                                       <Input
                                         type="date"
-                                        className="h-6 p-0 border-0 text-xs tabular-nums bg-transparent shadow-none focus-visible:ring-0 w-full"
+                                        className="h-6 p-0 border-0 text-base sm:text-xs tabular-nums bg-transparent shadow-none focus-visible:ring-0 w-full"
                                         {...field}
                                       />
                                     </FormControl>
@@ -1610,7 +1610,7 @@ export function StudyRegisterModal({
                                     <FormControl>
                                       <Input
                                         type="time"
-                                        className="h-6 p-0 border-0 text-xs tabular-nums bg-transparent shadow-none focus-visible:ring-0 w-full"
+                                        className="h-6 p-0 border-0 text-base sm:text-xs tabular-nums bg-transparent shadow-none focus-visible:ring-0 w-full"
                                         {...field}
                                       />
                                     </FormControl>
@@ -1814,7 +1814,7 @@ export function StudyRegisterModal({
                           <FormControl>
                             <Textarea
                               placeholder="Anote conceitos-chave, resumos, dúvidas ou links importantes..."
-                              className="min-h-[72px] max-h-[110px] resize-none text-[13px] font-sans bg-card rounded-md border-border focus-visible:ring-primary/20"
+                              className="min-h-[72px] max-h-[110px] resize-none text-base sm:text-[13px] font-sans bg-card rounded-md border-border focus-visible:ring-primary/20"
                               {...field}
                             />
                           </FormControl>

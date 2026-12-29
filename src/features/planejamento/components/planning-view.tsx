@@ -380,7 +380,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
           aria-controls={viewPanelId}
           tabIndex={planningType === "ciclo" ? 0 : -1}
           type="button"
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 max-md:min-h-10 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             planningType === "ciclo"
               ? "bg-card text-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
@@ -398,7 +398,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
           aria-controls={viewPanelId}
           tabIndex={planningType === "diario" ? 0 : -1}
           type="button"
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 max-md:min-h-10 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             planningType === "diario"
               ? "bg-card text-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
@@ -416,7 +416,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
           aria-controls={viewPanelId}
           tabIndex={planningType === "semanal" ? 0 : -1}
           type="button"
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 max-md:min-h-10 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             planningType === "semanal"
               ? "bg-card text-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
@@ -434,7 +434,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
           aria-controls={viewPanelId}
           tabIndex={planningType === "mensal" ? 0 : -1}
           type="button"
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 max-md:min-h-10 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             planningType === "mensal"
               ? "bg-card text-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
@@ -452,7 +452,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
           aria-controls={viewPanelId}
           tabIndex={planningType === "metas" ? 0 : -1}
           type="button"
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 max-md:min-h-10 rounded-[5px] text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             planningType === "metas"
               ? "bg-card text-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
@@ -585,7 +585,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
 
                 <button
                   onClick={() => setShowCompletedOnly(!showCompletedOnly)}
-                  className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-semibold transition-colors"
+                  className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-semibold transition-colors max-md:min-h-10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-pressed={showCompletedOnly}
                 >
                   {showCompletedOnly ? (
                     <CheckSquare className="h-4 w-4 text-primary" />
@@ -662,7 +662,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                               : "border-l-transparent hover:bg-muted/30"
                           }`}
                         >
-                          <div className="px-3 py-3 cursor-pointer space-y-2">
+                          <div className="px-3 py-3 space-y-2">
                             <div className="flex items-start justify-between gap-4">
                               <div className="space-y-1">
                                 <h4
@@ -705,7 +705,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                           >
                             <button
                                 onClick={() => handleStartStudy(block)}
-                                className="flex items-center gap-1 font-medium text-foreground hover:text-primary transition-colors"
+                                className="flex items-center gap-1 font-medium text-foreground hover:text-primary transition-colors max-md:min-h-10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               >
                                 <PlayCircle className="h-3.5 w-3.5 text-primary" />
                                 <span>Iniciar estudo</span>
@@ -716,7 +716,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                                 onMouseEnter={() => void loadStudyRegisterModal()}
                                 onFocus={() => void loadStudyRegisterModal()}
                                 onTouchStart={() => void loadStudyRegisterModal()}
-                                className="flex items-center gap-1 font-medium text-foreground hover:text-primary transition-colors"
+                                className="flex items-center gap-1 font-medium text-foreground hover:text-primary transition-colors max-md:min-h-10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               >
                                 <PlusCircle className="h-3.5 w-3.5 text-primary" />
                                 <span>Registrar manualmente</span>
@@ -743,14 +743,14 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                 </div>
               ) : (
                 <>
-                  <div className="relative w-64 h-64 flex items-center justify-center my-auto">
+                  <div className="relative h-56 w-56 max-w-full sm:h-64 sm:w-64 flex items-center justify-center my-auto" aria-hidden="true">
                     <svg viewBox="0 0 200 200" className="w-full h-full transform -rotate-90">
                       {donutSegments.map((seg) => (
                         <path
                           key={seg.id}
                           d={seg.path}
                           fill={seg.color}
-                          className="transition-all duration-300 hover:opacity-80 cursor-pointer"
+                          className="transition-all duration-300 hover:opacity-80"
                         />
                       ))}
                       <circle cx="100" cy="100" r="60" className="fill-card" />

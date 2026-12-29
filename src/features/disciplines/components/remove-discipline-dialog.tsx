@@ -54,7 +54,7 @@ export function RemoveDisciplineDialog({
         if (!nextOpen && !isRemoving) onCancel()
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent className="p-4 sm:p-6 max-w-md">
         <DialogHeader>
           <DialogTitle>Excluir disciplina deste concurso?</DialogTitle>
           <DialogDescription>

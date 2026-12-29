@@ -21,8 +21,11 @@ export default function RegisterPage() {
 
       <RegisterForm />
 
-      <p className="px-8 text-center text-sm text-muted-foreground">
-        <Link href="/login" className="hover:text-brand underline underline-offset-4">
+      <p className="text-center text-sm text-muted-foreground">
+        <Link
+          href="/login"
+          className="inline-flex min-h-10 items-center font-medium text-primary underline underline-offset-4"
+        >
           Já tem uma conta? Faça login
         </Link>
       </p>

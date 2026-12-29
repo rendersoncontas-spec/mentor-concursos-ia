@@ -32,9 +32,9 @@ export function SectionCard({
   className?: string
 }) {
   return (
-    <section className={`rounded-lg border border-border bg-card p-4 space-y-3 ${className}`}>
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
+    <section className={`rounded-lg border border-border bg-card px-4 py-3 space-y-2.5 ${className}`}>
+      <div className="flex items-start justify-between gap-2 flex-wrap">
+        <div className="min-w-0">
           <h3 className="text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">{title}</h3>
           {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
         </div>
@@ -57,7 +57,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center justify-center text-center border border-dashed border-border rounded-lg px-4 py-6 gap-1.5">
+    <div className="flex flex-col items-center justify-center text-center border border-dashed border-border rounded-lg px-3 py-4 gap-1">
       <Inbox aria-hidden className="h-5 w-5 text-muted-foreground/70" />
       {title && <p className="text-sm font-medium text-foreground">{title}</p>}
       <p className="text-xs text-muted-foreground">{message}</p>
@@ -183,7 +183,7 @@ export function Metric({
       </p>
       {/* V2.5: número em serifada, sempre na cor do texto — `accent` deixou de
           pintar o valor de verde (a hierarquia vem da forma, não da cor). */}
-      <p className="mt-0.5 metric-value text-lg text-foreground">
+      <p className="mt-0.5 metric-value text-lg tabular-nums text-foreground">
         {value}
       </p>
       {sub && <p className="text-[11px] text-muted-foreground mt-0.5">{sub}</p>}
@@ -268,8 +268,8 @@ export function HeatmapCalendar({
   const activeDays = cells.filter((c) => c.minutes > 0).length
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="text-xs text-muted-foreground" aria-live="polite">
           {detail
             ? `${formatBRDate(detail.date)} — ${detail.minutes > 0 ? `${Math.round(detail.minutes)}min de estudo` : "sem sessões"}`

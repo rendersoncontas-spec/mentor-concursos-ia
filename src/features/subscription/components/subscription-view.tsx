@@ -76,7 +76,7 @@ export function SubscriptionView({ mentorAiAvailable = false }: { mentorAiAvaila
 
   if (error || !data) {
     return (
-      <div className="rounded-lg border border-border bg-card px-4 py-6 text-center space-y-1.5">
+      <div role="alert" className="rounded-lg border border-border bg-card px-4 py-6 text-center space-y-1.5">
         <h2 className="text-sm font-medium text-foreground">Não foi possível carregar a assinatura</h2>
         <p className="text-[13px] text-muted-foreground">{error || "Tente novamente mais tarde."}</p>
       </div>
@@ -142,7 +142,7 @@ export function SubscriptionView({ mentorAiAvailable = false }: { mentorAiAvaila
             </p>
           </div>
         </div>
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-4 p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:gap-y-4 lg:grid-cols-5">
           {derived.details.map((d) => (
             <div key={d.label} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{d.label}</dt>
@@ -199,8 +199,8 @@ export function SubscriptionView({ mentorAiAvailable = false }: { mentorAiAvaila
                     <td className="px-4 py-3 font-semibold text-foreground">{purchase.provider}</td>
                     <td className="px-4 py-3 font-semibold text-foreground">{purchase.plan}</td>
                     <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted-foreground">{purchase.period}</td>
-                    <td className="whitespace-nowrap px-3 py-3 text-center font-semibold text-emerald-600">
-                      <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
+                    <td className="whitespace-nowrap px-3 py-3 text-center font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                         {purchase.status}
                       </span>
                     </td>

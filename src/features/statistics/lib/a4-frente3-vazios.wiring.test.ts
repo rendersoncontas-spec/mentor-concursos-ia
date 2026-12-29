@@ -149,7 +149,9 @@ describe("A4 frente 3 — Estatísticas: gráfico proporcional e vazio enxuto", 
     const source = readStats()
     assert.match(source, /className="h-44 sm:h-56"/)
     assert.match(source, /className="h-40 sm:h-48"/)
-    assert.match(source, /className="h-48 sm:h-60"/)
+    // Auditoria visual 29/12/2026: gráfico principal mais baixo no
+    // celular (h-44), mantendo sm:h-60 no desktop.
+    assert.match(source, /className="h-44 sm:h-60"/)
     assert.doesNotMatch(source, /className="h-56"/)
     assert.doesNotMatch(source, /className="h-48"/)
     assert.doesNotMatch(source, /className="h-60"/)
@@ -163,7 +165,8 @@ describe("A4 frente 3 — Estatísticas: gráfico proporcional e vazio enxuto", 
   it("vazio de gráfico sem altura artificial", () => {
     const source = readSource(CHARTS)
     assert.doesNotMatch(source, /min-h-24[^"]*py-8/)
-    assert.match(source, /rounded-lg px-4 py-6/)
+    // Auditoria visual 29/12/2026: vazio ainda mais enxuto, px-3 py-4.
+    assert.match(source, /rounded-lg px-3 py-4/)
   })
 })
 

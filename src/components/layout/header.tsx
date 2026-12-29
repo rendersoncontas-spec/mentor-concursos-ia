@@ -146,14 +146,19 @@ export function AppHeader({
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
-  // Fechar menu com ESC
+  // Fechar menu com ESC devolvendo o foco ao botão que o abriu (senão o
+  // foco caía no body quando o item focado desmontava).
   useEffect(() => {
+    if (!isUserMenuOpen) return
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsUserMenuOpen(false)
+      if (event.key === "Escape") {
+        setIsUserMenuOpen(false)
+        menuButtonRef.current?.focus()
+      }
     }
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [])
+  }, [isUserMenuOpen])
 
   const toggleDarkMode = () => {
     const isDark = resolvedTheme === "dark"
@@ -257,11 +262,15 @@ export function AppHeader({
           </button>
 
           {isUserMenuOpen && (
-            <div role="menu" className="absolute right-0 mt-2 w-60 rounded-lg border border-border bg-popover p-1 shadow-lg z-50 text-foreground max-md:[&_button]:min-h-10">
+            <div role="menu" className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-1 shadow-lg z-50 text-foreground max-md:[&_button]:min-h-10">
               {/* Identificação da conta (nome + e-mail), sem saudação. */}
               <div className="px-2.5 py-2 mb-1 border-b border-border">
                 <p className="text-[13px] font-medium text-foreground truncate" title={displayName}>{displayName}</p>
-                {userEmail && <p className="text-xs text-muted-foreground truncate">{userEmail}</p>}
+                {userEmail && (
+                  <p className="text-xs text-muted-foreground truncate" title={userEmail}>
+                    {userEmail}
+                  </p>
+                )}
               </div>
 
               {/* Opção 1: Minha conta */}

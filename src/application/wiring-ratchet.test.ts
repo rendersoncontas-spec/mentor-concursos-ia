@@ -124,6 +124,42 @@ const NOVOS_COM_MOTIVO: readonly { arquivo: string; motivo: string }[] = [
       "para testar por comportamento; regressão voltaria a segurar o clique " +
       "de pausar/resetar (28/12/2026)",
   },
+  {
+    arquivo: "src/components/layout/auditoria-visual-a-20261229.wiring.test.ts",
+    motivo:
+      "auditoria visual frente A (29/12/2026): dvh nas telas globais, toast " +
+      "dentro da viewport, altura/toque dos formulários públicos e foco do " +
+      "drawer/menu são classes, CSS global e JSX sem harness de renderização " +
+      "para testar por comportamento; regressão voltaria a estourar a tela " +
+      "no celular ou a duplicar o h1 do auth",
+  },
+  {
+    arquivo: "src/features/statistics/lib/visual-frente-b-20261229.wiring.test.ts",
+    motivo:
+      "auditoria visual frente B (29/12/2026): densidade, toque mínimo, " +
+      "números tabulares e truncamento de dashboard/Estatísticas/calendário/" +
+      "ranking/conquistas são classes em JSX sem harness de renderização " +
+      "para testar por comportamento; também trava decisões do dono " +
+      "(calendário sem % na célula, meta do dia oculta sem ciclo/plano)",
+  },
+  {
+    arquivo: "src/features/planejamento/components/visual-frente-c-20261229.wiring.test.ts",
+    motivo:
+      "auditoria visual frente C (29/12/2026): fonte anti-zoom dos inputs, " +
+      "tetos de modal em dvh, toque mínimo e operabilidade por teclado/aria " +
+      "de modais, planejamento, simulados e biblioteca são classes e " +
+      "atributos em JSX sem harness de renderização para testar por " +
+      "comportamento",
+  },
+  {
+    arquivo: "src/app/apk-sem-zoom-20261229.wiring.test.ts",
+    motivo:
+      "comportamento de APK (29/12/2026): viewport sem zoom " +
+      "(maximumScale/userScalable), touch-action sem gesto de zoom no " +
+      "globals.css e manifest standalone são configuração do Next, CSS " +
+      "global e manifest sem função pura nem harness de renderização para " +
+      "testar por comportamento; regressão devolveria o zoom no celular",
+  },
 ]
 
 function findWiring(dir: string, out: string[] = []): string[] {

@@ -315,10 +315,10 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
           </div>
           <div className="text-right text-xs text-muted-foreground font-medium leading-tight">
             <div>
-              <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">{correctDisplay}</strong> {pluralWord(typeof correctDisplay === "number" ? correctDisplay : 0, "acerto", "acertos")}
+              <strong className="text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">{correctDisplay}</strong> {pluralWord(typeof correctDisplay === "number" ? correctDisplay : 0, "acerto", "acertos")}
             </div>
             <div>
-              <strong className="text-rose-600 dark:text-rose-400 font-semibold">{wrongDisplay}</strong> {pluralWord(typeof wrongDisplay === "number" ? wrongDisplay : 0, "erro", "erros")}
+              <strong className="text-rose-600 dark:text-rose-400 font-semibold tabular-nums">{wrongDisplay}</strong> {pluralWord(typeof wrongDisplay === "number" ? wrongDisplay : 0, "erro", "erros")}
             </div>
           </div>
         </div>
@@ -401,7 +401,7 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
           <span className="type-label block">
             Total ({periodLabel})
           </span>
-          <span className="metric-value text-base leading-5 text-foreground">{totalDisplay}</span>
+          <span className="metric-value text-base leading-5 tabular-nums text-foreground">{totalDisplay}</span>
         </div>
         <div className="px-2.5 py-1.5 text-center">
           <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold block">Acertos</span>
@@ -413,7 +413,7 @@ export function WidgetDesempenho({ snapshot, colSpan }: DashboardWidgetProps) {
         </div>
         <div className="px-2.5 py-1.5 text-center">
           <span className="type-label block">Precisão</span>
-          <span className="metric-value text-base leading-5 text-foreground">{accuracyText}</span>
+          <span className="metric-value text-base leading-5 tabular-nums text-foreground">{accuracyText}</span>
         </div>
       </div>
 
@@ -580,7 +580,7 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
             <span className="text-xs text-muted-foreground font-semibold">{pluralWord(streak, "dia seguido", "dias seguidos")}</span>
           </div>
           <div className="text-right text-[11px] text-muted-foreground font-semibold leading-tight">
-            Recorde: <span className="text-foreground font-semibold">{recordeBadge}</span>
+            Recorde: <span className="text-foreground font-semibold tabular-nums">{recordeBadge}</span>
           </div>
         </div>
         <div className="flex items-center justify-between gap-1 pt-1 border-t border-border/50">
@@ -636,7 +636,7 @@ export function WidgetConstancia({ snapshot, colSpan }: DashboardWidgetProps) {
           <span className="text-xs text-muted-foreground font-semibold">{pluralWord(streak, "dia seguido", "dias seguidos")}</span>
         </div>
         <div className="text-right text-xs text-muted-foreground font-semibold">
-          Maior sequência: <span className="text-foreground font-semibold">{longestLabel}</span>
+          Maior sequência: <span className="text-foreground font-semibold tabular-nums">{longestLabel}</span>
         </div>
       </div>
 

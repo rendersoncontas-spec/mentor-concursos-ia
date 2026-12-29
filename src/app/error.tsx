@@ -12,17 +12,17 @@ export default function ErrorBoundary({
   reset: () => void
 }) {
   useEffect(() => {
-    // Aqui no futuro será enviado para o Sentry/Datadog
     console.error(error)
   }, [error])
 
   return (
-    <div className="flex h-screen w-full flex-col items-center justify-center space-y-4">
-      <h2 className="text-2xl font-semibold text-destructive">Algo deu errado!</h2>
-      <p className="text-muted-foreground text-sm max-w-md text-center">
-        Ocorreu um erro inesperado. Nossa equipe técnica já foi notificada.
+    <div className="flex min-h-dvh w-full flex-col items-center justify-center space-y-4 px-4 py-8 text-center">
+      <h1 className="text-2xl font-semibold text-destructive">Algo deu errado</h1>
+      <p role="alert" className="max-w-md text-sm text-muted-foreground">
+        Ocorreu um erro inesperado. Tente novamente; se continuar, volte em alguns
+        minutos.
       </p>
-      <Button variant="outline" onClick={() => reset()}>
+      <Button variant="outline" className="min-h-11" onClick={() => reset()}>
         Tentar novamente
       </Button>
     </div>

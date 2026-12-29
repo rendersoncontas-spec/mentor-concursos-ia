@@ -314,7 +314,7 @@ export function CreateCycleModal({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
+      <DialogContent className="max-w-2xl max-h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden">
         {/* CABEÇALHO DO MODAL */}
         <div className="p-4 sm:p-6 border-b bg-muted/20">
           <DialogHeader>
@@ -397,7 +397,7 @@ export function CreateCycleModal({
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Pesquise uma matéria ou digite para adicionar nova..."
-                    className="pl-9 text-xs"
+                    className="pl-9 text-base sm:text-xs"
                   />
                 </div>
                 {searchTerm.trim() && (
@@ -423,7 +423,7 @@ export function CreateCycleModal({
                       key={d.name}
                       type="button"
                       onClick={() => handleAddDiscipline(d)}
-                      className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-muted/80 font-medium flex items-center justify-between transition-colors"
+                      className="w-full text-left px-3 py-2 max-md:min-h-10 rounded-lg text-xs hover:bg-muted/80 font-medium flex items-center justify-between transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="font-semibold text-foreground">{d.name}</span>
                       <span className="text-[11px] text-muted-foreground">{d.area || "Geral"}</span>
@@ -458,7 +458,7 @@ export function CreateCycleModal({
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(index)}
-                          className="text-muted-foreground hover:text-rose-500"
+                          className="text-muted-foreground hover:text-rose-500 rounded-md max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -527,11 +527,12 @@ export function CreateCycleModal({
                                 key={opt.value}
                                 type="button"
                                 onClick={() => handleDifficultyChange(index, opt.value)}
+                                aria-pressed={isSelected}
                                 className={cn(
-                                  "px-2.5 py-1 rounded-md transition-all font-bold cursor-pointer select-none",
-                                  isSelected && opt.value === "FACIL" && "bg-emerald-500 text-white font-semibold shadow-xs ring-1 ring-emerald-600/30",
-                                  isSelected && opt.value === "MEDIA" && "bg-amber-500 text-white font-semibold shadow-xs ring-1 ring-amber-600/30",
-                                  isSelected && opt.value === "DIFICIL" && "bg-rose-500 text-white font-semibold shadow-xs ring-1 ring-rose-600/30",
+                                  "px-2.5 py-1 max-md:min-h-10 rounded-md transition-all font-bold cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                  isSelected && opt.value === "FACIL" && "bg-emerald-700 text-white font-semibold shadow-xs ring-1 ring-emerald-600/30",
+                                  isSelected && opt.value === "MEDIA" && "bg-amber-700 text-white font-semibold shadow-xs ring-1 ring-amber-600/30",
+                                  isSelected && opt.value === "DIFICIL" && "bg-rose-600 text-white font-semibold shadow-xs ring-1 ring-rose-600/30",
                                   !isSelected && opt.value === "FACIL" && "text-muted-foreground hover:text-emerald-600 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/20",
                                   !isSelected && opt.value === "MEDIA" && "text-muted-foreground hover:text-amber-600 hover:bg-amber-50/60 dark:hover:bg-amber-950/20",
                                   !isSelected && opt.value === "DIFICIL" && "text-muted-foreground hover:text-rose-600 hover:bg-rose-50/60 dark:hover:bg-rose-950/20"

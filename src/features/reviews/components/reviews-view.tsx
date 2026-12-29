@@ -309,7 +309,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
         ref={summaryRef}
         tabIndex={-1}
         aria-label="Resumo das revisões"
-        className="rounded-lg border border-border bg-card focus:outline-none"
+        className="rounded-lg border border-border bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <MetricStrip className="border-y-0">
           <Metric

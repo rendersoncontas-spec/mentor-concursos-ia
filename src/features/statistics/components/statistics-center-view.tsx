@@ -899,10 +899,10 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
     // Skeleton espelhando o layout real: barra de filtros, seção de tempo
     // com as duas faixas de métricas, cartões base e gráfico de evolução.
     return (
-      <div role="status" aria-label="Carregando estatísticas" aria-busy="true" className="space-y-5">
+      <div role="status" aria-label="Carregando estatísticas" aria-busy="true" className="space-y-3.5">
         <span className="sr-only">Carregando estatísticas…</span>
-        <div className="flex flex-col gap-3 border-b border-border pb-4 2xl:flex-row 2xl:items-end 2xl:justify-between">
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="flex flex-col gap-2.5 border-b border-border pb-3 2xl:flex-row 2xl:items-end 2xl:justify-between">
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
             <div className="space-y-1">
               <Skeleton className="h-3 w-14 rounded-md" />
               <Skeleton className="h-8 w-72 max-w-full rounded-md" />
@@ -922,7 +922,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <Skeleton className="h-8 w-20 rounded-md" />
           </div>
         </div>
-        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+        <section className="space-y-2.5 rounded-lg border border-border bg-card px-4 py-3">
           <div className="space-y-1.5">
             <Skeleton className="h-4 w-32 rounded-md" />
             <Skeleton className="h-3 w-72 max-w-full rounded-md" />
@@ -946,9 +946,9 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             ))}
           </MetricStrip>
         </section>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="space-y-3 rounded-lg border border-border bg-card p-4">
+            <div key={i} className="space-y-2.5 rounded-lg border border-border bg-card px-4 py-3">
               <Skeleton className="h-4 w-24 rounded-md" />
               <Skeleton className="h-3 w-full rounded-md" />
               <Skeleton className="h-3 w-full rounded-md" />
@@ -956,7 +956,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             </div>
           ))}
         </div>
-        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+        <section className="space-y-2.5 rounded-lg border border-border bg-card px-4 py-3">
           <Skeleton className="h-4 w-36 rounded-md" />
           <Skeleton className="h-48 w-full rounded-lg sm:h-60" />
         </section>
@@ -966,23 +966,23 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
 
   if (error && !payload) {
     return (
-      <div role="alert" className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+      <div role="alert" className="rounded-lg border border-dashed p-3 text-center text-sm text-muted-foreground">
         <p className="font-semibold text-foreground mb-1">
           Não foi possível carregar suas estatísticas
         </p>
-        <p className="mb-4">{error}</p>
+        <p className="mb-3">{error}</p>
         <Button onClick={() => load()}>Tentar novamente</Button>
       </div>
     )
   }
 
   return (
-    <div className="space-y-5 print:space-y-4">
+    <div className="space-y-3.5 print:space-y-3">
       {/* ===================== FILTROS (toolbar) ===================== */}
       {/* Fase E — o título da página fica no cabeçalho fixo; aqui ficam só os
           filtros e as ações, numa única barra que quebra de forma previsível. */}
-      <div className="flex flex-col gap-3 border-b border-border pb-4 2xl:flex-row 2xl:items-end 2xl:justify-between print:hidden">
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+      <div className="flex flex-col gap-2.5 border-b border-border pb-3 2xl:flex-row 2xl:items-end 2xl:justify-between print:hidden">
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
           <div className="max-w-full min-w-0 space-y-1">
             <p id="stats-range-label" className="text-xs text-muted-foreground">Período</p>
             <div
@@ -997,7 +997,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                   onClick={() => void changeRange(r.id)}
                   disabled={loadingFull}
                   aria-pressed={range === r.id}
-                  className={`whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium max-md:min-h-10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     range === r.id
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -1017,7 +1017,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                 max={customEnd || undefined}
                 aria-label="Data inicial"
                 onChange={(e) => void changeCustom(e.target.value, customEnd)}
-                className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+                className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground max-md:min-h-10"
               />
               <input
                 type="date"
@@ -1025,7 +1025,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                 min={customStart || undefined}
                 aria-label="Data final"
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+                className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground max-md:min-h-10"
               />
             </div>
           )}
@@ -1035,7 +1035,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <select
               value={disciplineId}
               onChange={(e) => setDisciplineId(e.target.value)}
-              className="h-8 w-48 max-w-[calc(100vw-2rem)] rounded-md border border-input bg-card px-2 text-xs text-foreground"
+              className="h-8 w-48 max-w-[calc(100vw-2rem)] rounded-md border border-input bg-card px-2 text-xs text-foreground max-md:min-h-10"
             >
               <option value="all">Todas</option>
               {disciplineOptions.map((d) => (
@@ -1051,7 +1051,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <select
               value={studyType}
               onChange={(e) => setStudyType(e.target.value)}
-              className="h-8 w-40 max-w-[calc(100vw-2rem)] rounded-md border border-input bg-card px-2 text-xs text-foreground"
+              className="h-8 w-40 max-w-[calc(100vw-2rem)] rounded-md border border-input bg-card px-2 text-xs text-foreground max-md:min-h-10"
             >
               <option value="all">Todos</option>
               {typeOptions.map((t) => (
@@ -1109,11 +1109,11 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
       )}
 
       {!hasAnyData && (
-        <div className="rounded-lg border border-dashed border-border p-4 text-center">
+        <div className="rounded-lg border border-dashed border-border p-3 text-center">
           <p className="text-sm font-medium text-foreground mb-1">
             Nenhum estudo registrado no período
           </p>
-          <p className="text-[13px] text-muted-foreground mb-4">
+          <p className="text-[13px] text-muted-foreground mb-3">
             Registre uma sessão de estudo para começar a ver suas estatísticas reais.
           </p>
           <Button asChild size="sm">
@@ -1189,28 +1189,28 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
       </SectionCard>
 
       {/* ===================== MÉTRICAS BASE ===================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <SectionCard title="Sessões" subtitle="Concluídas e interrompidas">
           <div className="space-y-1 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Total</span>
-              <span className="font-semibold">{sessionStats.total}</span>
+              <span className="font-semibold tabular-nums">{sessionStats.total}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Média de duração</span>
-              <span className="font-semibold">{formatDurationRaw(sessionStats.averageMinutes)}</span>
+              <span className="font-semibold tabular-nums">{formatDurationRaw(sessionStats.averageMinutes)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Mais longa</span>
-              <span className="font-semibold">{formatDurationRaw(sessionStats.longestMinutes)}</span>
+              <span className="font-semibold tabular-nums">{formatDurationRaw(sessionStats.longestMinutes)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Concluídas</span>
-              <span className="font-semibold text-emerald-700 dark:text-emerald-400">{sessionStats.completed}</span>
+              <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{sessionStats.completed}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Interrompidas</span>
-              <span className="font-semibold text-amber-700 dark:text-amber-400">{sessionStats.interrupted}</span>
+              <span className="font-semibold tabular-nums text-amber-700 dark:text-amber-400">{sessionStats.interrupted}</span>
             </div>
           </div>
         </SectionCard>
@@ -1224,15 +1224,15 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <div className="space-y-1 text-sm flex-1">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Acertos</span>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400">{questionStats.correct}</span>
+                <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{questionStats.correct}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Erros</span>
-                <span className="font-semibold text-rose-700 dark:text-rose-400">{questionStats.wrong}</span>
+                <span className="font-semibold tabular-nums text-rose-700 dark:text-rose-400">{questionStats.wrong}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Acurácia</span>
-                <span className="font-semibold">
+                <span className="font-semibold tabular-nums">
                   {questionStats.accuracy === null ? "—" : `${Math.round(questionStats.accuracy)}%`}
                 </span>
               </div>
@@ -1247,7 +1247,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
 
         <SectionCard title="Qualidade" subtitle="Foco e pausas">
           <div className="text-sm">
-            <div className="metric-value text-3xl mb-1">
+            <div className="metric-value text-2xl tabular-nums mb-0.5 sm:text-3xl">
               {focusStats.average === null ? "—" : `${Math.round(focusStats.average)}%`}
             </div>
             <p className="text-xs text-muted-foreground mb-3">foco médio das sessões</p>
@@ -1280,25 +1280,25 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           <div className="text-sm space-y-1.5">
             <div className="flex justify-between items-center">
               <span className="text-muted-foreground">Sequência atual</span>
-              <span className="font-semibold text-lg">
+              <span className="font-semibold tabular-nums text-lg">
                 {streaks.current} {streaks.current === 1 ? "dia" : "dias"}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Maior sequência no período</span>
-              <span className="font-semibold">{pluralize(streaks.longest, "dia", "dias")}</span>
+              <span className="font-semibold tabular-nums">{pluralize(streaks.longest, "dia", "dias")}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Últimos 7 dias</span>
-              <span className="font-semibold">{frequency.last7Days} de 7</span>
+              <span className="font-semibold tabular-nums">{frequency.last7Days} de 7</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Últimos 30 dias</span>
-              <span className="font-semibold">{frequency.last30Days} de 30</span>
+              <span className="font-semibold tabular-nums">{frequency.last30Days} de 30</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Média semanal</span>
-              <span className="font-semibold">
+              <span className="font-semibold tabular-nums">
                 {/* pt-BR: "0,3 dia" (singular até 1), "2,0 dias" */}
                 {frequency.weeklyAvgDays.toLocaleString("pt-BR", {
                   minimumFractionDigits: 1,
@@ -1374,12 +1374,12 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
             <table className="w-full min-w-[640px] text-xs">
               <thead>
                 <tr className="type-label border-b">
-                  <th className="py-2.5 px-3 text-left font-semibold">Tópico</th>
-                  <th className="py-2.5 px-3 text-left font-semibold">Disciplina</th>
-                  <th className="py-2.5 px-3 text-right font-semibold">Tempo</th>
-                  <th className="py-2.5 px-3 text-right font-semibold">Questões</th>
-                  <th className="py-2.5 px-3 text-right font-semibold">Acurácia</th>
-                  <th className="py-2.5 px-3 text-right font-semibold">Status</th>
+                  <th className="py-1.5 px-2.5 text-left font-semibold">Tópico</th>
+                  <th className="py-1.5 px-2.5 text-left font-semibold">Disciplina</th>
+                  <th className="py-1.5 px-2.5 text-right font-semibold">Tempo</th>
+                  <th className="py-1.5 px-2.5 text-right font-semibold">Questões</th>
+                  <th className="py-1.5 px-2.5 text-right font-semibold">Acurácia</th>
+                  <th className="py-1.5 px-2.5 text-right font-semibold">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -1388,16 +1388,16 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                     key={`${t.disciplineId}-${t.topicName}`}
                     className="border-t border-border/40 hover:bg-muted/20 transition-colors"
                   >
-                    <td className="py-2.5 px-3 font-semibold">{t.topicName}</td>
-                    <td className="py-2.5 px-3 text-muted-foreground">{t.disciplineName}</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums">
+                    <td className="py-1.5 px-2.5 font-semibold">{t.topicName}</td>
+                    <td className="py-1.5 px-2.5 text-muted-foreground">{t.disciplineName}</td>
+                    <td className="py-1.5 px-2.5 text-right tabular-nums">
                       {formatDurationRaw(t.minutes)}
                     </td>
-                    <td className="py-2.5 px-3 text-right">{t.questions}</td>
-                    <td className="py-2.5 px-3 text-right font-semibold">
+                    <td className="py-1.5 px-2.5 text-right tabular-nums">{t.questions}</td>
+                    <td className="py-1.5 px-2.5 text-right font-semibold tabular-nums">
                       {t.accuracy === null ? "—" : `${Math.round(t.accuracy)}%`}
                     </td>
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="py-1.5 px-2.5 text-right">
                       <ClassificationChip classification={t.classification} />
                     </td>
                   </tr>
@@ -1409,7 +1409,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
       </SectionCard>
 
       {/* ===================== QUESTÕES ===================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <SectionCard
           title="Questões ao longo do tempo"
           subtitle="Volume diário e acurácia em linha"
@@ -1504,7 +1504,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         subtitle="Índice 0-100 com fórmula documentada abaixo"
         action={
           productivity.score !== null ? (
-            <span className="metric-value text-3xl text-foreground">
+            <span className="metric-value text-2xl tabular-nums text-foreground sm:text-3xl">
               {formatDecimal(productivity.score)}
             </span>
           ) : null
@@ -1568,12 +1568,12 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         {insights.length === 0 ? (
           <EmptyState title="Ainda sem observações" message="Registre mais sessões para que padrões possam ser calculados." />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {insights.map((ins) => {
               const style = INSIGHT_STYLES[ins.severity]
               const Icon = style.icon
               return (
-                <div key={ins.id} className={`rounded-lg border p-4 flex gap-3 ${style.cls}`}>
+                <div key={ins.id} className={`rounded-lg border p-3 flex gap-2.5 ${style.cls}`}>
                   <Icon className="h-4 w-4 mt-0.5 shrink-0 text-foreground/70" />
                   <div>
                     <p className="text-xs font-semibold text-foreground">{ins.title}</p>
@@ -1719,10 +1719,10 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         subtitle="Status das disciplinas do seu concurso e cobertura geral"
         action={
           <div className="flex items-center gap-2">
-            <span className="metric-value text-2xl text-foreground">
+            <span className="metric-value text-2xl tabular-nums text-foreground">
               {edital.total > 0 ? `${Math.round(edital.percentage)}%` : "—"}
             </span>
-            <div className="w-28">
+            <div className="w-20 sm:w-28">
               <ProgressBar pct={edital.percentage} />
             </div>
           </div>
@@ -1755,25 +1755,25 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
               <table className="w-full text-xs min-w-[480px]">
                 <thead>
                   <tr className="type-label border-b">
-                    <th className="py-2.5 px-3 text-left font-semibold">Disciplina</th>
-                    <th className="py-2.5 px-3 text-left font-semibold">Área</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Estudado</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Última sessão</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Status</th>
+                    <th className="py-1.5 px-2.5 text-left font-semibold">Disciplina</th>
+                    <th className="py-1.5 px-2.5 text-left font-semibold">Área</th>
+                    <th className="py-1.5 px-2.5 text-right font-semibold">Estudado</th>
+                    <th className="py-1.5 px-2.5 text-right font-semibold">Última sessão</th>
+                    <th className="py-1.5 px-2.5 text-right font-semibold">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {edital.byDiscipline.map((d) => (
                     <tr key={d.disciplineId} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
-                      <td className="py-2.5 px-3 font-semibold">{d.name}</td>
-                      <td className="py-2.5 px-3 text-muted-foreground">{d.area ?? "—"}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums">
+                      <td className="py-1.5 px-2.5 font-semibold">{d.name}</td>
+                      <td className="py-1.5 px-2.5 text-muted-foreground">{d.area ?? "—"}</td>
+                      <td className="py-1.5 px-2.5 text-right tabular-nums">
                         {formatDurationRaw(d.studiedMinutes)}
                       </td>
-                      <td className="py-2.5 px-3 text-right">
+                      <td className="py-1.5 px-2.5 text-right tabular-nums">
                         {daysSinceLastStudyLabel(d.daysSinceLastStudy)}
                       </td>
-                      <td className="py-2.5 px-3 text-right">{statusLabel(d.status)}</td>
+                      <td className="py-1.5 px-2.5 text-right">{statusLabel(d.status)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1800,7 +1800,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
       </SectionCard>
 
       {/* ===================== RESUMOS ===================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <SectionCard title="Resumo semanal" subtitle="Últimos 7 dias em relação aos 7 anteriores">
           <ReportTable rows={weeklyReport} />
         </SectionCard>

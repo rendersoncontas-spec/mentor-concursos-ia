@@ -193,6 +193,13 @@
     -moz-osx-font-smoothing: grayscale;
     max-width: 100vw;
     overflow-x: hidden;
+    /* APK no celular (29/12/2026): sem zoom de pinça/double-tap, sem
+       flash cinza ao tocar e sem bounce/pull-to-refresh de navegador.
+       pan-x/pan-y mantém a rolagem normal (inclusive tabelas e modais
+       com rolagem própria); só o gesto de zoom sai. */
+    touch-action: pan-x pan-y;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
   }
 
   body {
@@ -202,6 +209,14 @@
     min-height: 100dvh;
     max-width: 100vw;
     overflow-x: hidden;
+    touch-action: pan-x pan-y;
+    overscroll-behavior: none;
+  }
+
+  /* Slider continua arrastável na horizontal: o navegador só assume a
+     rolagem vertical sobre ele. */
+  input[type="range"] {
+    touch-action: pan-y;
   }
 
   /* Focus visible for accessibility */
@@ -418,6 +433,16 @@ html [data-sonner-toaster][data-sonner-theme="light"] {
    (top-center) e segurava o clique de pausar/resetar enquanto visível.
    O clique atravessa o toast e o container; só botões dentro dele
    (ação/desfazer/fechar, quando existirem) continuam clicáveis. */
+/* Auditoria visual 29/12/2026: a largura padrão do sonner (356px) estoura
+   celulares estreitos (320–360px) e mensagem/e-mail longo sem espaço
+   empurrava o toast para fora da tela. Teto na largura da viewport com
+   respiro lateral e quebra de palavras longas; duração/clique não mudam. */
+html [data-sonner-toaster] {
+  --width: min(356px, calc(100vw - 2rem));
+}
+html [data-sonner-toast] {
+  overflow-wrap: anywhere;
+}
 html [data-sonner-toaster],
 html [data-sonner-toast] {
   pointer-events: none;

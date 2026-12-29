@@ -210,7 +210,7 @@ export function EditalImporter({ targetId }: { targetId: string }) {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="mt-1 inline-flex items-center gap-1.5 rounded-xl border bg-background px-4 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+            className="mt-1 inline-flex items-center gap-1.5 rounded-xl border bg-background px-4 py-2 max-md:min-h-10 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <FileText className="h-3.5 w-3.5" />
             Escolher arquivo
@@ -256,8 +256,8 @@ export function EditalImporter({ targetId }: { targetId: string }) {
 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(720px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-card shadow-xl">
-          <div className="flex items-center justify-between border-b px-5 py-3.5">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85dvh] w-[min(720px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-card shadow-xl">
+          <div className="flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5 sm:py-3.5">
             <div>
               <Dialog.Title className="text-base font-semibold text-foreground">
                 Importar edital
@@ -269,14 +269,15 @@ export function EditalImporter({ targetId }: { targetId: string }) {
             <Dialog.Close asChild>
               <button
                 type="button"
-                className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="rounded-lg p-1.5 max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Fechar"
               >
                 <X className="h-4 w-4" />
               </button>
             </Dialog.Close>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 py-4">{renderBody()}</div>
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">{renderBody()}</div>
 
           {result && draft && busy !== "extracting" && (
             <div className="flex items-center justify-between gap-3 border-t px-5 py-3.5">
@@ -415,7 +416,7 @@ function Preview({
               <button
                 type="button"
                 onClick={() => onEdit(i, null)}
-                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 title="Renomear"
                 aria-label={`Renomear ${d.name || "disciplina"}`}
               >
@@ -424,7 +425,7 @@ function Preview({
               <button
                 type="button"
                 onClick={() => onRemoveDiscipline(i)}
-                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 title="Remover disciplina"
                 aria-label={`Remover ${d.name || "disciplina"}`}
               >
@@ -469,7 +470,7 @@ function Preview({
                       <button
                         type="button"
                         onClick={() => onEdit(i, j)}
-                        className="rounded p-0.5 text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-muted hover:text-foreground"
+                        className="rounded p-0.5 text-muted-foreground opacity-0 transition-all group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-muted hover:text-foreground max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         title="Renomear tópico"
                       >
                         <Pencil className="h-3 w-3" />
@@ -477,7 +478,7 @@ function Preview({
                       <button
                         type="button"
                         onClick={() => onRemoveTopic(i, j)}
-                        className="rounded p-0.5 text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
+                        className="rounded p-0.5 text-muted-foreground opacity-0 transition-all group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-destructive/10 hover:text-destructive max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         title="Remover tópico"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -538,7 +539,7 @@ function AddTopicInput({ onAdd }: { onAdd: (title: string) => void }) {
           onAdd(value)
           setValue("")
         }}
-        className="rounded-lg border px-2 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+        className="rounded-lg border px-2 py-1.5 max-md:min-h-10 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus className="h-3.5 w-3.5" />
       </button>

@@ -501,7 +501,7 @@ export function IntelligentCycleWidget({ embedded = false, onDeleteCycle }: Inte
       </div>
 
       <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="p-4 sm:p-6 max-w-sm">
           <DialogHeader>
             <DialogTitle>Excluir ciclo de estudos?</DialogTitle>
             <DialogDescription>

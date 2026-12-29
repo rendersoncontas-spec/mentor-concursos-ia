@@ -38,7 +38,9 @@ describe("P2 item 14 — Minha Conta", () => {
 
   it("modal tem altura máxima em dvh e só o conteúdo da aba rola", () => {
     assert.match(modal, /max-h-\[calc\(100dvh-2rem\)\]/)
-    assert.match(modal, /role="tabpanel"[^>]*className="flex-1 min-h-0 overflow-y-auto p-6"/)
+    // 29/12/2026 (auditoria visual): respiro menor no celular
+    // (p-4) e o p-6 original a partir de sm.
+    assert.match(modal, /role="tabpanel"[^>]*className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6"/)
   })
 
   it("rodapé Salvar/Cancelar é fixo, fora da área rolável", () => {

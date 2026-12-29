@@ -242,7 +242,7 @@ export function SimuladoResultView({ payload, onNewSimulado, onSeeHistory }: Pro
                   aria-expanded={open}
                   aria-controls={`questao-${q.questionId}`}
                   onClick={() => setOpenIndex(open ? null : index)}
-                  className="w-full p-3 flex items-center gap-3 text-left hover:bg-muted/20 transition-colors"
+                  className="w-full p-3 max-md:min-h-10 flex items-center gap-3 text-left hover:bg-muted/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span
                     className={cn(

@@ -135,8 +135,15 @@ describe("Fase 2 frente A — containers", () => {
   it("sidebar compacta única, sem espaçamento duplicado (25/12/2026)", () => {
     // Garantia nova: mesma largura/respiro em toda tela, ícone e rótulo
     // sempre visíveis — sem variante recolhida nem drawer mais largo.
+    // 29/12/2026 (auditoria visual): o py-2 virou pt-2 + pb com
+    // safe-area-inset-bottom, para o último item não ficar sob a barra
+    // gestual no celular; o respiro base continua 0.5rem.
     assert.ok(sidebar.includes("w-[var(--sidebar-width)]"))
-    assert.ok(sidebar.includes("space-y-2.5 overflow-x-hidden overflow-y-auto px-2 py-2"))
+    assert.ok(
+      sidebar.includes(
+        "space-y-2.5 overflow-x-hidden overflow-y-auto px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]",
+      ),
+    )
     assert.doesNotMatch(sidebar, /justify-center gap-0|collapsed/i)
   })
 

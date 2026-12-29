@@ -192,7 +192,7 @@ export function WidgetCalendario({ colSpan }: DashboardWidgetProps) {
                 // G2.22: "hoje" com estudo usa a cor do dia estudado (text-primary
                 // sobre o verde do calor ficava em 2,5:1 no tema escuro); o
                 // anel continua marcando o dia de hoje.
-                className={`font-semibold text-xs leading-none ${calendarDayTextClass(mins, isToday)}`}
+                className={`font-semibold text-xs leading-none tabular-nums ${calendarDayTextClass(mins, isToday)}`}
               >
                 {day}
               </span>
@@ -201,7 +201,7 @@ export function WidgetCalendario({ colSpan }: DashboardWidgetProps) {
                   na célula — a intensidade da cor já indica mais/menos). */}
               {mins > 0 && (
                 <span
-                  className={`text-[11px] font-medium leading-none tabular-nums ${intensityTextClass(mins)}`}
+                  className={`max-w-full truncate text-[11px] font-medium leading-none tabular-nums ${intensityTextClass(mins)}`}
                 >
                   {formatDurationMinutes(mins)}
                 </span>

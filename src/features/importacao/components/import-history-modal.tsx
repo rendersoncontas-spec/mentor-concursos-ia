@@ -334,13 +334,13 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-3xl w-[95vw] max-h-[90vh] overflow-y-auto bg-background p-0 gap-0">
+      <DialogContent className="max-w-3xl w-[95vw] max-h-[90dvh] overflow-y-auto bg-background p-0 gap-0">
         <DialogTitle className="sr-only">Importar histórico de estudos</DialogTitle>
         <DialogDescription className="sr-only">
           Importa o histórico de estudos exportado de outra plataforma de estudos.
         </DialogDescription>
 
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-background px-6 py-4">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-background px-4 sm:px-6 py-3 sm:py-4">
           <div className="flex items-center gap-2">
             <FolderOpen className="h-4 w-4 text-primary" />
             <h2 className="text-sm font-semibold tracking-wider text-foreground">
@@ -363,7 +363,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
           )}
         </div>
 
-        <div className="px-6 py-5 space-y-5">
+        <div className="px-4 py-4 sm:px-6 sm:py-5 space-y-4 sm:space-y-5">
           {step === "select" && (
             <div className="space-y-5">
               <p className="text-sm font-semibold text-foreground">
@@ -579,9 +579,9 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                     return (
                       <div key={column.index} className="flex items-center gap-2 min-w-0">
                         {isRecognized ? (
-                          <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                          <CheckCircle2 aria-hidden className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         ) : (
-                          <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
+                          <AlertTriangle aria-hidden className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                         )}
                         <span className="text-xs font-semibold text-foreground truncate min-w-0 flex-1" title={column.header || `Coluna ${column.index + 1}`}>
                           {column.header || `Coluna ${column.index + 1}`}
@@ -597,7 +597,7 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                           >
                             {IMPORT_FIELD_LABELS[field]}
                             {column.sample?.[0] !== undefined && (
-                              <span className="text-muted-foreground/60">
+                              <span className="text-muted-foreground">
                                 {" "}
                                 · {column.sample[0]}
                               </span>
@@ -607,7 +607,8 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                           <select
                             value=""
                             onChange={(e) => handleColumnChange(column.index, e.target.value)}
-                            className="text-base sm:text-xs h-7 border rounded-md bg-background px-2 max-w-[160px] max-md:min-h-10"
+                            className="text-base sm:text-xs h-7 border rounded-md bg-background px-2 w-[46%] max-w-[160px] shrink-0 max-md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-label={`Atribuir coluna ${column.header || column.index + 1}`}
                           >
                             <option value="">Não reconhecida — atribuir...</option>
                             {IMPORT_FIELDS.filter((f) => !usedElsewhere.has(f)).map((f) => (
@@ -663,7 +664,8 @@ export function ImportHistoryModal({ open, onOpenChange, onImported }: ImportHis
                         <select
                           value={value}
                           onChange={(e) => handleSubjectChange(subject.name, e.target.value)}
-                          className="text-base sm:text-xs h-8 border rounded-md bg-background px-2 max-w-[240px] max-md:min-h-10"
+                          className="text-base sm:text-xs h-8 border rounded-md bg-background px-2 w-[52%] max-w-[240px] shrink-0 max-md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          aria-label={`Vínculo da disciplina ${subject.name}`}
                         >
                           <optgroup label="Ações">
                             <option value="create">Criar nova disciplina</option>

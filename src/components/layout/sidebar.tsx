@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type MouseEventHandler } from "react" 
+import { useEffect, useRef, useState, type MouseEventHandler } from "react" 
 
 import Image from "next/image"
 import Link from "next/link"
@@ -67,6 +67,12 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
     return () => query.removeEventListener("change", update)
   }, [])
   const drawerClosed = isMobile && !isOpen
+  // Drawer aberto no celular: o foco entra no menu (botão fechar) em vez de
+  // ficar atrás do overlay, onde Tab percorria a página coberta.
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (isMobile && isOpen) closeButtonRef.current?.focus()
+  }, [isMobile, isOpen])
 
   const navGroups: { label: string; items: NavItem[] }[] = [
     {
@@ -140,6 +146,8 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
       {/* Botão fechar mobile */}
       {isOpen && (
         <button
+          ref={closeButtonRef}
+          type="button"
           onClick={onClose}
           className="absolute top-2 right-2 z-10 flex h-10 w-10 items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
           aria-label="Fechar menu"
@@ -176,7 +184,7 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
       {/* Navegação agrupada: mesmo respiro em toda tela */}
       <nav
         aria-label="Menu principal"
-        className="relative min-w-0 flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto px-2 py-2"
+        className="relative min-w-0 flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
       >
         {navGroups.map((group) => (
           <div key={group.label} className="min-w-0 space-y-0.5">

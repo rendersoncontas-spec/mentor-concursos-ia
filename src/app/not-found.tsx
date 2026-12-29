@@ -4,10 +4,10 @@ import { Button } from "@/components/ui/button"
 
 export default function NotFound() {
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen space-y-4">
-      <h2 className="text-4xl font-semibold">404</h2>
-      <p className="text-muted-foreground text-lg">Página não encontrada</p>
-      <Button asChild>
+    <div className="flex min-h-dvh flex-col items-center justify-center space-y-4 px-4 py-8 text-center">
+      <h1 className="text-4xl font-semibold">404</h1>
+      <p className="text-lg text-muted-foreground">Página não encontrada</p>
+      <Button asChild className="min-h-11">
         <Link href="/">Voltar para o início</Link>
       </Button>
     </div>

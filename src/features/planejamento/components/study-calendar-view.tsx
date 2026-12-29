@@ -458,10 +458,19 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
             return (
               <div
                 key={cell.key}
+                role="button"
+                tabIndex={0}
+                aria-label={`Ver detalhes de ${dayNum} de ${monthName}${isToday ? " (hoje)" : ""}${onShift && scheduleMode !== "normal" ? ", dia de plantão" : ""}`}
                 onClick={() =>
                   setSelectedDayDetail({ dayNum, fullDate: new Date(year, month, dayNum) })
                 }
-                className={`group flex h-14 cursor-pointer flex-col justify-between rounded-lg border p-1 transition-all sm:h-28 sm:p-2 ${getDayCellClass(isToday, onShift)}`}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    setSelectedDayDetail({ dayNum, fullDate: new Date(year, month, dayNum) })
+                  }
+                }}
+                className={`group flex h-14 cursor-pointer flex-col justify-between rounded-lg border p-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-28 sm:p-2 ${getDayCellClass(isToday, onShift)}`}
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -533,7 +542,7 @@ export function StudyCalendarView({ blocks, onReplan: _onReplan }: StudyCalendar
 
       {/* Day Detail Modal */}
       <Dialog open={Boolean(selectedDayDetail)} onOpenChange={() => setSelectedDayDetail(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="p-4 sm:p-6 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold text-foreground first-letter:uppercase">
               {selectedDayDetail?.fullDate.toLocaleDateString("pt-BR", {

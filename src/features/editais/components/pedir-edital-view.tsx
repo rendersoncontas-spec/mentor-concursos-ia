@@ -175,7 +175,7 @@ export function PedirEditalView() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
+          <table className="w-full min-w-[560px] text-xs text-left">
             <thead>
               <tr className="border-b bg-muted/30 text-muted-foreground font-semibold">
                 <th className="px-4 py-3">Data</th>
@@ -203,7 +203,8 @@ export function PedirEditalView() {
                     <button
                       onClick={() => handleRemoveRequest(req.id)}
                       disabled={removingId === req.id}
-                      className="text-muted-foreground/50 hover:text-rose-500 p-1 rounded transition-colors disabled:opacity-40"
+                      className="text-muted-foreground hover:text-rose-500 p-1 max-md:inline-flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center rounded-md transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={`Remover pedido de ${req.editalName}`}
                       title="Remover"
                     >
                       {removingId === req.id ? (
@@ -235,10 +236,11 @@ export function PedirEditalView() {
       </div>
 
       <div className="max-w-xs space-y-1">
-        <label className="type-label block">
+        <label className="type-label block" htmlFor="pedidos-status">
           STATUS
         </label>
         <select
+          id="pedidos-status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="w-full h-9 bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer py-1 max-md:min-h-10"
@@ -253,7 +255,7 @@ export function PedirEditalView() {
       {renderContent()}
 
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="sm:max-w-xl p-6 rounded-xl">
+        <DialogContent className="sm:max-w-xl p-4 sm:p-6 rounded-xl">
           <div className="space-y-4">
             <h2 className="text-xl font-semibold text-foreground tracking-tight">Pedir edital</h2>
 
@@ -273,7 +275,7 @@ export function PedirEditalView() {
                   placeholder="Ex: Polícia Federal 2026"
                   value={editalName}
                   onChange={(e) => setEditalName(e.target.value)}
-                  className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50 max-md:min-h-10"
+                  className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 rounded-sm placeholder:text-muted-foreground max-md:min-h-10"
                   required
                   autoFocus
                 />
@@ -290,7 +292,7 @@ export function PedirEditalView() {
                     placeholder="Ex: Delegado"
                     value={cargo}
                     onChange={(e) => setCargo(e.target.value)}
-                    className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50 max-md:min-h-10"
+                    className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 rounded-sm placeholder:text-muted-foreground max-md:min-h-10"
                   />
                 </div>
 
@@ -303,7 +305,7 @@ export function PedirEditalView() {
                     placeholder="https://..."
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
-                    className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none placeholder:text-muted-foreground/50 max-md:min-h-10"
+                    className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 rounded-sm placeholder:text-muted-foreground max-md:min-h-10"
                   />
                 </div>
               </div>
@@ -318,7 +320,7 @@ export function PedirEditalView() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value.substring(0, 100))}
                   maxLength={100}
-                  className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none resize-none h-16 placeholder:text-muted-foreground/50 max-md:min-h-10"
+                  className="w-full bg-transparent border-b border-primary text-base sm:text-xs font-semibold text-foreground py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 rounded-sm resize-none h-16 placeholder:text-muted-foreground max-md:min-h-10"
                 />
                 <div className="text-right text-[11px] text-muted-foreground tabular-nums">
                   {description.length}/100

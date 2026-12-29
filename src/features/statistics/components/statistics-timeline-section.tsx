@@ -272,7 +272,7 @@ export function StatisticsTimelineSection({
             role="tab"
             aria-selected={tab === item.id}
             onClick={() => setTab(item.id)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`rounded-md px-2.5 py-1 text-xs font-medium max-md:min-h-10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               tab === item.id
                 ? "bg-primary text-primary-foreground"
                 : "bg-muted text-muted-foreground hover:text-foreground"
@@ -284,7 +284,7 @@ export function StatisticsTimelineSection({
       </div>
 
       {/* Período + navegação */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <div
           role="group"
           aria-label="Período do gráfico"
@@ -297,7 +297,7 @@ export function StatisticsTimelineSection({
               aria-pressed={mode === item.id}
               disabled={loadingFull}
               onClick={() => void applyPeriod(item.id, 0, customStart, customEnd)}
-              className={`whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium max-md:min-h-10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 mode === item.id
                   ? "bg-card text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -315,7 +315,7 @@ export function StatisticsTimelineSection({
               aria-label="Período anterior"
               disabled={loadingFull}
               onClick={() => void applyPeriod(mode, offset - 1, customStart, customEnd)}
-              className="rounded-md border border-input bg-card p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid place-items-center rounded-md border border-input bg-card p-1 text-muted-foreground max-md:h-10 max-md:w-10 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ChevronLeft aria-hidden className="h-4 w-4" />
             </button>
@@ -327,7 +327,7 @@ export function StatisticsTimelineSection({
               aria-label="Próximo período"
               disabled={loadingFull || offset >= 0}
               onClick={() => void applyPeriod(mode, offset + 1, customStart, customEnd)}
-              className="rounded-md border border-input bg-card p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+              className="grid place-items-center rounded-md border border-input bg-card p-1 text-muted-foreground max-md:h-10 max-md:w-10 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
             >
               <ChevronRight aria-hidden className="h-4 w-4" />
             </button>
@@ -346,7 +346,7 @@ export function StatisticsTimelineSection({
               max={customEnd || undefined}
               aria-label="Data inicial do gráfico"
               onChange={(event) => void applyPeriod("custom", 0, event.target.value, customEnd)}
-              className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+              className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground max-md:min-h-10"
             />
             <input
               type="date"
@@ -354,13 +354,13 @@ export function StatisticsTimelineSection({
               min={customStart || undefined}
               aria-label="Data final do gráfico"
               onChange={(event) => void applyPeriod("custom", 0, customStart, event.target.value)}
-              className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+              className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground max-md:min-h-10"
             />
           </div>
         )}
 
         {tab !== "studyType" && (
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             <div
               role="group"
               aria-label="Agrupar por"
@@ -377,7 +377,7 @@ export function StatisticsTimelineSection({
                   type="button"
                   aria-pressed={dimension === item.id}
                   onClick={() => setDimension(item.id)}
-                  className={`whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium max-md:min-h-10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     dimension === item.id
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -392,7 +392,7 @@ export function StatisticsTimelineSection({
                 value={effectiveTopicDisciplineId ?? ""}
                 onChange={(event) => setTopicDisciplineId(event.target.value)}
                 aria-label="Matéria dos conteúdos"
-                className="h-8 max-w-44 rounded-md border border-input bg-card px-2 text-xs text-foreground"
+                className="h-8 max-w-44 rounded-md border border-input bg-card px-2 text-xs text-foreground max-md:min-h-10"
               >
                 {disciplineOptions.map((option) => (
                   <option key={option.id} value={option.id}>
@@ -421,7 +421,7 @@ export function StatisticsTimelineSection({
           <div
             role="img"
             aria-label={`Gráfico de ${tab === "timeline" ? "barras empilhadas" : "pizza"} por ${dimensionLabel}, ${period.label}: total ${formatDurationRaw(visibleTotal)}${filtered ? " (filtrado pela legenda)" : ""}`}
-            className="h-64 w-full sm:h-72"
+            className="h-52 w-full sm:h-72"
           >
             <ResponsiveContainer width="100%" height="100%">
               {tab === "timeline" ? (
@@ -429,14 +429,14 @@ export function StatisticsTimelineSection({
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                     tickLine={false}
                     axisLine={false}
                     interval="preserveStartEnd"
                     minTickGap={24}
                   />
                   <YAxis
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                     tickLine={false}
                     axisLine={false}
                     width={44}
@@ -486,7 +486,7 @@ export function StatisticsTimelineSection({
                     aria-pressed={!hidden}
                     onClick={() => toggleSeries(series.id)}
                     title={hidden ? `Mostrar ${series.name}` : `Ocultar ${series.name}`}
-                    className={`flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${hidden ? "opacity-40" : "hover:bg-muted/60"}`}
+                    className={`flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs max-md:min-h-10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${hidden ? "opacity-40" : "hover:bg-muted/60"}`}
                   >
                     <span
                       aria-hidden
@@ -506,7 +506,7 @@ export function StatisticsTimelineSection({
             })}
           </ul>
 
-          <p className="border-t border-border pt-2 text-center text-xs text-muted-foreground tabular-nums">
+          <p className="border-t border-border pt-1.5 text-center leading-snug text-xs text-muted-foreground tabular-nums">
             Total do período{" "}
             <strong className="text-foreground">{formatDurationRaw(visibleTotal)}</strong>
             {filtered ? " (filtrado pela legenda)" : ""} · Média{" "}

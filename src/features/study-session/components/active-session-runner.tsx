@@ -447,8 +447,8 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
   // `return null` (menu visível, conteúdo vazio).
   if (!hasPlanContext && !(session && session.isActive) && phase !== "SUMMARY") {
     return (
-      <div className="max-w-md mx-auto text-center space-y-6">
-        <div className="py-6 space-y-2">
+      <div className="max-w-md mx-auto text-center space-y-4 sm:space-y-6">
+        <div className="py-4 sm:py-6 space-y-2">
           <Minimize2 aria-hidden className="w-5 h-5 mx-auto text-muted-foreground/70" />
           <h2 className="text-sm font-medium text-foreground">Nenhum estudo iniciado</h2>
           <p className="text-[13px] text-muted-foreground leading-relaxed">
@@ -478,7 +478,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
           </div>
 
           <div className="space-y-3">
-            <div className="text-5xl md:text-6xl font-medium tracking-tight tabular-nums text-muted-foreground/50">
+            <div className="text-5xl md:text-6xl font-medium tracking-tight tabular-nums text-muted-foreground">
               00:00:00
             </div>
             <div className="text-[13px] text-muted-foreground tabular-nums">
@@ -488,7 +488,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
 
           <Button
             size="lg"
-            className="gap-2 w-64"
+            className="gap-2 w-64 max-w-full"
             onClick={startNewSession}
             aria-label="Iniciar estudo"
           >
@@ -528,7 +528,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
 
   if (phase === "ACTIVE" && session) {
     return (
-      <div className="max-w-xl mx-auto space-y-6">
+      <div className="max-w-xl mx-auto space-y-4 sm:space-y-6">
         {/* Barra superior: voltar/minimizar */}
         <div className="flex items-center justify-between w-full">
           <Button
@@ -674,7 +674,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
   if (phase === "EVALUATION" && session) {
     if (isSubmitting) {
       return (
-        <div className="max-w-md mx-auto text-center space-y-6 py-6">
+        <div className="max-w-md mx-auto text-center space-y-4 sm:space-y-6 py-6">
           <RefreshCw className="w-5 h-5 animate-spin text-muted-foreground mx-auto" />
           <h2 className="type-h3">Salvando sessão</h2>
           <p className="text-[13px] text-muted-foreground">
@@ -689,7 +689,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
       totalSeconds > 0 ? Math.round((session.activeSeconds / totalSeconds) * 100) : null
 
     return (
-      <div className="max-w-xl mx-auto space-y-6">
+      <div className="max-w-xl mx-auto space-y-4 sm:space-y-6">
         <h2 className="type-h2">Avaliação rápida</h2>
         <p className="text-sm text-muted-foreground">
           Registre sua produção em{" "}
@@ -698,7 +698,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
         </p>
 
         <Card>
-          <CardContent className="space-y-6 pt-6">
+          <CardContent className="space-y-4 sm:space-y-6 pt-6">
             <div className="flex items-center gap-3 pb-2">
               <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: color }} />
               <span className="font-semibold text-foreground">{session.disciplineName}</span>
@@ -806,7 +806,7 @@ export function ActiveSessionRunner({ planItem }: ActiveSessionRunnerProps) {
   /* ─── SESSÃO SALVA ─── */
   if (phase === "SUMMARY" && finalStats) {
     return (
-      <div className="max-w-xl mx-auto space-y-6">
+      <div className="max-w-xl mx-auto space-y-4 sm:space-y-6">
         <div className="text-center space-y-1.5">
           <CheckCircle aria-hidden className="w-6 h-6 text-success mx-auto" />
           <h2 className="type-h2">Sessão concluída</h2>

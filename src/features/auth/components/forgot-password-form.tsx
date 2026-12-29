@@ -38,7 +38,9 @@ export function ForgotPasswordForm() {
       const response = await forgotPasswordAction(values, redirectTo)
 
       if (!response.success) {
-        toast.error(response.error ?? "Não foi possível enviar agora. Tente novamente.")
+        toast.error(response.error ?? "Não foi possível enviar agora. Tente novamente.", {
+          duration: 6000,
+        })
         return
       }
 
@@ -54,7 +56,7 @@ export function ForgotPasswordForm() {
         <p role="status" className="text-muted-foreground">
           {FORGOT_PASSWORD_MESSAGE} Verifique também a caixa de spam.
         </p>
-        <Button variant="outline" onClick={() => setIsSent(false)}>
+        <Button variant="outline" className="h-11" onClick={() => setIsSent(false)}>
           Tentar outro e-mail
         </Button>
       </div>
@@ -81,6 +83,7 @@ export function ForgotPasswordForm() {
                   autoCapitalize="none"
                   spellCheck={false}
                   disabled={isPending}
+                  className="h-11 bg-background"
                   {...field}
                 />
               </FormControl>
@@ -88,9 +91,9 @@ export function ForgotPasswordForm() {
             </FormItem>
           )}
         />
-        <Button type="submit" className="w-full" disabled={isPending}>
+        <Button type="submit" className="h-11 w-full font-semibold" disabled={isPending}>
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Enviar Link de Recuperação
+          Enviar link de recuperação
         </Button>
       </form>
     </Form>

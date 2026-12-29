@@ -151,15 +151,15 @@ export function StudyCalendar({
   )
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2.5">
         <Button
           variant="outline"
           size="sm"
           onClick={handlePrev}
           aria-label="Mês anterior"
-          className="gap-1 h-9 font-semibold text-xs shadow-xs"
+          className="gap-1 h-9 font-semibold text-xs shadow-xs max-md:min-h-10"
           disabled={isLoading}
         >
           <ChevronLeft className="h-4 w-4" />
@@ -182,7 +182,7 @@ export function StudyCalendar({
             variant="outline"
             size="sm"
             onClick={handleToday}
-            className="h-9 font-semibold text-xs shadow-xs"
+            className="h-9 font-semibold text-xs shadow-xs max-md:min-h-10"
             disabled={isLoading}
           >
             Hoje
@@ -192,7 +192,7 @@ export function StudyCalendar({
             size="sm"
             onClick={handleNext}
             aria-label="Próximo mês"
-            className="gap-1 h-9 font-semibold text-xs shadow-xs"
+            className="gap-1 h-9 font-semibold text-xs shadow-xs max-md:min-h-10"
             disabled={isLoading}
           >
             <span className="hidden sm:inline">Próximo</span>
@@ -205,7 +205,7 @@ export function StudyCalendar({
         // G2.24: role="alert" → anunciado pelo leitor de tela assim que aparece.
         <div
           role="alert"
-          className="flex flex-col items-center justify-center gap-2 rounded-lg border border-destructive/40 bg-card px-4 py-10 text-center"
+          className="flex flex-col items-center justify-center gap-2 rounded-lg border border-destructive/40 bg-card px-4 py-6 text-center"
         >
           <AlertTriangle aria-hidden className="h-5 w-5 text-destructive" />
           <h3 className="text-sm font-semibold text-foreground">
@@ -238,7 +238,7 @@ export function StudyCalendar({
         {/* Days of week */}
         <div className="grid grid-cols-7 border-b bg-muted/30">
           {WEEK_DAYS.map((day) => (
-            <div key={day} className="py-2.5 text-center text-xs font-semibold text-muted-foreground">
+            <div key={day} className="py-1.5 text-center text-xs font-semibold text-muted-foreground">
               {day}
             </div>
           ))}
@@ -249,7 +249,7 @@ export function StudyCalendar({
           {blanksBefore.map((b) => (
             <div
               key={`blank-${b}`}
-              className="min-h-16 border-r border-b bg-muted/5 p-1.5 last:border-r-0 sm:min-h-[125px] sm:p-2"
+              className="min-h-14 border-r border-b bg-muted/5 p-1.5 last:border-r-0 sm:min-h-[104px] sm:p-2"
             />
           ))}
 
@@ -292,7 +292,7 @@ export function StudyCalendar({
                 onClick={() => hasData && setSelectedDate(dayStr)}
                 disabled={!hasData}
                 className={`
-                  min-h-16 sm:min-h-[125px] flex flex-col items-start justify-start p-1.5 sm:p-2.5 border-r border-b last:border-r-0 
+                  min-h-14 sm:min-h-[104px] flex flex-col items-start justify-start p-1.5 sm:p-2.5 border-r border-b last:border-r-0 
                   transition-all relative text-left w-full focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary
                   ${intensityClass}
                   ${isToday ? "ring-2 ring-inset ring-primary z-10" : ""}
@@ -300,9 +300,9 @@ export function StudyCalendar({
                 `}
                 aria-label={`${day} de ${MONTH_NAMES[currentMonth - 1]} de ${currentYear}. ${dayStatus}`}
               >
-                <div className="flex items-center justify-between w-full mb-1.5">
+                <div className="flex items-center justify-between w-full mb-1">
                   <span
-                    className={`text-xs sm:text-sm font-semibold ${isToday ? "text-primary" : "text-foreground/80"}`}
+                    className={`text-xs sm:text-sm font-semibold tabular-nums ${isToday ? "text-primary" : "text-foreground/80"}`}
                   >
                     {day}
                   </span>
@@ -322,8 +322,8 @@ export function StudyCalendar({
                     <div className="hidden text-[11px] font-semibold text-foreground sm:flex sm:items-center sm:gap-1 sm:truncate">
                       <BookOpen className="h-3 w-3 shrink-0" /> {daySessions.length} Ativ.
                     </div>
-                    <div className="hidden text-[11px] font-semibold text-foreground sm:flex sm:items-center sm:gap-1 sm:truncate">
-                      <Timer className="h-3 w-3 shrink-0" /> {formatDurationMinutes(totalMinutes)}
+                    <div className="flex items-center gap-1 truncate text-[11px] font-semibold tabular-nums text-foreground">
+                      <Timer className="hidden h-3 w-3 shrink-0 sm:block" /> {formatDurationMinutes(totalMinutes)}
                     </div>
                     {totalQuestions > 0 && (
                       <div className="hidden text-[11px] font-semibold text-foreground/80 sm:flex sm:items-center sm:gap-1 sm:truncate">

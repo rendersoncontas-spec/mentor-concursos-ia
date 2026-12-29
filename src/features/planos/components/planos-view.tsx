@@ -519,7 +519,7 @@ export function PlanosView({
                     <button
                       type="button"
                       onClick={() => setSelectedPlan(activePlan)}
-                      className="text-xs font-medium text-primary hover:underline"
+                      className="text-xs font-medium text-primary hover:underline inline-flex items-center max-md:min-h-10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       Ver todas as {pluralize(activePlan.disciplinesCount, "disciplina", "disciplinas")}
                     </button>
@@ -585,7 +585,7 @@ export function PlanosView({
                         <button
                           type="button"
                           onClick={() => setSelectedPlan(plan)}
-                          className="block max-w-full truncate text-left text-sm font-medium text-foreground hover:underline"
+                          className="block max-w-full truncate text-left text-sm font-medium text-foreground hover:underline max-md:min-h-10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           title={plan.name}
                         >
                           {plan.name}
@@ -671,7 +671,7 @@ export function PlanosView({
 
       {/* PLAN DETAILS DIALOG */}
       <Dialog open={!!selectedPlan} onOpenChange={() => setSelectedPlan(null)}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0 rounded-lg gap-0 border shadow-xl">
+        <DialogContent className="max-w-3xl max-h-[90dvh] overflow-y-auto p-0 rounded-lg gap-0 border shadow-xl">
           {selectedPlan && (
             <div className="flex flex-col">
               {/* DIALOG HEADER */}
@@ -692,7 +692,7 @@ export function PlanosView({
                     {!selectedPlan.active && (
                       <Button
                         onClick={() => handleActivate(selectedPlan.id)}
-                        className="h-10 rounded-lg bg-emerald-500 px-4 text-xs font-semibold text-white hover:bg-emerald-600 sm:px-6"
+                        className="h-10 rounded-lg bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 sm:px-6"
                       >
                         ATIVAR PLANO
                       </Button>
@@ -776,26 +776,28 @@ export function PlanosView({
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {selectedPlan.disciplines.slice(0, visibleModalDisciplineCount).map((d) => (
-                      <div
+                      <button
+                        type="button"
                         key={d.id}
                         onClick={() => openDiscipline(d)}
-                        className="p-4 border rounded-lg hover:border-primary hover:shadow-sm cursor-pointer transition-all flex items-center justify-between group"
+                        aria-label={`Abrir disciplina ${d.name}`}
+                        className="w-full p-3.5 sm:p-4 border rounded-lg hover:border-primary hover:shadow-sm cursor-pointer transition-all flex items-center justify-between gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <div className="space-y-0.5">
-                          <h4 className="font-semibold text-sm">{d.name}</h4>
-                          <p className="type-label">
+                        <span className="min-w-0 space-y-0.5">
+                          <span className="block truncate font-semibold text-sm" title={d.name}>{d.name}</span>
+                          <span className="type-label block">
                             {d.area || "Geral"} · {pluralize(d.itemsCount, "bloco", "blocos")}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-semibold text-sm text-primary">
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block font-semibold text-sm text-primary tabular-nums">
                             {formatMinutes(d.weeklyMinutes)}
-                          </p>
-                          <p className="type-label">
+                          </span>
+                          <span className="type-label block">
                             por semana
-                          </p>
-                        </div>
-                      </div>
+                          </span>
+                        </span>
+                      </button>
                     ))}
                   </div>
                   {selectedPlan.disciplines.length > visibleModalDisciplineCount && (

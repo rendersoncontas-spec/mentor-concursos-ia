@@ -593,9 +593,9 @@ function SimuladoRecordModalContent({ open, onOpenChange, editing, template, onS
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
+      <DialogContent className="max-w-3xl max-h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden">
         {/* CABEÇALHO */}
-        <div className="p-5 border-b bg-muted/20">
+        <div className="p-4 sm:p-5 border-b bg-muted/20">
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold text-foreground flex items-center gap-2">
               <ClipboardList className="h-5 w-5 text-primary" />
@@ -910,7 +910,7 @@ function SimuladoRecordModalContent({ open, onOpenChange, editing, template, onS
                               onChange={(e) =>
                                 updateSubject(s.key, { questionsCount: Number(e.target.value) || 0 })
                               }
-                              className="order-3 sm:order-none h-10 sm:h-8 text-xs tabular-nums text-center"
+                              className="order-3 sm:order-none h-10 sm:h-8 text-base sm:text-xs tabular-nums text-center"
                               placeholder="Qtd"
                               aria-label={`Questões — ${s.disciplineName}`}
                             />
@@ -921,7 +921,7 @@ function SimuladoRecordModalContent({ open, onOpenChange, editing, template, onS
                               onChange={(e) =>
                                 updateSubject(s.key, { correctCount: Number(e.target.value) || 0 })
                               }
-                              className="order-3 sm:order-none h-10 sm:h-8 text-xs tabular-nums text-center"
+                              className="order-3 sm:order-none h-10 sm:h-8 text-base sm:text-xs tabular-nums text-center"
                               placeholder="Acert"
                               aria-label={`Acertos — ${s.disciplineName}`}
                             />
@@ -932,7 +932,7 @@ function SimuladoRecordModalContent({ open, onOpenChange, editing, template, onS
                               onChange={(e) =>
                                 updateSubject(s.key, { blankCount: Number(e.target.value) || 0 })
                               }
-                              className="order-3 sm:order-none h-10 sm:h-8 text-xs tabular-nums text-center"
+                              className="order-3 sm:order-none h-10 sm:h-8 text-base sm:text-xs tabular-nums text-center"
                               placeholder="Bran"
                               aria-label={`Em branco — ${s.disciplineName}`}
                             />
@@ -946,7 +946,7 @@ function SimuladoRecordModalContent({ open, onOpenChange, editing, template, onS
                                   weightText: e.target.value.replace(/[^0-9.,]/g, ""),
                                 })
                               }
-                              className="order-4 sm:order-none h-10 sm:h-8 text-xs tabular-nums text-center"
+                              className="order-4 sm:order-none h-10 sm:h-8 text-base sm:text-xs tabular-nums text-center"
                               placeholder="Peso"
                               aria-label={`Peso — ${s.disciplineName}`}
                               aria-invalid={invalidWeightSubject?.key === s.key}
@@ -1191,7 +1191,7 @@ function SimuladoRecordModalContent({ open, onOpenChange, editing, template, onS
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Ex: Prova estava mais difícil que o normal. Errei bastante Direito Tributário."
-              className="mt-1 text-xs min-h-[70px]"
+              className="mt-1 text-base sm:text-xs min-h-[70px]"
             />
           </div>
         </div>

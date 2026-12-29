@@ -497,7 +497,7 @@ export function WeeklyPlanningView({
                             type="button"
                             onClick={() => handleOpenAddModal(d.dayIdx)}
                             aria-label={`Adicionar evento em ${d.label}`}
-                            className="w-full py-1.5 bg-slate-500 hover:bg-slate-600 text-white rounded-md flex items-center justify-center transition-colors shadow-xs"
+                            className="w-full py-1.5 max-md:min-h-10 bg-slate-600 hover:bg-slate-700 text-white rounded-md flex items-center justify-center transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <Plus className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -513,16 +513,19 @@ export function WeeklyPlanningView({
                                   className={`p-2 rounded-lg border cursor-pointer transition-all space-y-1.5 text-left relative group ${getEventCardClass(isDone, isPastOrToday)}`}
                                 >
                                   <div className="flex items-start justify-between gap-1">
-                                    <h4
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditModal(evt)}
+                                      aria-label={`Editar ${evt.discipline}`}
                                       title={evt.discipline}
-                                      className={`text-xs font-semibold leading-tight truncate ${
+                                      className={`min-w-0 flex-1 rounded-sm text-left text-xs font-semibold leading-tight truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-10 ${
                                         isDone
                                           ? "text-emerald-800 dark:text-emerald-300"
                                           : "text-foreground"
                                       }`}
                                     >
                                       {evt.discipline}
-                                    </h4>
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={(e) => toggleEventCompleted(evt.id, e)}
@@ -566,7 +569,7 @@ export function WeeklyPlanningView({
 
       {/* Modal Agendar Estudo / Evento */}
       <Dialog open={isEventModalOpen} onOpenChange={setIsEventModalOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="p-4 sm:p-6 sm:max-w-md">
           <div className="space-y-5">
             {/* Header com Ícone de Lixeira no canto esquerdo e Fechar */}
             <div className="flex items-center justify-between border-b pb-3">

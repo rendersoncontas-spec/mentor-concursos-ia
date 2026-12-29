@@ -321,7 +321,7 @@ export function DailyGoalCard({ snapshot }: DailyGoalCardProps) {
           <Target aria-hidden className="w-4 h-4 shrink-0 text-primary" />
         )}
         <h3 className="text-sm font-semibold leading-4 text-foreground">Meta do dia</h3>
-        <span className="text-xs text-muted-foreground break-words min-w-0">{scopeLabel}</span>
+        <span className="text-xs tabular-nums text-muted-foreground break-words min-w-0">{scopeLabel}</span>
         <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground shrink-0">
           Tempo hoje
           <select
@@ -348,7 +348,7 @@ export function DailyGoalCard({ snapshot }: DailyGoalCardProps) {
       ) : (
         <>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px] min-w-0">
-            <span className="font-semibold text-foreground">{summaryTitle}</span>
+            <span className="font-semibold tabular-nums text-foreground">{summaryTitle}</span>
             <span className="text-muted-foreground tabular-nums">
               {studied === null
                 ? "estudado hoje: —"
@@ -378,7 +378,7 @@ export function DailyGoalCard({ snapshot }: DailyGoalCardProps) {
               {suggestion.allocations.map((item, index) => (
                 <li
                   key={`${item.kind}-${item.label}-${index}`}
-                  className="flex items-center gap-1.5 rounded-md bg-muted/60 px-2 py-1 text-[13px] text-foreground break-words min-w-0"
+                  className="flex items-center gap-1.5 rounded-md bg-muted/60 px-2 py-1 text-[13px] tabular-nums text-foreground break-words min-w-0"
                 >
                   {item.kind === "revisao" && (
                     <RotateCcw aria-hidden className="w-3.5 h-3.5 shrink-0 text-primary" />

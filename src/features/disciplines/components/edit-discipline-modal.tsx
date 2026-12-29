@@ -259,7 +259,7 @@ export function EditDisciplineModal({
   return (
     <>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="p-4 sm:p-6 sm:max-w-2xl">
         <div className="space-y-5">
           {/* Header com Título da Disciplina */}
           <h2 className="text-xl font-semibold text-foreground tracking-tight">
@@ -276,7 +276,7 @@ export function EditDisciplineModal({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-transparent border-b border-primary text-base sm:text-sm font-semibold text-foreground py-1.5 focus:outline-none max-md:min-h-10"
+                className="w-full bg-transparent border-b border-primary text-base sm:text-sm font-semibold text-foreground py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 rounded-sm max-md:min-h-10"
               />
             </div>
 
@@ -405,7 +405,7 @@ export function EditDisciplineModal({
                       type="button"
                       onClick={() => handleMoveUp(idx)}
                       disabled={idx === 0}
-                      className="p-1 hover:text-foreground disabled:opacity-30"
+                      className="p-1 hover:text-foreground disabled:opacity-30 max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       title="Mover para cima"
                     >
                       <ChevronUp className="h-3.5 w-3.5" />
@@ -415,7 +415,7 @@ export function EditDisciplineModal({
                       type="button"
                       onClick={() => handleMoveDown(idx)}
                       disabled={idx === topics.length - 1}
-                      className="p-1 hover:text-foreground disabled:opacity-30"
+                      className="p-1 hover:text-foreground disabled:opacity-30 max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       title="Mover para baixo"
                     >
                       <ChevronDown className="h-3.5 w-3.5" />
@@ -427,7 +427,7 @@ export function EditDisciplineModal({
                         setEditingTopicId(t.id)
                         setEditingTopicText(t.title)
                       }}
-                      className="p-1 hover:text-primary"
+                      className="p-1 hover:text-primary max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       title="Editar tópico"
                       aria-label="Editar tópico"
                     >
@@ -437,7 +437,7 @@ export function EditDisciplineModal({
                     <button
                       type="button"
                       onClick={() => handleRemoveTopic(t.id)}
-                      className="p-1 hover:text-rose-500"
+                      className="p-1 hover:text-rose-500 max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       title="Excluir tópico"
                       aria-label="Excluir tópico"
                     >

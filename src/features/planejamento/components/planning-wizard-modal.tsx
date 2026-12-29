@@ -1022,7 +1022,7 @@ function PlanningWizardModalContent({
                         type="button"
                         onClick={() => setDayConfigMode("semana")}
                         className={cn(
-                          "px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+                          "px-4 py-1.5 max-md:min-h-10 rounded-lg text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           dayConfigMode === "semana"
                             ? "bg-primary text-primary-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
@@ -1034,7 +1034,7 @@ function PlanningWizardModalContent({
                         type="button"
                         onClick={() => setDayConfigMode("escala")}
                         className={cn(
-                          "px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+                          "px-4 py-1.5 max-md:min-h-10 rounded-lg text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           dayConfigMode === "escala"
                             ? "bg-primary text-primary-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
@@ -1056,7 +1056,7 @@ function PlanningWizardModalContent({
                             onClick={() => toggleDaySelection(day)}
                             aria-pressed={isSelected}
                             className={cn(
-                              "px-3.5 py-2 rounded-lg border-2 text-xs font-semibold transition-all cursor-pointer",
+                              "px-3.5 py-2 max-md:min-h-10 rounded-lg border-2 text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               isSelected
                                 ? "border-primary bg-primary text-primary-foreground shadow-xs"
                                 : "border-muted bg-card text-muted-foreground hover:border-primary/60",
@@ -1193,7 +1193,7 @@ function PlanningWizardModalContent({
                             // alterar preferência nenhuma. O salvar grava.
                             setAnchorShiftDate(e.target.value)
                           }}
-                          className="w-auto h-8 text-xs font-semibold tabular-nums bg-card"
+                          className="w-auto h-8 text-base sm:text-xs font-semibold tabular-nums bg-card"
                         />
                       </div>
                     </div>
@@ -1288,7 +1288,7 @@ function PlanningWizardModalContent({
                               setSearchTerm("")
                               setShowAutocomplete(false)
                             }}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-xs p-1"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-xs p-1 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <X className="h-3 w-3" />
                           </button>
@@ -1336,7 +1336,7 @@ function PlanningWizardModalContent({
                                   setSearchTerm("")
                                   setShowAutocomplete(false)
                                 }}
-                                className={`font-semibold w-full px-3 text-left text-xs transition-colors flex items-center justify-between py-2 cursor-pointer ${
+                                className={`font-semibold w-full px-3 text-left text-xs transition-colors flex items-center justify-between py-2 max-md:min-h-10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                   isAlreadySelected
                                     ? "bg-primary/10 text-primary"
                                     : "hover:bg-muted/80 text-foreground"
@@ -1436,7 +1436,8 @@ function PlanningWizardModalContent({
                                   [disc]: parseFloat(e.target.value),
                                 })
                               }
-                              className="w-full accent-primary"
+                              className="w-full accent-primary max-md:h-10 cursor-pointer"
+                              aria-label={`Importância de ${disc}`}
                             />
                           </div>
 
@@ -1462,7 +1463,8 @@ function PlanningWizardModalContent({
                                   [disc]: parseFloat(e.target.value),
                                 })
                               }
-                              className="w-full accent-primary"
+                              className="w-full accent-primary max-md:h-10 cursor-pointer"
+                              aria-label={`Conhecimento de ${disc}`}
                             />
                           </div>
                         </div>

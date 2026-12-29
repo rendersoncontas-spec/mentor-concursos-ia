@@ -9,11 +9,16 @@ import { cn } from "@/lib/utils"
 import { fontMono, fontSans } from "./fonts"
 import "./globals.css"
 
+// Comportamento de APK no celular (29/12/2026, decisão do dono): a versão
+// móvel simula um aplicativo instalado (manifest standalone), então não
+// dá zoom — nem pinça, nem double-tap, nem ao focar campo. Desktop não
+// é afetado (viewport só vale para telas móveis).
 export const viewport: Viewport = {
   themeColor: "#225951",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 5,
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
 }
 
@@ -93,7 +98,7 @@ export default function RootLayout({
     <html lang="pt-BR" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body
         className={cn(
-          "min-h-screen bg-background font-sans antialiased",
+          "min-h-dvh bg-background font-sans antialiased",
           fontSans.variable,
           fontMono.variable,
         )}

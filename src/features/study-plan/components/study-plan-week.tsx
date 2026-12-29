@@ -22,7 +22,7 @@ export function StudyPlanWeekView({ week }: { week: StudyPlanWeek }) {
 
   return (
     <TooltipProvider>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {week.days.map((day) => {
           const isToday = day.dayOfWeek === today
 
@@ -55,7 +55,7 @@ export function StudyPlanWeekView({ week }: { week: StudyPlanWeek }) {
                         <BookOpen className="h-3 w-3 shrink-0 text-muted-foreground" />
                         <span className="text-xs font-medium truncate" title={item.discipline.name}>{item.discipline.name}</span>
                         <Tooltip>
-                          <TooltipTrigger>
+                          <TooltipTrigger aria-label="Sessão otimizada com base no seu histórico" className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <Brain className="h-3 w-3 text-primary/50 cursor-help" />
                           </TooltipTrigger>
                           <TooltipContent>
@@ -103,11 +103,11 @@ export function StudyPlanDisciplineSummaryView({
         return (
           <div key={s.disciplineId} className="space-y-1">
             <div className="flex items-center justify-between text-sm">
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-3.5 w-3.5 text-muted-foreground" />
-                <span className="font-medium">{s.disciplineName}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate font-medium" title={s.disciplineName}>{s.disciplineName}</span>
                 {s.disciplineArea && (
-                  <Badge variant="secondary" className="text-xs h-4 px-1.5">{s.disciplineArea}</Badge>
+                  <Badge variant="secondary" className="text-xs h-4 px-1.5 max-w-28 truncate" title={s.disciplineArea}>{s.disciplineArea}</Badge>
                 )}
               </div>
               <div className="flex items-center gap-2 text-muted-foreground">
@@ -129,8 +129,8 @@ export function StudyPlanDisciplineSummaryView({
 // --- Card de Estado Vazio ---
 export function StudyPlanEmptyState() {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center gap-4">
-      <CalendarDays className="h-14 w-14 text-muted-foreground/30" />
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed p-4 sm:p-6 text-center gap-3">
+      <CalendarDays aria-hidden className="h-10 w-10 text-muted-foreground/50" />
       <div>
         <p className="font-semibold text-foreground">Nenhum cronograma gerado ainda</p>
         <p className="text-sm text-muted-foreground mt-1">

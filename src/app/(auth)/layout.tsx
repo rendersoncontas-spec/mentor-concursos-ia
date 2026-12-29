@@ -31,11 +31,13 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </Link>
         </div>
 
-        <div className="max-w-lg space-y-8 my-auto py-12">
-          <div className="space-y-4">
-            <h1 className="text-[32px] xl:text-[36px] font-semibold tracking-tight text-white leading-[1.2]">
+        <div className="max-w-lg space-y-6 my-auto py-8">
+          <div className="space-y-3">
+            {/* <p>, não <h1>: o título da tela é o do formulário ao lado;
+                dois h1 na mesma página confundem leitor de tela. */}
+            <p className="text-[32px] xl:text-[36px] font-semibold tracking-tight text-white leading-[1.2]">
               Sua preparação rumo à nomeação.
-            </h1>
+            </p>
             <p className="text-white/65 text-base leading-relaxed">
               Ciclos de estudo, revisões espaçadas, edital verticalizado e histórico
               completo — organizados em um só lugar.
@@ -66,10 +68,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </div>
 
       {/* Lado Direito - Container de Formulários (5 cols) */}
-      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-6 sm:p-12 lg:p-16 min-h-dvh">
+      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-5 sm:p-8 lg:p-10 min-h-dvh">
         {/* Top Header Mobile */}
-        <div className="flex items-center justify-between lg:hidden mb-8">
-          <Link href="/login" className="flex items-center gap-3 font-semibold text-lg text-foreground">
+        <div className="flex items-center justify-between lg:hidden mb-6">
+          <Link href="/login" className="flex min-h-10 items-center gap-3 font-semibold text-lg text-foreground">
             <Image
               src="/branding/nomeia-icon.png"
               alt="NomeIA"
@@ -88,7 +90,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="w-full max-w-md mx-auto my-auto space-y-6">{children}</div>
 
         {/* Footer Mobile */}
-        <div className="mt-8 text-center text-xs text-muted-foreground lg:hidden">
+        <div className="mt-6 text-center text-xs text-muted-foreground lg:hidden">
           © {new Date().getFullYear()} NomeIA. Todos os direitos reservados.
         </div>
       </div>

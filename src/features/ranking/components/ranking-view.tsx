@@ -559,16 +559,16 @@ export function RankingView({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {/* ── FILTROS ──────────────────────────────────────────────────────────
           Fase E: o título fica no cabeçalho fixo da página. Aqui, uma única
           barra com período, participantes e métrica (antes: um cartão de
           cabeçalho com ícone grande + uma segunda barra de status). O select
           "Ranking Global" tinha só uma opção e nenhuma ação — virou texto. */}
-      <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-2.5 border-b border-border pb-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
           <Select value={period} onValueChange={(value) => setPeriod(value as RankingPeriod)}>
-            <SelectTrigger aria-label="Período do ranking" className="h-8 w-[160px] text-xs">
+            <SelectTrigger aria-label="Período do ranking" className="h-8 w-[160px] text-xs max-md:min-h-10">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -616,7 +616,7 @@ export function RankingView({
                 onClick={() => setActiveTab(id)}
                 aria-pressed={selected}
                 type="button"
-                className={`inline-flex whitespace-nowrap items-center justify-center gap-1.5 rounded-[5px] px-3 py-1 text-xs font-medium transition-colors ${FOCUS_RING} ${
+                className={`inline-flex whitespace-nowrap items-center justify-center gap-1.5 rounded-[5px] px-3 py-1 text-xs max-md:min-h-10 font-medium transition-colors ${FOCUS_RING} ${
                   selected
                     ? "bg-card text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
@@ -674,7 +674,7 @@ export function RankingView({
       {/* P3 item 17: com 1–2 participantes ativos, dizer isso com todas as
           letras em vez de linguagem de liderança ou multiplicador da média. */}
       {fewParticipantsNotice && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-4 py-3 text-foreground">
+        <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-foreground">
           <Users aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <p className="text-[13px] leading-relaxed">{fewParticipantsNotice}</p>
         </div>
@@ -683,7 +683,7 @@ export function RankingView({
       {/* ── ÁREA DE BATALHA: SUA POSIÇÃO & PRÓXIMO ALVO ─────────────────────── */}
       <section
         key={`duel-${activeTab}`}
-        className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fade-in"
+        className="grid grid-cols-1 lg:grid-cols-2 gap-3 animate-fade-in"
         aria-label="Sua posição e próximo alvo no ranking"
       >
         <SuaPosicaoCard
@@ -712,7 +712,7 @@ export function RankingView({
       {data &&
         rankedStudents.length > 0 &&
         (!currentUserStats || !currentUserStats.hasActivity) && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-4 py-3 text-foreground">
+          <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-foreground">
             <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="text-[13px] leading-relaxed">
               Você ainda não registrou {metricLabelFor(activeTab).toLowerCase()} no período
@@ -723,7 +723,7 @@ export function RankingView({
 
       {/* ── PÓDIO TOP 3 GLORIOSO ───────────────────────────────────────────── */}
       {podiumSlots.length > 0 && (
-        <section key={`podium-${activeTab}-${period}`} className="animate-fade-in space-y-3">
+        <section key={`podium-${activeTab}-${period}`} className="animate-fade-in space-y-2">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
               <Crown className="h-4 w-4 text-amber-500" /> Pódio
@@ -733,8 +733,8 @@ export function RankingView({
             </span>
           </div>
 
-          <div className="bg-card border rounded-lg p-4">
-            <div className="grid grid-cols-3 gap-2 sm:gap-4 items-end max-w-3xl mx-auto pt-2">
+          <div className="bg-card border rounded-lg p-3 sm:p-4">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 items-end max-w-3xl mx-auto pt-1">
               {/* DOM na ordem real das posições (leitura/teclado); o
                   visual vem das classes order-* de cada degrau: com o
                   1º real, clássico 2-1-3; sem ele, ordem real da
@@ -758,10 +758,10 @@ export function RankingView({
       )}
 
       {/* ── GRID PRINCIPAL: LISTA GERAL + SIDEBAR ──────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* COLUNA ESQUERDA: LISTA COMPLETA DE PARTICIPANTES (8 cols) */}
         <section className="lg:col-span-8 rounded-lg border bg-card overflow-hidden min-w-0">
-          <div className="px-4 py-3 border-b bg-muted/20 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-3 py-2.5 border-b bg-muted/20 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-primary" /> Classificação Geral
@@ -791,7 +791,7 @@ export function RankingView({
 
           <div>
             {rankedStudents.length === 0 && (
-              <div className="flex flex-col items-center justify-center px-4 py-8 text-center space-y-3">
+              <div className="flex flex-col items-center justify-center px-4 py-5 text-center space-y-2">
                 <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center">
                   <Users className="h-6 w-6 text-muted-foreground/40" />
                 </div>
@@ -876,7 +876,7 @@ export function RankingView({
         </section>
 
         {/* COLUNA DIREITA: WIDGETS DE ENGAJAMENTO (4 cols) */}
-        <aside className="lg:col-span-4 space-y-5 min-w-0">
+        <aside className="lg:col-span-4 space-y-3 min-w-0">
           <WeeklyGoalCard
             personal={personal}
             loading={personalLoading}
@@ -926,7 +926,7 @@ function MetricSummaryCard({
 }) {
   return (
     <div
-      className={`relative px-4 py-3 transition-colors duration-150 ${highlight ? "bg-primary/[0.05] shadow-[inset_2px_0_0_hsl(var(--primary))]" : ""}`}
+      className={`relative px-3 py-2.5 transition-colors duration-150 ${highlight ? "bg-primary/[0.05] shadow-[inset_2px_0_0_hsl(var(--primary))]" : ""}`}
     >
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Icon aria-hidden className="h-3.5 w-3.5" />
@@ -1063,7 +1063,7 @@ function SuaPosicaoCard({
   }
 
   return (
-    <div className="relative flex h-full flex-col gap-4 rounded-lg border border-border bg-card p-4">
+    <div className="relative flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-3.5">
 
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
@@ -1111,7 +1111,7 @@ function SuaPosicaoCard({
             <span className="flex items-center gap-1.5">
               <Target className="h-3.5 w-3.5 text-primary" /> {goalLabel}
             </span>
-            <span className="font-semibold text-foreground">{progress}%</span>
+            <span className="font-semibold tabular-nums text-foreground">{progress}%</span>
           </div>
         )}
 
@@ -1138,7 +1138,7 @@ function renderAboveTargetBanner(
 ) {
   if (isOnlyParticipant) {
     return (
-      <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+      <div className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-border bg-muted/30 p-2.5">
         <Users aria-hidden className="h-5 w-5 text-muted-foreground shrink-0" />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">Sem adversário neste período</p>
@@ -1153,7 +1153,7 @@ function renderAboveTargetBanner(
     const distance = calculateDistanceAhead(metricNumber(above, metric), userValue, metric)
 
     return (
-      <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+      <div className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-border bg-muted/30 p-2.5">
         <Avatar student={above} sizeClass="h-12 w-12 text-sm shadow-sm" imgSize={96} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -1180,7 +1180,7 @@ function renderAboveTargetBanner(
 
   if (isTop1) {
     return (
-      <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+      <div className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-border bg-muted/30 p-2.5">
         <Crown aria-hidden className="h-5 w-5 text-amber-500 shrink-0" />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">Você está no topo!</p>
@@ -1193,7 +1193,7 @@ function renderAboveTargetBanner(
   }
 
   return (
-    <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+    <div className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-border bg-muted/30 p-2.5">
       <Target className="h-6 w-6 text-muted-foreground/50 shrink-0" />
       <div className="min-w-0">
         <p className="text-sm font-semibold text-foreground">Disputa aberta</p>
@@ -1276,7 +1276,7 @@ function ProximoAlvoCard({
   }
 
   return (
-    <div className="relative flex h-full flex-col gap-4 rounded-lg border border-border bg-card p-4">
+    <div className="relative flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-3.5">
 
       <div>
         <span className="type-label flex items-center gap-1.5">
@@ -1416,10 +1416,10 @@ function PodiumPedestal({
     >
       {/* Coroa só do 1º real, em slot de altura fixa: os avatares alinham
           pela base do slot, sem coroinha torta nem salto entre degraus. */}
-      <div className="relative mb-3 flex flex-col items-center">
-        <div className="flex h-8 items-end justify-center" aria-hidden>
+      <div className="relative mb-2 flex flex-col items-center">
+        <div className="flex h-6 items-end justify-center sm:h-8" aria-hidden>
           {isFirst && (
-            <Crown className="h-8 w-8 text-amber-600 fill-amber-400 drop-shadow-[0_2px_3px_rgba(217,119,6,0.45)]" />
+            <Crown className="h-6 w-6 text-amber-600 sm:h-8 sm:w-8 fill-amber-400 drop-shadow-[0_2px_3px_rgba(217,119,6,0.45)]" />
           )}
         </div>
 
@@ -1427,7 +1427,7 @@ function PodiumPedestal({
           <Avatar
             student={student}
             sizeClass={`${
-              isFirst ? "h-20 w-20 sm:h-24 sm:w-24" : "h-16 w-16 sm:h-20 sm:w-20"
+              isFirst ? "h-16 w-16 sm:h-24 sm:w-24" : "h-14 w-14 sm:h-20 sm:w-20"
             } text-lg font-semibold border-[3px] shadow-lg ${getPedestalBorderClass(rank)}`}
             imgSize={isFirst ? 192 : 160}
           />
@@ -1510,7 +1510,7 @@ function RankRankingRow({
           onSelect?.(student)
         }
       }}
-      className={`flex items-center gap-3 sm:gap-4 px-4 py-3 transition-colors duration-150 cursor-pointer group select-none focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset ${
+      className={`flex items-center gap-2.5 sm:gap-4 px-3 py-2.5 transition-colors duration-150 cursor-pointer group select-none focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset ${
         isYou
           ? "bg-primary/[0.08] shadow-[inset_2px_0_0_hsl(var(--primary))] hover:bg-primary/[0.14]"
           : "hover:bg-muted/40"
@@ -1568,7 +1568,7 @@ function RankRankingRow({
 ──────────────────────────────────────────────────────────────────────────────*/
 function GapLine({ icon, text }: { icon: ReactNode; text: string }) {
   return (
-    <div className="mx-4 my-2 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/20 bg-primary/[0.04] px-3 py-1.5 text-xs font-semibold text-primary">
+    <div className="mx-3 my-1.5 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/20 bg-primary/[0.04] px-2.5 py-1.5 text-xs font-semibold text-primary">
       {icon}
       <span>{text}</span>
     </div>
@@ -1608,7 +1608,7 @@ function WeeklyGoalCard({
   else if (done) goalStatusText = "Meta semanal atingida!"
 
   return (
-    <section className="rounded-lg border bg-card p-4 space-y-4">
+    <section className="rounded-lg border bg-card p-3.5 space-y-3">
       <div className="flex items-center justify-between">
         <span className="type-label flex items-center gap-1.5">
           <Target className="h-4 w-4 text-primary" /> Meta de Estudo
@@ -1671,7 +1671,7 @@ function ConsistencyCard({
   }
 
   return (
-    <section className="rounded-lg border bg-card p-4 space-y-4">
+    <section className="rounded-lg border bg-card p-3.5 space-y-3">
       <span className="type-label flex items-center gap-1.5">
         <Flame className="h-4 w-4 text-amber-500" /> Fogo da Constância
       </span>
@@ -1702,7 +1702,7 @@ function ConsistencyCard({
         </div>
       </div>
 
-      <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border text-xs font-semibold text-muted-foreground">
+      <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/30 border text-xs font-semibold text-muted-foreground">
         <span>Melhor sequência:</span>
         <span className="text-foreground font-semibold tabular-nums">
           {unknown ? "—" : pluralize(streak?.longestDays ?? 0, "dia", "dias")}
@@ -1991,9 +1991,9 @@ function RankingSkeleton() {
   // Espelha o layout real: barra de filtros, faixa de métricas dividida,
   // duelo (2 cartões), pódio e lista + widgets.
   return (
-    <div className="space-y-5" aria-busy="true" role="status">
+    <div className="space-y-3.5" aria-busy="true" role="status">
       <span className="sr-only">Carregando ranking…</span>
-      <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-2.5 border-b border-border pb-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           <div className="skeleton h-8 w-40 rounded-md" />
           <div className="skeleton h-4 w-44 rounded-md" />
@@ -2009,7 +2009,7 @@ function RankingSkeleton() {
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="skeleton h-44 rounded-lg" />
         <div className="skeleton h-44 rounded-lg" />
       </div>
@@ -2017,9 +2017,9 @@ function RankingSkeleton() {
         <div className="skeleton h-4 w-24 rounded-md" />
         <div className="skeleton h-56 rounded-lg" />
       </div>
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-12">
         <div className="skeleton h-96 rounded-lg lg:col-span-8" />
-        <div className="space-y-5 lg:col-span-4">
+        <div className="space-y-3 lg:col-span-4">
           <div className="skeleton h-36 rounded-lg" />
           <div className="skeleton h-36 rounded-lg" />
           <div className="skeleton h-48 rounded-lg" />
@@ -2031,7 +2031,7 @@ function RankingSkeleton() {
 
 function RankingErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="flex flex-col items-center justify-center px-4 py-8 text-center space-y-4 animate-fade-in">
+    <div className="flex flex-col items-center justify-center px-4 py-5 text-center space-y-3 animate-fade-in">
       <div className="w-16 h-16 rounded-lg bg-destructive/10 flex items-center justify-center text-destructive">
         <AlertCircle className="h-8 w-8" />
       </div>

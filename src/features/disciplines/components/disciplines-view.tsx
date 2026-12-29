@@ -454,7 +454,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
               placeholder="Buscar disciplina…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 pl-8 text-xs"
+              className="h-9 pl-8 text-base sm:text-xs"
             />
           </div>
           <Button
@@ -612,7 +612,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                   type="button"
                   onClick={() => setFilterStatus(value)}
                   aria-pressed={filterStatus === value}
-                  className={`flex-1 rounded-[5px] px-2 py-1 text-xs sm:flex-none sm:px-2.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`flex-1 rounded-[5px] px-2 py-1 max-md:min-h-10 text-xs sm:flex-none sm:px-2.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     filterStatus === value
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -756,7 +756,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
 
       {/* Modal Criar / Editar Disciplina */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="p-4 sm:p-6 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plus className="h-4 w-4" />

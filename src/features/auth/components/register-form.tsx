@@ -48,8 +48,11 @@ export function RegisterForm() {
         // Erro já vem mapeado em português do servidor (login-errors.ts);
         // e-mail já cadastrado NÃO cai aqui — recebe a mesma tela de
         // sucesso de um cadastro novo (anti-enumeração, A3).
+        // Erro fica mais que os 2s do toast rápido: é a única explicação
+        // do que falhou nesta tela (não há erro fixo no formulário).
         toast.error(
           response.error ?? "Não foi possível concluir o cadastro agora. Tente novamente.",
+          { duration: 6000 },
         )
         return
       }
@@ -68,7 +71,9 @@ export function RegisterForm() {
           "Se houver uma confirmação pendente para esse e-mail, o link será reenviado.",
         )
       } else {
-        toast.error(response.error ?? "Não foi possível reenviar agora. Tente novamente.")
+        toast.error(response.error ?? "Não foi possível reenviar agora. Tente novamente.", {
+          duration: 6000,
+        })
       }
     })
   }
@@ -79,24 +84,24 @@ export function RegisterForm() {
         <div className="rounded-full bg-primary/10 p-4">
           <MailCheck className="h-10 w-10 text-primary" />
         </div>
-        <h3 className="text-xl font-semibold">Verifique seu E-mail</h3>
+        <h2 className="text-xl font-semibold">Verifique seu e-mail</h2>
         {/* Mensagem condicional (REGISTER_MESSAGE): a mesma tela serve para
             cadastro novo e e-mail já cadastrado, sem revelar qual é o caso. */}
         <p role="status" className="text-sm text-muted-foreground">
           {REGISTER_MESSAGE} <br/>
-          <span className="font-semibold text-foreground">{registeredEmail}</span>
+          <span className="font-semibold break-all text-foreground">{registeredEmail}</span>
         </p>
         <div className="pt-4 flex flex-col w-full gap-2">
           <Button 
             variant="outline" 
             onClick={handleResend} 
             disabled={isPending}
-            className="w-full"
+            className="h-11 w-full"
           >
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Reenviar E-mail
+            Reenviar e-mail
           </Button>
-          <Button variant="ghost" asChild>
+          <Button variant="ghost" asChild className="h-11">
             <Link href="/login">Voltar para o Login</Link>
           </Button>
         </div>
@@ -117,7 +122,13 @@ export function RegisterForm() {
             <FormItem>
               <FormLabel>Nome</FormLabel>
               <FormControl>
-                <Input placeholder="Seu nome" disabled={isPending} {...field} />
+                <Input
+                  placeholder="Seu nome"
+                  autoComplete="name"
+                  disabled={isPending}
+                  className="h-11 bg-background"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -138,6 +149,7 @@ export function RegisterForm() {
                   autoCapitalize="none"
                   spellCheck={false}
                   disabled={isPending}
+                  className="h-11 bg-background"
                   {...field}
                 />
               </FormControl>
@@ -152,7 +164,14 @@ export function RegisterForm() {
             <FormItem>
               <FormLabel>Senha</FormLabel>
               <FormControl>
-                <Input placeholder="******" type="password" disabled={isPending} {...field} />
+                <Input
+                  placeholder="******"
+                  type="password"
+                  autoComplete="new-password"
+                  disabled={isPending}
+                  className="h-11 bg-background"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -163,17 +182,24 @@ export function RegisterForm() {
           name="confirmPassword"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Confirmar Senha</FormLabel>
+              <FormLabel>Confirmar senha</FormLabel>
               <FormControl>
-                <Input placeholder="******" type="password" disabled={isPending} {...field} />
+                <Input
+                  placeholder="******"
+                  type="password"
+                  autoComplete="new-password"
+                  disabled={isPending}
+                  className="h-11 bg-background"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
-        <Button type="submit" className="w-full" disabled={isPending}>
+        <Button type="submit" className="h-11 w-full font-semibold" disabled={isPending}>
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Criar Conta
+          Criar conta
         </Button>
       </form>
       </Form>

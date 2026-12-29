@@ -256,13 +256,15 @@ describe("I.7 — a tela diz \"não deu para carregar\", não \"você não tem r
   const view = read_(VIEW)
 
   // Fim do bloco de erro = o return da tela com dados, logo depois dele.
-  // Marcador robusto a mudança de classe de respiro (Fase 2 pôs space-y-5
-  // pb-8, Fase 3 tirou o pb-8 duplicado): casa só o início da raiz
-  // space-y-5, sem depender das classes que vêm depois. O marcador precisa
-  // existir — sem ele, o slice vazaria para o resto do arquivo e as
-  // asserções abaixo perderiam o sentido.
+  // Marcador robusto a mudança de classe de respiro: casa só o prefixo
+  // `space-y-` da raiz, sem o valor (Fase 2 pôs space-y-5 pb-8, Fase 3
+  // tirou o pb-8 duplicado, auditoria visual de 29/12/2026 trocou para
+  // space-y-3.5 print:space-y-3) e sem depender das classes que vêm
+  // depois — o return do erro é `role="alert"`, então não casa antes.
+  // O marcador precisa existir — sem ele, o slice vazaria para o resto
+  // do arquivo e as asserções abaixo perderiam o sentido.
   const inicioDoErro = view.indexOf("if (error && !payload)")
-  const marcadorRaiz = /return \(\s+<div className="space-y-5/.exec(
+  const marcadorRaiz = /return \(\s+<div className="space-y-/.exec(
     view.slice(inicioDoErro),
   )
   const fimDoBlocoDeErro =

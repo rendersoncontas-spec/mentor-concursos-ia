@@ -39,12 +39,20 @@ function NavLink({ item, pathname }: { item: BottomNavItem; pathname: string }) 
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex min-h-12 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        "relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         active ? "text-primary" : "text-muted-foreground",
       )}
     >
-      <Icon aria-hidden className="h-5 w-5" />
-      {item.label}
+      {/* Ativo não é só cor: barrinha no topo da célula. */}
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-x-4 top-0 h-0.5 rounded-b-full bg-primary transition-opacity",
+          active ? "opacity-100" : "opacity-0",
+        )}
+      />
+      <Icon aria-hidden className="h-5 w-5 shrink-0" />
+      <span className="max-w-full truncate">{item.label}</span>
     </Link>
   )
 }
@@ -68,12 +76,12 @@ export function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
             window.dispatchEvent(new CustomEvent("open-study-session-modal"))
           }
           aria-label="Registrar estudo"
-          className="flex min-h-12 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md">
             <Plus aria-hidden className="h-5 w-5" />
           </span>
-          Registrar
+          <span className="max-w-full truncate">Registrar</span>
         </button>
 
         {ITEMS_AFTER.map((item) => (
@@ -84,10 +92,10 @@ export function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
           type="button"
           onClick={onOpenMenu}
           aria-label="Abrir menu de navegação"
-          className="flex min-h-12 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          <Menu aria-hidden className="h-5 w-5" />
-          Menu
+          <Menu aria-hidden className="h-5 w-5 shrink-0" />
+          <span className="max-w-full truncate">Menu</span>
         </button>
       </div>
     </nav>

@@ -79,8 +79,9 @@ export function DisciplineDetailView({
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className="p-1 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title="Voltar"
+            aria-label="Voltar"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
@@ -207,7 +208,7 @@ export function DisciplineDetailView({
         ) : (
           /* Estado Populado com Tabela de Registros (Sua Foto 5) */
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-[11px]">
+            <table className="w-full min-w-[720px] text-left text-xs">
               <thead>
                 <tr className="type-label border-b">
                   <th className="px-2 py-2">Data</th>
@@ -227,7 +228,7 @@ export function DisciplineDetailView({
                 <tr className="hover:bg-muted/20 transition-colors">
                   <td className="whitespace-nowrap px-2 py-2 tabular-nums text-muted-foreground">06/08/26</td>
                   <td className="px-2 py-2">
-                    <span className="px-3 py-0.5 rounded bg-[#f87171] text-white font-semibold text-[11px]">
+                    <span className="px-3 py-0.5 rounded bg-rose-700 text-white font-semibold text-[11px]">
                       REVISÃO
                     </span>
                   </td>
@@ -247,7 +248,9 @@ export function DisciplineDetailView({
                   <td className="px-2 py-2 text-center">
                     <button
                       type="button"
-                      className="inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground max-md:h-10 max-md:w-10"
+                      className="inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground max-md:h-10 max-md:w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label="Observações do tópico"
+                      title="Observações do tópico"
                     >
                       <MessageSquare className="h-4 w-4" />
                     </button>
@@ -300,7 +303,7 @@ export function DisciplineDetailView({
                               type="checkbox"
                               checked={isDone}
                               onChange={() => toggleTopic(topic.id)}
-                              className="w-4 h-4 rounded text-primary focus:ring-primary cursor-pointer"
+                              className="h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary cursor-pointer"
                             />
                           </td>
                           <td
@@ -350,7 +353,7 @@ export function DisciplineDetailView({
                                   type="checkbox"
                                   checked={subDone}
                                   onChange={() => toggleTopic(sub.id)}
-                                  className="w-4 h-4 rounded text-primary focus:ring-primary cursor-pointer"
+                                  className="h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary cursor-pointer"
                                 />
                               </td>
                               <td
@@ -386,7 +389,7 @@ export function DisciplineDetailView({
                             type="checkbox"
                             checked={isDone}
                             onChange={() => toggleTopic(String(topic.id))}
-                            className="w-4 h-4 rounded text-primary focus:ring-primary cursor-pointer"
+                            className="h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary cursor-pointer"
                           />
                         </td>
                         <td

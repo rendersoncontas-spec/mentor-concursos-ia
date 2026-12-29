@@ -82,6 +82,7 @@ export function UpdatePasswordForm() {
         toast.error(
           mapUpdatePasswordProviderError(error).error ??
             "Não foi possível redefinir a senha agora. Tente novamente.",
+          { duration: 6000 },
         )
         return
       }
@@ -101,10 +102,14 @@ export function UpdatePasswordForm() {
   if (sessionReady === false) {
     return (
       <div className="text-center space-y-4">
-        <p className="text-muted-foreground">
+        <p role="alert" className="text-muted-foreground">
           Este link de redefinição é inválido ou já expirou. Solicite um novo link de recuperação.
         </p>
-        <Button variant="outline" onClick={() => router.push("/forgot-password")}>
+        <Button
+          variant="outline"
+          className="h-11"
+          onClick={() => router.push("/forgot-password")}
+        >
           Solicitar novo link
         </Button>
       </div>
@@ -122,7 +127,13 @@ export function UpdatePasswordForm() {
             <FormItem>
               <FormLabel>Nova senha</FormLabel>
               <FormControl>
-                <Input type="password" autoComplete="new-password" disabled={isPending || sessionReady === null} {...field} />
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  disabled={isPending || sessionReady === null}
+                  className="h-11 bg-background"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -135,14 +146,31 @@ export function UpdatePasswordForm() {
             <FormItem>
               <FormLabel>Confirmar nova senha</FormLabel>
               <FormControl>
-                <Input type="password" autoComplete="new-password" disabled={isPending || sessionReady === null} {...field} />
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  disabled={isPending || sessionReady === null}
+                  className="h-11 bg-background"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
-        <Button type="submit" className="w-full" disabled={isPending || sessionReady === null}>
-          {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        {sessionReady === null && (
+          <p role="status" className="text-center text-sm text-muted-foreground">
+            Conferindo o link de recuperação…
+          </p>
+        )}
+        <Button
+          type="submit"
+          className="h-11 w-full font-semibold"
+          disabled={isPending || sessionReady === null}
+        >
+          {(isPending || sessionReady === null) && (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+          )}
           Redefinir senha
         </Button>
       </form>

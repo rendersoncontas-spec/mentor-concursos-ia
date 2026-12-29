@@ -195,7 +195,7 @@ export function OnboardingWizard() {
     <div className="w-full">
       {/* Modal Adicionar Concurso */}
       <Dialog open={isNewExamModalOpen} onOpenChange={setIsNewExamModalOpen}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="p-4 sm:p-6 sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Adicionar concurso</DialogTitle>
             <DialogDescription>
@@ -253,7 +253,7 @@ export function OnboardingWizard() {
       </Dialog>
 
       {/* Stepper Header */}
-      <div className="mb-6 flex justify-between relative">
+      <div className="mb-4 sm:mb-6 flex justify-between relative">
         <div className="absolute top-1/2 left-0 w-full h-0.5 bg-border -z-10 -translate-y-1/2" />
         {steps.map((step, index) => {
           const Icon = step.icon
@@ -268,13 +268,13 @@ export function OnboardingWizard() {
           }
 
           return (
-            <div key={step.id} className="flex flex-col items-center gap-2 bg-card px-2">
+            <div key={step.id} className="flex min-w-0 flex-col items-center gap-2 bg-card px-1 sm:px-2" aria-current={isActive ? "step" : undefined}>
               <div 
                 className={`flex h-10 w-10 items-center justify-center rounded-full border-2 transition-colors ${circleClasses}`}
               >
                 <Icon className="h-5 w-5" />
               </div>
-              <span className={`text-xs font-medium ${isActive || isCompleted ? "text-foreground" : "text-muted-foreground"}`}>
+              <span className={`max-w-full truncate text-xs font-medium ${isActive || isCompleted ? "text-foreground" : "text-muted-foreground"}`}>
                 {step.title}
               </span>
             </div>
@@ -283,7 +283,7 @@ export function OnboardingWizard() {
       </div>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
+        <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-4 sm:space-y-6 animate-in fade-in slide-in-from-bottom-4">
           
           {/* STEP 1: OBJETIVO */}
           {currentStep === 0 && (
@@ -346,14 +346,14 @@ export function OnboardingWizard() {
                               placeholder="Buscar concurso..." 
                               value={searchQuery}
                               onValueChange={setSearchQuery}
-                              className="border-0 focus:ring-0 outline-none flex-1 py-3 bg-transparent text-sm"
+                              className="border-0 focus:ring-0 outline-none flex-1 min-w-0 py-3 bg-transparent text-base sm:text-sm"
                             />
                             {isSearching && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
                           </div>
                           
                           <CommandList className="max-h-[280px] overflow-y-auto p-1">
                             {exams.length === 0 && !isSearching && (
-                              <div className="py-6 text-center text-sm text-muted-foreground flex flex-col items-center">
+                              <div className="py-4 text-center text-sm text-muted-foreground flex flex-col items-center">
                                 <p className="mb-4">Nenhum concurso encontrado.</p>
                                 <Button 
                                   variant="secondary" 
@@ -513,7 +513,7 @@ export function OnboardingWizard() {
           {/* STEP 3: BAGAGEM */}
           {currentStep === 2 && (
             <div className="space-y-4 text-center">
-              <div className="p-6 border border-dashed rounded-lg bg-muted/20">
+              <div className="p-4 sm:p-6 border border-dashed rounded-lg bg-muted/20">
                 <p className="text-muted-foreground mb-4">
                   Ainda não temos disciplinas cadastradas no banco global. 
                   Você poderá adicionar suas matérias já estudadas posteriormente pelo painel.

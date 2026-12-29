@@ -157,8 +157,8 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                    aria-pressed={showPassword}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors p-1 max-md:right-0 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center"
-                    tabIndex={-1}
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4" />
@@ -180,7 +180,7 @@ export function LoginForm({ next }: { next?: string | null } = {}) {
             {serverError.code === "INVALID_CREDENTIALS" && (
               <Link
                 href="/forgot-password"
-                className="mt-1 inline-block font-medium underline underline-offset-2"
+                className="mt-1 inline-flex min-h-10 items-center font-medium underline underline-offset-2"
               >
                 Esqueci a senha
               </Link>

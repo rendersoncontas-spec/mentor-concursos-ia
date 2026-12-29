@@ -674,7 +674,7 @@ export function SimuladosView({
                 onClick={() => setDaysFilter(opt.days)}
                 aria-pressed={daysFilter === opt.days}
                 className={cn(
-                  "whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "whitespace-nowrap rounded-[5px] px-2.5 py-1 max-md:min-h-10 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   daysFilter === opt.days
                     ? "bg-card text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
@@ -1273,8 +1273,8 @@ function SimuladoDetailModal({ record, onClose }: { record: SimuladoRecord; onCl
   // tela anuncia o título) no lugar da div fixa sem esses comportamentos.
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0 gap-0">
-        <div className="p-5 border-b">
+      <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto p-0 gap-0">
+        <div className="p-4 sm:p-5 border-b">
           <DialogTitle className="text-base font-semibold text-foreground pr-8">{record.name}</DialogTitle>
           <DialogDescription className="text-[11px] text-muted-foreground mt-0.5">
             {formatDateBR(record.simuladoDate)} • {sourceLabel(record.source, record.sourceCustom)}

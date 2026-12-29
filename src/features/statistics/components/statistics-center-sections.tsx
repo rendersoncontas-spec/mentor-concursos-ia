@@ -190,7 +190,7 @@ export function EvolutionChart({
             <button
               key={m.id}
               onClick={() => setMetric(m.id)}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
+              className={`px-2.5 py-1 rounded-md text-xs font-semibold max-md:min-h-10 transition-all ${
                 metric === m.id
                   ? "bg-background text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -205,7 +205,7 @@ export function EvolutionChart({
       {empty || data.length === 0 ? (
         <EmptyState title="Sem sessões" message="Sem sessões no período selecionado." />
       ) : (
-        <div className="h-48 sm:h-60">
+        <div className="h-44 sm:h-60">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 5, right: 10, bottom: 5, left: 0 }}>
               <defs>
@@ -562,17 +562,17 @@ export function DisciplinasSection({
                         </span>
                       </div>
                       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-xs">
-                        <div><dt className="text-muted-foreground">Tempo total</dt><dd className="font-semibold">{formatDurationRaw(d.minutes)}</dd></div>
-                        <div><dt className="text-muted-foreground">Sessões</dt><dd className="font-semibold">{d.sessions}</dd></div>
-                        <div><dt className="text-muted-foreground">Questões</dt><dd className="font-semibold">{d.questions}</dd></div>
-                        <div><dt className="text-muted-foreground">Acurácia</dt><dd className="font-semibold">{d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`}</dd></div>
-                        <div><dt className="text-muted-foreground">Erros</dt><dd className="font-semibold text-rose-700 dark:text-rose-400">{d.wrong}</dd></div>
-                        <div><dt className="text-muted-foreground">Foco</dt><dd className="font-semibold">{d.focusAvg === null ? "—" : `${Math.round(d.focusAvg)}%`}</dd></div>
-                        <div><dt className="text-muted-foreground">Tendência</dt><dd className="font-semibold"><TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} /></dd></div>
-                        <div><dt className="text-muted-foreground">Atenção</dt><dd className="font-semibold">{formatDecimal(d.attentionScore)}/100</dd></div>
-                        <div><dt className="text-muted-foreground">Páginas</dt><dd className="font-semibold">{d.pages}</dd></div>
-                        <div><dt className="text-muted-foreground">Flashcards</dt><dd className="font-semibold">{d.flashcards}</dd></div>
-                        <div><dt className="text-muted-foreground">Último estudo</dt><dd className="font-semibold">{lastStudyDetail}</dd></div>
+                        <div><dt className="text-muted-foreground">Tempo total</dt><dd className="font-semibold tabular-nums">{formatDurationRaw(d.minutes)}</dd></div>
+                        <div><dt className="text-muted-foreground">Sessões</dt><dd className="font-semibold tabular-nums">{d.sessions}</dd></div>
+                        <div><dt className="text-muted-foreground">Questões</dt><dd className="font-semibold tabular-nums">{d.questions}</dd></div>
+                        <div><dt className="text-muted-foreground">Acurácia</dt><dd className="font-semibold tabular-nums">{d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`}</dd></div>
+                        <div><dt className="text-muted-foreground">Erros</dt><dd className="font-semibold tabular-nums text-rose-700 dark:text-rose-400">{d.wrong}</dd></div>
+                        <div><dt className="text-muted-foreground">Foco</dt><dd className="font-semibold tabular-nums">{d.focusAvg === null ? "—" : `${Math.round(d.focusAvg)}%`}</dd></div>
+                        <div><dt className="text-muted-foreground">Tendência</dt><dd className="font-semibold tabular-nums"><TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} /></dd></div>
+                        <div><dt className="text-muted-foreground">Atenção</dt><dd className="font-semibold tabular-nums">{formatDecimal(d.attentionScore)}/100</dd></div>
+                        <div><dt className="text-muted-foreground">Páginas</dt><dd className="font-semibold tabular-nums">{d.pages}</dd></div>
+                        <div><dt className="text-muted-foreground">Flashcards</dt><dd className="font-semibold tabular-nums">{d.flashcards}</dd></div>
+                        <div><dt className="text-muted-foreground">Último estudo</dt><dd className="font-semibold tabular-nums">{lastStudyDetail}</dd></div>
                       </dl>
                       <SimuladoDisciplineSummary
                         analysis={simuladoByDiscipline.get(d.disciplineId)}
@@ -612,9 +612,9 @@ function SimuladoDisciplineSummary({
   if (evolution !== null) evolutionLabel = `${evolution > 0 ? "+" : ""}${evolution.toFixed(1).replace(".", ",")} p.p.`
   return (
     <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1 border-t border-border/40 pt-1.5 text-xs">
-      <div><dt className="text-muted-foreground">Simulados</dt><dd className="font-semibold">{analysis.simuladosCount}</dd></div>
-      <div><dt className="text-muted-foreground">Média nos simulados</dt><dd className="font-semibold">{analysis.accuracy === null ? "—" : `${Math.round(analysis.accuracy)}%`}</dd></div>
-      <div><dt className="text-muted-foreground">Evolução</dt><dd className="font-semibold">{evolutionLabel}</dd></div>
+      <div><dt className="text-muted-foreground">Simulados</dt><dd className="font-semibold tabular-nums">{analysis.simuladosCount}</dd></div>
+      <div><dt className="text-muted-foreground">Média nos simulados</dt><dd className="font-semibold tabular-nums">{analysis.accuracy === null ? "—" : `${Math.round(analysis.accuracy)}%`}</dd></div>
+      <div><dt className="text-muted-foreground">Evolução</dt><dd className="font-semibold tabular-nums">{evolutionLabel}</dd></div>
     </dl>
   )
 }
@@ -685,7 +685,7 @@ export function ErrorMap({
   const maxErr = Math.max(...byDiscipline.map((d) => d.wrong), 1)
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div>
         <p className="type-label mb-2">Por disciplina</p>
         <div className="space-y-2">
@@ -778,23 +778,23 @@ export function RevisionSection({
               <table className="w-full text-xs min-w-[380px]">
                 <thead>
                   <tr className="type-label border-b">
-                    <th className="py-2.5 px-3 text-left font-semibold">Disciplina</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Atrasadas</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Próximas</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Total</th>
+                    <th className="py-1.5 px-2.5 text-left font-semibold">Disciplina</th>
+                    <th className="py-1.5 px-2.5 text-right font-semibold">Atrasadas</th>
+                    <th className="py-1.5 px-2.5 text-right font-semibold">Próximas</th>
+                    <th className="py-1.5 px-2.5 text-right font-semibold">Total</th>
                   </tr>
                 </thead>
                 <tbody>
                   {revision.byDiscipline.map((d) => (
                     <tr key={d.disciplineId} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
-                      <td className="py-2.5 px-3 font-semibold">{d.name}</td>
+                      <td className="py-1.5 px-2.5 font-semibold">{d.name}</td>
                       <td
-                        className={`font-semibold py-2.5 px-3 text-right ${d.overdue > 0 ? "text-rose-700 dark:text-rose-400" : ""}`}
+                        className={`font-semibold tabular-nums py-1.5 px-2.5 text-right ${d.overdue > 0 ? "text-rose-700 dark:text-rose-400" : ""}`}
                       >
                         {d.overdue}
                       </td>
-                      <td className="py-2.5 px-3 text-right">{d.dueSoon}</td>
-                      <td className="py-2.5 px-3 text-right">{d.total}</td>
+                      <td className="py-1.5 px-2.5 text-right tabular-nums">{d.dueSoon}</td>
+                      <td className="py-1.5 px-2.5 text-right tabular-nums">{d.total}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -815,9 +815,9 @@ export function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
       <table className="w-full min-w-[720px] text-xs">
         <thead>
           <tr className="type-label border-b">
-            <th className="py-2.5 px-3 text-left font-semibold">Comparação</th>
+            <th className="py-1.5 px-2.5 text-left font-semibold">Comparação</th>
             {CMP_COLUMNS.map((c) => (
-              <th key={c.key} className="py-2.5 px-3 text-right font-semibold min-w-16">
+              <th key={c.key} className="py-1.5 px-2.5 text-right font-semibold min-w-16">
                 {c.label}
               </th>
             ))}
@@ -826,7 +826,7 @@ export function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
-              <td className="py-2.5 px-3">
+              <td className="py-1.5 px-2.5">
                 <p className="font-semibold">{r.label}</p>
                 <p className="text-[11px] text-muted-foreground">{r.detail}</p>
               </td>
@@ -854,7 +854,7 @@ export function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
 export function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis }) {
   if (!analysis.hasEnoughData || !analysis.overallBest) {
     return (
-      <div className="rounded-lg border border-border/60 bg-muted/5 p-4">
+      <div className="rounded-lg border border-border/60 bg-muted/5 p-3">
         <div className="flex items-center gap-2 mb-2">
           <Clock3 aria-hidden className="h-4 w-4 text-muted-foreground" />
           <p className="text-xs font-semibold">Análise de melhor horário</p>
@@ -872,9 +872,9 @@ export function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis
   const ba = analysis.bestByAccuracy
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* === DESTAQUE: MELHOR HORÁRIO === */}
-      <div className="rounded-lg border border-primary/40 bg-primary/5 p-4">
+      <div className="rounded-lg border border-primary/40 bg-primary/5 p-3">
         <div className="flex items-center gap-2 mb-3">
           <Clock3 aria-hidden className="h-4 w-4 text-primary" />
           <p className="text-xs font-semibold text-foreground">Melhor horário para você</p>
@@ -885,7 +885,7 @@ export function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis
           <span className="text-sm tabular-nums text-muted-foreground">{ob.range}</span>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <p className="type-label">
               Foco médio
@@ -962,12 +962,12 @@ export function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis
           <table className="w-full min-w-[640px] text-xs">
             <thead>
               <tr className="type-label border-b">
-                <th className="py-2.5 px-3 text-left font-semibold">Horário</th>
-                <th className="py-2.5 px-3 text-left font-semibold">Período</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Foco</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Acerto</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Tempo</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Sessões</th>
+                <th className="py-1.5 px-2.5 text-left font-semibold">Horário</th>
+                <th className="py-1.5 px-2.5 text-left font-semibold">Período</th>
+                <th className="py-1.5 px-2.5 text-right font-semibold">Foco</th>
+                <th className="py-1.5 px-2.5 text-right font-semibold">Acerto</th>
+                <th className="py-1.5 px-2.5 text-right font-semibold">Tempo</th>
+                <th className="py-1.5 px-2.5 text-right font-semibold">Sessões</th>
               </tr>
             </thead>
             <tbody>
@@ -978,8 +978,8 @@ export function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis
                     key={b.period}
                     className={`border-b border-border/20 transition-colors ${isBest ? "bg-primary/5" : "hover:bg-muted/20"}`}
                   >
-                    <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums">{b.range}</td>
-                    <td className="py-2.5 px-3">
+                    <td className="whitespace-nowrap px-2.5 py-1.5 font-semibold tabular-nums">{b.range}</td>
+                    <td className="py-1.5 px-2.5">
                       <span className="font-semibold">{b.label}</span>
                       {isBest && (
                         <span className="ml-2 inline-flex items-center text-[11px] font-medium text-primary bg-primary/10 px-1.5 py-0.5 rounded-sm">
@@ -987,24 +987,24 @@ export function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="py-1.5 px-2.5 text-right tabular-nums">
                       <span
                         className={`font-semibold ${b.focusAvg !== null ? "text-foreground" : "text-muted-foreground"}`}
                       >
                         {b.focusAvg !== null ? `${Math.round(b.focusAvg)}%` : "—"}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="py-1.5 px-2.5 text-right tabular-nums">
                       <span
                         className={`font-semibold ${b.accuracy !== null ? "text-foreground" : "text-muted-foreground"}`}
                       >
                         {b.accuracy !== null ? `${Math.round(b.accuracy)}%` : "—"}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">
+                    <td className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums">
                       {formatDurationRaw(b.totalMinutes)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold">{b.sessions}</td>
+                    <td className="py-1.5 px-2.5 text-right font-semibold tabular-nums">{b.sessions}</td>
                   </tr>
                 )
               })}
@@ -1013,7 +1013,7 @@ export function BestTimeOfDaySection({ analysis }: { analysis: TimeOfDayAnalysis
         </div>
 
         {/* DETALHAMENTO COMPLETO POR FAIXA */}
-        <div className="px-3 py-2.5 border-t border-border/40 space-y-1.5">
+        <div className="px-2.5 py-1.5 border-t border-border/40 space-y-1.5">
           {analysis.buckets.map((b) => {
             const isBest = ob.period === b.period
             return (
@@ -1053,7 +1053,7 @@ export function HoursSection({ hours, empty }: { hours: HourBucket[]; empty: boo
       {hours.map((h) => (
         <div
           key={h.period}
-          className={`rounded-lg border p-4 ${h.best ? "border-emerald-500/40 bg-emerald-500/5" : "border-border/60"}`}
+          className={`rounded-lg border p-3 ${h.best ? "border-emerald-500/40 bg-emerald-500/5" : "border-border/60"}`}
         >
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold">{h.label}</p>
@@ -1127,10 +1127,10 @@ export function ReportTable({
       <table className="w-full text-xs">
         <thead>
           <tr className="type-label border-b">
-            <th className="py-2.5 px-3 text-left font-semibold">Métrica</th>
-            <th className="py-2.5 px-3 text-right font-semibold">Atual</th>
-            <th className="py-2.5 px-3 text-right font-semibold">Anterior</th>
-            <th className="py-2.5 px-3 text-right font-semibold">Δ</th>
+            <th className="py-1.5 px-2.5 text-left font-semibold">Métrica</th>
+            <th className="py-1.5 px-2.5 text-right font-semibold">Atual</th>
+            <th className="py-1.5 px-2.5 text-right font-semibold">Anterior</th>
+            <th className="py-1.5 px-2.5 text-right font-semibold">Δ</th>
           </tr>
         </thead>
         <tbody>
@@ -1143,11 +1143,11 @@ export function ReportTable({
             }
             return (
             <tr key={r.id} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
-              <td className="py-2.5 px-3 font-semibold">{r.label}</td>
-              <td className="py-2.5 px-3 text-right font-semibold">{r.current}</td>
-              <td className="py-2.5 px-3 text-right text-muted-foreground">{r.previous}</td>
+              <td className="py-1.5 px-2.5 font-semibold">{r.label}</td>
+              <td className="py-1.5 px-2.5 text-right font-semibold tabular-nums">{r.current}</td>
+              <td className="py-1.5 px-2.5 text-right tabular-nums text-muted-foreground">{r.previous}</td>
               <td
-                className={`py-2.5 px-3 text-right font-semibold ${deltaCls}`}
+                className={`py-1.5 px-2.5 text-right font-semibold ${deltaCls}`}
               >
                 {reportDeltaLabel(r.id, r.deltaLabel)}
               </td>

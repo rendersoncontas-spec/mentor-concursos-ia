@@ -480,7 +480,7 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
           if (!open) setDeleteConfirmId(null)
         }}
       >
-        <DialogContent className="max-w-sm">
+        <DialogContent className="p-4 sm:p-6 max-w-sm">
           <DialogHeader>
             <DialogTitle>Excluir ciclo de estudos?</DialogTitle>
             <DialogDescription>

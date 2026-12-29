@@ -120,36 +120,36 @@ export function ManageImportsModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto bg-background p-0 gap-0">
+      <DialogContent className="max-w-2xl w-[95vw] max-h-[90dvh] overflow-y-auto bg-background p-0 gap-0">
         <DialogTitle className="sr-only">Gerenciar importações</DialogTitle>
         <DialogDescription className="sr-only">
           Lista, visualiza e exclui importações de histórico realizadas na sua conta.
         </DialogDescription>
 
-        <div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-6 py-4">
+        <div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-4 sm:px-6 py-3 sm:py-4">
           <Database className="h-4 w-4 text-primary" />
           <h2 className="text-[13px] font-semibold text-foreground">
             Gerenciar importações
           </h2>
         </div>
 
-        <div className="px-6 py-5 space-y-5">
+        <div className="px-4 py-4 sm:px-6 sm:py-5 space-y-4 sm:space-y-5">
           <p className="text-xs text-muted-foreground leading-relaxed">
             Importações realizadas para a sua conta. Excluir uma importação remove apenas as sessões
             importadas — estudos criados normalmente no Nomeia não são afetados.
           </p>
 
           {loading && (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <div className="flex items-center justify-center py-6" role="status" aria-label="Carregando importações">
+              <Loader2 aria-hidden className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           )}
           {!loading && imports.length === 0 && (
-            <div className="rounded-xl border bg-card p-6 text-center space-y-3">
+            <div className="rounded-xl border bg-card p-4 sm:p-6 text-center space-y-3">
               <Database className="h-8 w-8 text-muted-foreground/30 mx-auto" />
               <p className="text-sm font-semibold text-foreground">Nenhuma importação encontrada</p>
               {loadError ? (
-                <p className="text-xs font-semibold text-rose-600">{loadError}</p>
+                <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">{loadError}</p>
               ) : (
                 <p className="text-xs text-muted-foreground">
                   Importe seu histórico de outra plataforma para começar.
@@ -172,12 +172,12 @@ export function ManageImportsModal({
             <div className="space-y-3">
               {imports.map((item) => (
                 <div key={item.id} className="rounded-xl border bg-card p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <div className="space-y-0.5 min-w-0">
                       <p className="text-sm font-semibold text-foreground">
                         {originDisplayName(item.source as never, item.sourceName)}
                       </p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-[11px] text-muted-foreground break-words">
                         {formatImportDate(item.createdAt)} •{" "}
                         <span className="font-semibold">
                           {item.sessionCount} registro{item.sessionCount !== 1 ? "s" : ""}

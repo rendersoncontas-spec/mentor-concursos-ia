@@ -796,7 +796,7 @@ export function EditalAccordion({
                                             void handleEditTopic(disc.id, topic, next.trim())
                                           }
                                         }}
-                                        className="p-1 text-muted-foreground hover:text-primary transition-colors"
+                                        className="p-1 rounded-md text-muted-foreground hover:text-primary transition-colors max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         title="Editar tópico"
                                         aria-label={`Editar tópico: ${topic.title}`}
                                       >
@@ -805,7 +805,7 @@ export function EditalAccordion({
                                       <button
                                         type="button"
                                         onClick={() => handleDeleteTopic(disc.id, topic.id)}
-                                        className="p-1 text-muted-foreground hover:text-red-500 transition-colors"
+                                        className="p-1 rounded-md text-muted-foreground hover:text-red-500 transition-colors max-md:flex max-md:h-10 max-md:w-10 max-md:shrink-0 max-md:items-center max-md:justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         title="Excluir Tópico"
                                         aria-label={`Excluir tópico: ${topic.title}`}
                                       >
@@ -1010,7 +1010,7 @@ export function EditalAccordion({
           setLinkModalDiscId(null)
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="p-4 sm:p-6 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold flex items-center gap-2 text-primary">
               <ExternalLink className="h-4 w-4" />

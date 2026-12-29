@@ -38,8 +38,10 @@ describe("home compacta 2 frente A — container e cabeçalho", () => {
     assert.doesNotMatch(layout, /pb-2\.5/)
     assert.match(layout, /text-\[13px\] text-muted-foreground leading-tight/)
     // Saudação 18px/24px e data 12px seguem (conteúdo/metadado no piso).
+    // Auditoria visual 29/12/2026: a data ganhou tabular-nums (números
+    // alinhados); a garantia de 12px/metadado continua a mesma.
     assert.match(layout, /text-lg font-semibold leading-6/)
-    assert.match(layout, /text-xs text-muted-foreground/)
+    assert.match(layout, /text-xs tabular-nums text-muted-foreground/)
   })
 
   it("botão Adicionar estudo com 40px de toque abaixo de md", () => {

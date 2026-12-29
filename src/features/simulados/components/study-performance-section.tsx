@@ -110,7 +110,7 @@ export function StudyPerformanceSection({ refreshKey }: { refreshKey: number }) 
               onClick={() => setPeriod(p.key)}
               aria-pressed={period === p.key}
               className={cn(
-                "whitespace-nowrap rounded-[5px] px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "whitespace-nowrap rounded-[5px] px-2.5 py-1.5 max-md:min-h-10 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 period === p.key ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -255,8 +255,8 @@ function SubjectDetailDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto p-0 gap-0">
-        <div className="p-5 border-b">
+      <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto p-0 gap-0">
+        <div className="p-4 sm:p-5 border-b">
           <DialogTitle className="text-base font-semibold text-foreground pr-8">{row.disciplineName}</DialogTitle>
           <DialogDescription className="text-[11px] text-muted-foreground mt-0.5">
             {report.periodLabel}

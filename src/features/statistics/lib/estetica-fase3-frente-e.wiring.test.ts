@@ -30,10 +30,18 @@ describe("frente E — respiro inferior único (sem pb-8 duplicado na raiz)", ()
     for (const file of ROOT_FILES) {
       const source = readSource(file)
       // A2: a Biblioteca (tela densa de lista) apertou a raiz para
-      // space-y-4 de propósito; as demais mantêm space-y-5. Nenhuma
-      // raiz soma pb-8 ao respiro do <main>.
-      const rootToken = file.includes("biblioteca") ? /className="space-y-4"/ : /space-y-5/
-      assert.doesNotMatch(source, /space-y-[45] pb-8/, `${file} não deve ter pb-8 na raiz`)
+      // space-y-4 de propósito. Auditoria visual 29/12/2026: Estatísticas
+      // e Ranking apertaram a raiz para space-y-3.5 (Estatísticas com
+      // print:space-y-3); Planos, Concursos e Edital mantêm space-y-5.
+      // Nenhuma raiz soma pb-8 ao respiro do <main>.
+      const rootToken = file.includes("biblioteca")
+        ? /className="space-y-4"/
+        : file.includes("statistics")
+          ? /className="space-y-3\.5 print:space-y-3"/
+          : file.includes("ranking")
+            ? /className="space-y-3\.5"/
+            : /className="space-y-5"/
+      assert.doesNotMatch(source, /space-y-(?:3\.5|[45]) pb-8/, `${file} não deve ter pb-8 na raiz`)
       assert.match(source, rootToken, `${file} mantém o token da raiz`)
     }
   })

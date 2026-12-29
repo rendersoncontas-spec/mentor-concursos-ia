@@ -630,7 +630,7 @@ export function ActiveCyclePanel({
 
       {/* DIÁLOGO DE CONFIRMAÇÃO — concluir volta manualmente */}
       <Dialog open={showConcludeConfirm} onOpenChange={setShowConcludeConfirm}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="p-4 sm:p-6 max-w-sm">
           <DialogHeader>
             <DialogTitle>Concluir ciclo atual?</DialogTitle>
             <DialogDescription>

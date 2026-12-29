@@ -237,14 +237,14 @@ export function ReviewSessionModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle>Revisão</DialogTitle>
           <DialogDescription>{describeSession(report, card, session)}</DialogDescription>
         </DialogHeader>
 
         {loading && (
-          <div className="flex items-center justify-center py-10 text-muted-foreground">
+          <div className="flex items-center justify-center py-6 text-muted-foreground" role="status">
             <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
             <span className="ml-2 text-sm">Carregando…</span>
           </div>
@@ -290,7 +290,7 @@ export function ReviewSessionModal({
         )}
 
         {!loading && !report && !card && (
-          <div className="space-y-4 py-6 text-center">
+          <div className="space-y-4 py-4 text-center">
             <p className="text-sm text-foreground">Nada para revisar agora.</p>
             {/* G1.16: o vazio mais fraco do app — dizia só "nada", sem dizer
                 de onde vêm as revisões. */}

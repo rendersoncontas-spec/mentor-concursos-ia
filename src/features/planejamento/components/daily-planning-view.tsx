@@ -1002,7 +1002,7 @@ export function DailyPlanningView({
                 type="checkbox"
                 checked={replanInfo?.enabled ?? true}
                 onChange={(e) => void handleToggleAuto(e.target.checked)}
-                className="w-3.5 h-3.5 accent-primary cursor-pointer"
+                className="h-5 w-5 shrink-0 accent-primary cursor-pointer"
               />
               Reajustar automaticamente meu cronograma
             </label>
@@ -1067,6 +1067,15 @@ export function DailyPlanningView({
         {/* Pendências */}
         <div
           role={pendingMinutes > 0 ? "button" : undefined}
+          tabIndex={pendingMinutes > 0 ? 0 : undefined}
+          aria-expanded={pendingMinutes > 0 ? showPendencies : undefined}
+          aria-label={pendingMinutes > 0 ? "Ver pendências de estudo" : undefined}
+          onKeyDown={(e) => {
+            if (pendingMinutes > 0 && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault()
+              setShowPendencies((v) => !v)
+            }
+          }}
           onClick={() => {
             if (pendingMinutes > 0) {
               setShowPendencies((v) => !v)
@@ -1075,7 +1084,7 @@ export function DailyPlanningView({
           className={cn(
             "col-span-2 flex min-w-0 flex-col px-3 py-2 transition-colors sm:col-span-1",
             pendingMinutes > 0 &&
-              "cursor-pointer hover:bg-muted/60",
+              "cursor-pointer hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           )}
           title={pendenciesTitle}
         >
@@ -1268,7 +1277,7 @@ export function DailyPlanningView({
           if (!open) setBlockToClose(null)
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="p-4 sm:p-6 sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Marcar como concluído hoje?</DialogTitle>
             <DialogDescription>
@@ -1310,7 +1319,7 @@ export function DailyPlanningView({
           if (!open) setPendingToPull(null)
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="p-4 sm:p-6 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 font-semibold text-foreground">
               Puxar pendência para hoje?

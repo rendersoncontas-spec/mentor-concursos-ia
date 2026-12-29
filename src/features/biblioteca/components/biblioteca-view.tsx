@@ -356,7 +356,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                      className="h-8 w-8 max-md:h-10 max-md:w-10 inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       title="Abrir material"
                       aria-label={`Abrir ${item.title}`}
                     >
@@ -367,7 +367,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                       download={item.type === "PDF" || item.type === "Resumo"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                      className="h-8 w-8 max-md:h-10 max-md:w-10 inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       title="Baixar"
                       aria-label={`Baixar ${item.title}`}
                     >
@@ -380,7 +380,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                 <button
                   type="button"
                   onClick={() => openEditMaterial(item)}
-                  className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  className="h-8 w-8 max-md:h-10 max-md:w-10 inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   title="Editar"
                   aria-label={`Editar ${item.title}`}
                 >
@@ -390,7 +390,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                   type="button"
                   onClick={() => handleRemoveMaterial(item)}
                   disabled={removingId === item.id}
-                  className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
+                  className="h-8 w-8 max-md:h-10 max-md:w-10 inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   title="Remover"
                   aria-label={`Remover ${item.title}`}
                 >
@@ -557,7 +557,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
                 id="biblioteca-tipo"
                 value={typeInput}
                 onChange={(e) => setTypeInput(e.target.value as LibraryMaterialItem["type"])}
-                className="w-full h-9 rounded-md border border-input bg-card px-3 py-1 text-sm focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
+                className="w-full h-9 max-md:min-h-10 rounded-md border border-input bg-card px-3 py-1 text-base sm:text-sm focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
               >
                 <option value="PDF">PDF / Apostila</option>
                 <option value="Resumo">Resumo / Mapa Mental</option>
@@ -606,7 +606,7 @@ export function BibliotecaView({ initialMaterials }: { initialMaterials?: Librar
           if (!open && !removingId) setPendingDeleteItem(null)
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="p-4 sm:p-6 max-w-md">
           <DialogHeader>
             <DialogTitle>Excluir material?</DialogTitle>
             <DialogDescription>

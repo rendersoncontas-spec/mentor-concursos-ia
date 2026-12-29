@@ -450,7 +450,7 @@ export function AccountSettingsModal({
         <div className="flex flex-col sm:flex-row flex-1 min-h-0 sm:min-h-[min(520px,calc(100dvh-2rem))] bg-card text-foreground">
           {/* Painel Esquerdo (Sidebar de Configurações) — rolável e com teto
               no celular para não empurrar conteúdo/rodapé para fora. */}
-          <div className="w-full sm:w-64 shrink-0 sm:shrink max-h-[42dvh] sm:max-h-none overflow-y-auto bg-muted/40 p-5 border-b sm:border-b-0 sm:border-r flex flex-col justify-between space-y-6">
+          <div className="w-full sm:w-64 shrink-0 sm:shrink max-h-[42dvh] sm:max-h-none overflow-y-auto bg-muted/40 p-4 sm:p-5 border-b sm:border-b-0 sm:border-r flex flex-col justify-between space-y-4 sm:space-y-6">
             <div className="space-y-6">
               {/* Header Minha Conta — G2.23: é o título do modal (antes o
                   diálogo não tinha nome acessível; o Radix exige um). */}
@@ -491,15 +491,16 @@ export function AccountSettingsModal({
                     <button
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isUploadingAvatar}
-                      className="px-3 py-1 bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs rounded-md transition-colors disabled:opacity-50"
+                      className="px-3 py-1 max-md:min-h-10 bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs rounded-md transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {isUploadingAvatar ? "Processando..." : "Carregar Foto"}
                     </button>
                     {avatarImg && (
                       <button
                         onClick={handleRemoveAvatar}
-                        className="p-1 text-muted-foreground hover:text-rose-500 transition-colors"
+                        className="p-1 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center rounded-md text-muted-foreground hover:text-rose-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         title="Remover foto"
+                        aria-label="Remover foto"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -527,7 +528,7 @@ export function AccountSettingsModal({
                   aria-controls={sectionPanelId}
                   tabIndex={activeTab === "DADOS" ? 0 : -1}
                   onClick={() => setActiveTab("DADOS")}
-                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 max-md:min-h-10 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                     activeTab === "DADOS"
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -545,7 +546,7 @@ export function AccountSettingsModal({
                   aria-controls={sectionPanelId}
                   tabIndex={activeTab === "PREFERENCIAS" ? 0 : -1}
                   onClick={() => setActiveTab("PREFERENCIAS")}
-                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 max-md:min-h-10 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                     activeTab === "PREFERENCIAS"
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -563,7 +564,7 @@ export function AccountSettingsModal({
                   aria-controls={sectionPanelId}
                   tabIndex={activeTab === "RANKING" ? 0 : -1}
                   onClick={() => setActiveTab("RANKING")}
-                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 max-md:min-h-10 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                     activeTab === "RANKING"
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -581,7 +582,7 @@ export function AccountSettingsModal({
                   aria-controls={sectionPanelId}
                   tabIndex={activeTab === "CATEGORIAS" ? 0 : -1}
                   onClick={() => setActiveTab("CATEGORIAS")}
-                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 max-md:min-h-10 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                     activeTab === "CATEGORIAS"
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -599,7 +600,7 @@ export function AccountSettingsModal({
                   aria-controls={sectionPanelId}
                   tabIndex={activeTab === "NOTIFICACOES" ? 0 : -1}
                   onClick={() => setActiveTab("NOTIFICACOES")}
-                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 max-md:min-h-10 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                     activeTab === "NOTIFICACOES"
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -617,7 +618,7 @@ export function AccountSettingsModal({
                   aria-controls={sectionPanelId}
                   tabIndex={activeTab === "SEGURANCA" ? 0 : -1}
                   onClick={() => setActiveTab("SEGURANCA")}
-                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                  className={`font-semibold w-full flex items-center gap-2.5 px-3 py-2 max-md:min-h-10 rounded-lg text-xs transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                     activeTab === "SEGURANCA"
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -637,7 +638,7 @@ export function AccountSettingsModal({
                 await logoutAction()
                 window.location.replace("/login")
               }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-rose-600 transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-2 max-md:min-h-10 rounded-lg text-xs font-semibold text-muted-foreground hover:text-rose-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <LogOut className="h-4 w-4" />
               <span>Sair</span>
@@ -649,7 +650,7 @@ export function AccountSettingsModal({
               todas as abas (Dados/Preferências/Ranking/Categorias/
               Notificações/Segurança compartilham este mesmo rodapé). */}
           <div className="flex-1 min-h-0 min-w-0 flex flex-col">
-            <div role="tabpanel" id={sectionPanelId} aria-labelledby={sectionTabId(activeTab)} className="flex-1 min-h-0 overflow-y-auto p-6">
+            <div role="tabpanel" id={sectionPanelId} aria-labelledby={sectionTabId(activeTab)} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
             {isLoadingProfile ? (
               <div className="flex flex-1 items-center justify-center py-12">
                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -695,8 +696,8 @@ export function AccountSettingsModal({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-4">
-                      <div className="space-y-1 col-span-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+                      <div className="space-y-1 col-span-2 sm:col-span-1">
                         <label className="type-label" htmlFor="conta-genero">
                           GÊNERO
                         </label>
@@ -803,7 +804,7 @@ export function AccountSettingsModal({
                       </div>
 
                       {/* Controles de Porcentagem */}
-                      <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div className="space-y-1">
                           <label className="text-[11px] font-semibold text-rose-700 dark:text-rose-400" htmlFor="conta-limite-ruim-ate">
                             Limite Ruim (até %)
@@ -916,7 +917,7 @@ export function AccountSettingsModal({
                         Permitir que outros usuários vejam seu perfil de desempenho ao clicar no seu
                         nome no Ranking.
                       </p>
-                      <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <label
                           className={`p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${
                             perfilPublico
@@ -929,7 +930,7 @@ export function AccountSettingsModal({
                             name="perfilPublicoRadio"
                             checked={perfilPublico}
                             onChange={() => setPerfilPublico(true)}
-                            className="mt-0.5 text-primary"
+                            className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
                           />
                           <div>
                             <span className="text-xs font-semibold text-foreground block">
@@ -954,7 +955,7 @@ export function AccountSettingsModal({
                             name="perfilPublicoRadio"
                             checked={!perfilPublico}
                             onChange={() => setPerfilPublico(false)}
-                            className="mt-0.5 text-primary"
+                            className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
                           />
                           <div>
                             <span className="text-xs font-semibold text-foreground block">Privado</span>
@@ -973,13 +974,13 @@ export function AccountSettingsModal({
                         MINHA FOTO
                       </label>
                       <div className="space-y-2 text-xs font-semibold">
-                        <label className="flex items-center gap-3 cursor-pointer">
+                        <label className="flex items-center gap-3 cursor-pointer max-md:min-h-10">
                           <input
                             type="radio"
                             name="foto"
                             checked={tipoFoto === "foto"}
                             onChange={() => setTipoFoto("foto")}
-                            className="text-primary"
+                            className="h-5 w-5 shrink-0 accent-primary"
                           />
                           <div className="relative w-7 h-7 rounded-full border border-primary text-primary flex items-center justify-center overflow-hidden">
                             {avatarSrc ? (
@@ -991,13 +992,13 @@ export function AccountSettingsModal({
                           <span>Usar minha foto de perfil</span>
                         </label>
 
-                        <label className="flex items-center gap-3 cursor-pointer">
+                        <label className="flex items-center gap-3 cursor-pointer max-md:min-h-10">
                           <input
                             type="radio"
                             name="foto"
                             checked={tipoFoto === "iniciais"}
                             onChange={() => setTipoFoto("iniciais")}
-                            className="text-primary"
+                            className="h-5 w-5 shrink-0 accent-primary"
                           />
                           <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center">
                             {initialsForName(displayName)}
@@ -1013,24 +1014,24 @@ export function AccountSettingsModal({
                         MEU NOME
                       </label>
                       <div className="space-y-2 text-xs font-semibold">
-                        <label className="flex items-center gap-3 cursor-pointer">
+                        <label className="flex items-center gap-3 cursor-pointer max-md:min-h-10">
                           <input
                             type="radio"
                             name="nome"
                             checked={tipoNome === "nome"}
                             onChange={() => setTipoNome("nome")}
-                            className="text-primary"
+                            className="h-5 w-5 shrink-0 accent-primary"
                           />
                           <span>Usar meu nome de perfil</span>
                         </label>
 
-                        <label className="flex items-center gap-3 cursor-pointer">
+                        <label className="flex items-center gap-3 cursor-pointer max-md:min-h-10">
                           <input
                             type="radio"
                             name="nome"
                             checked={tipoNome === "apelido"}
                             onChange={() => setTipoNome("apelido")}
-                            className="text-primary"
+                            className="h-5 w-5 shrink-0 accent-primary"
                           />
                           <span>Usar meu apelido</span>
                         </label>
@@ -1085,7 +1086,7 @@ export function AccountSettingsModal({
                             <button
                               type="button"
                               onClick={() => handleRemoveCategory(cat)}
-                              className="text-muted-foreground hover:text-rose-500 rounded-full p-0.5 transition-colors cursor-pointer"
+                              className="text-muted-foreground hover:text-rose-500 rounded-full p-0.5 max-md:flex max-md:h-10 max-md:w-10 max-md:items-center max-md:justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               title={`Remover ${cat}`}
                               aria-label={`Remover ${cat}`}
                             >
@@ -1100,7 +1101,7 @@ export function AccountSettingsModal({
                               value={newCategoryInput}
                               onChange={(e) => setNewCategoryInput(e.target.value)}
                               placeholder="Nova categoria"
-                              className="h-8 text-xs w-36"
+                              className="h-8 text-base sm:text-xs w-36"
                               autoFocus
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") {
@@ -1113,6 +1114,7 @@ export function AccountSettingsModal({
                               size="sm"
                               onClick={handleAddCategory}
                               className="bg-primary text-primary-foreground h-8 text-xs"
+                              aria-label="Adicionar categoria"
                             >
                               <Check className="h-3.5 w-3.5" />
                             </Button>
@@ -1120,7 +1122,8 @@ export function AccountSettingsModal({
                         ) : (
                           <button
                             onClick={() => setShowAddCat(true)}
-                            className="px-3 py-1 border rounded-md text-xs font-semibold hover:text-primary transition-colors"
+                            className="px-3 py-1 max-md:min-h-10 max-md:min-w-10 border rounded-md text-xs font-semibold hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-label="Adicionar categoria"
                           >
                             +
                           </button>
@@ -1141,104 +1144,104 @@ export function AccountSettingsModal({
                         uma única superfície com divisórias no lugar de seis cards
                         repetidos com borda própria (grade de cards iguais). */}
                     <div className="rounded-xl border bg-card divide-y divide-border">
-                      <div className="p-4 flex items-start gap-3">
+                      <label className="p-3.5 sm:p-4 flex items-start gap-3 cursor-pointer hover:bg-muted/30 transition-colors">
                         <input
                           type="checkbox"
                           checked={notifResumoSemanal}
                           onChange={(e) => setNotifResumoSemanal(e.target.checked)}
-                          className="mt-1 rounded text-primary focus:ring-primary"
+                          className="mt-0.5 h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary"
                         />
                         <div>
-                          <h4 className="font-semibold text-xs text-foreground">Resumo Semanal</h4>
+                          <span className="block font-semibold text-xs text-foreground">Resumo Semanal</span>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             Relatório semanal consolidado com horas estudadas, questões respondidas e
                             taxa de acerto.
                           </p>
                         </div>
-                      </div>
+                      </label>
 
-                      <div className="p-4 flex items-start gap-3">
+                      <label className="p-3.5 sm:p-4 flex items-start gap-3 cursor-pointer hover:bg-muted/30 transition-colors">
                         <input
                           type="checkbox"
                           checked={notifConstancia}
                           onChange={(e) => setNotifConstancia(e.target.checked)}
-                          className="mt-1 rounded text-primary focus:ring-primary"
+                          className="mt-0.5 h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary"
                         />
                         <div>
-                          <h4 className="font-semibold text-xs text-foreground">
+                          <span className="block font-semibold text-xs text-foreground">
                             Lembretes de Estudo & Constância
-                          </h4>
+                          </span>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             Lembretes para manter o ritmo dos seus estudos e proteger sua sequência de
                             dias consecutivos.
                           </p>
                         </div>
-                      </div>
+                      </label>
 
-                      <div className="p-4 flex items-start gap-3">
+                      <label className="p-3.5 sm:p-4 flex items-start gap-3 cursor-pointer hover:bg-muted/30 transition-colors">
                         <input
                           type="checkbox"
                           checked={notifRevisao}
                           onChange={(e) => setNotifRevisao(e.target.checked)}
-                          className="mt-1 rounded text-primary focus:ring-primary"
+                          className="mt-0.5 h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary"
                         />
                         <div>
-                          <h4 className="font-semibold text-xs text-foreground">Alertas de Revisão</h4>
+                          <span className="block font-semibold text-xs text-foreground">Alertas de Revisão</span>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             Avisos quando houver flashcards e matérias agendadas pelo algoritmo de
                             repetição espaçada.
                           </p>
                         </div>
-                      </div>
+                      </label>
 
-                      <div className="p-4 flex items-start gap-3">
+                      <label className="p-3.5 sm:p-4 flex items-start gap-3 cursor-pointer hover:bg-muted/30 transition-colors">
                         <input
                           type="checkbox"
                           checked={notifImportacoes}
                           onChange={(e) => setNotifImportacoes(e.target.checked)}
-                          className="mt-1 rounded text-primary focus:ring-primary"
+                          className="mt-0.5 h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary"
                         />
                         <div>
-                          <h4 className="font-semibold text-xs text-foreground">
+                          <span className="block font-semibold text-xs text-foreground">
                             Importações de Histórico
-                          </h4>
+                          </span>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             E-mail de confirmação e resumo de processamento ao importar dados
                             externos.
                           </p>
                         </div>
-                      </div>
+                      </label>
 
-                      <div className="p-4 flex items-start gap-3">
+                      <label className="p-3.5 sm:p-4 flex items-start gap-3 cursor-pointer hover:bg-muted/30 transition-colors">
                         <input
                           type="checkbox"
                           checked={notifRanking}
                           onChange={(e) => setNotifRanking(e.target.checked)}
-                          className="mt-1 rounded text-primary focus:ring-primary"
+                          className="mt-0.5 h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary"
                         />
                         <div>
-                          <h4 className="font-semibold text-xs text-foreground">Ranking & Conquistas</h4>
+                          <span className="block font-semibold text-xs text-foreground">Ranking & Conquistas</span>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             Notificações sobre evolução de posição no ranking geral e novos troféus
                             conquistados.
                           </p>
                         </div>
-                      </div>
+                      </label>
 
-                      <div className="p-4 flex items-start gap-3">
+                      <label className="p-3.5 sm:p-4 flex items-start gap-3 cursor-pointer hover:bg-muted/30 transition-colors">
                         <input
                           type="checkbox"
                           checked={notifFeedback}
                           onChange={(e) => setNotifFeedback(e.target.checked)}
-                          className="mt-1 rounded text-primary focus:ring-primary"
+                          className="mt-0.5 h-5 w-5 shrink-0 rounded accent-primary focus:ring-primary"
                         />
                         <div>
-                          <h4 className="font-semibold text-xs text-foreground">Feedback e observações</h4>
+                          <span className="block font-semibold text-xs text-foreground">Feedback e observações</span>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             Mensagens com observações sobre a sua evolução.
                           </p>
                         </div>
-                      </div>
+                      </label>
                     </div>
 
                     {/* Card de Teste do Serviço de E-mail */}
@@ -1352,7 +1355,7 @@ export function AccountSettingsModal({
 
             {/* Botões do Rodapé: Cancelar & Salvar — fixo (shrink-0), fora da
                 área rolável, visível no desktop e no celular. */}
-            <div className="shrink-0 flex items-center justify-end gap-3 px-6 py-4 border-t bg-card">
+            <div className="shrink-0 flex items-center justify-end gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t bg-card">
               <Button
                 variant="outline"
                 onClick={() => onOpenChange(false)}

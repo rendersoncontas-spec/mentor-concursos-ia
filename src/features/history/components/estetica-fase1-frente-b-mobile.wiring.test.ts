@@ -88,9 +88,22 @@ describe("Estética Fase 1 frente B — item 5: fileiras de botões quebram", ()
 })
 
 describe("Estética Fase 1 frente B — item 6: calendários compactos no mobile", () => {
-  it("histórico: só número e pontos abaixo de sm, detalhe no toque", () => {
-    assert.ok(historyCalendar.includes("min-h-16 sm:min-h-[125px]"))
-    assert.ok(historyCalendar.includes("hidden text-[11px]"))
+  it("histórico: número, pontos e tempo abaixo de sm, detalhe no toque", () => {
+    // Auditoria visual 29/12/2026: célula mais compacta
+    // (min-h-14/sm:min-h-[104px]) e o TEMPO do dia visível também no
+    // celular, de propósito — só atividades/questões seguem escondidas
+    // abaixo de sm, com o detalhe completo no toque.
+    assert.ok(historyCalendar.includes("min-h-14 sm:min-h-[104px]"))
+    assert.ok(
+      historyCalendar.includes(
+        'className="flex items-center gap-1 truncate text-[11px] font-semibold tabular-nums text-foreground"',
+      ),
+    )
+    assert.ok(
+      historyCalendar.includes(
+        'className="hidden text-[11px] font-semibold text-foreground sm:flex sm:items-center sm:gap-1 sm:truncate"',
+      ),
+    )
     assert.ok(historyCalendar.includes("setSelectedDate(dayStr)"))
     assert.ok(historyCalendar.includes('aria-label="Mês anterior"'))
     assert.ok(historyCalendar.includes('aria-label="Próximo mês"'))

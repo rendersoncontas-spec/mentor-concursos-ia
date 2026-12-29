@@ -89,10 +89,10 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-1.5 min-w-0 border-b border-border pb-2">
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                  <h1 className="text-lg font-semibold leading-6 tracking-[-0.01em] text-foreground">
+                  <h1 className="min-w-0 break-words text-lg font-semibold leading-6 tracking-[-0.01em] text-foreground">
                     Olá, {formatDisplayName(snapshot?.user?.name)}
                   </h1>
-                  <p className="text-xs text-muted-foreground">{capitalizedDate}</p>
+                  <p className="text-xs tabular-nums text-muted-foreground">{capitalizedDate}</p>
                 </div>
                 <p
                   className="text-[13px] text-muted-foreground leading-tight text-pretty break-words"

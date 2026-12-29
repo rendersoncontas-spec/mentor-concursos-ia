@@ -160,7 +160,7 @@ export function WidgetDesempenhoMateria({ snapshot, colSpan }: DashboardWidgetPr
                     </span>
                   ) : (
                     <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      <span className="font-semibold text-foreground">{formatPercentPtBr(accuracy)}</span>
+                      <span className="font-semibold tabular-nums text-foreground">{formatPercentPtBr(accuracy)}</span>
                       {" · "}
                       {disc.correctCount}/{answered}
                     </span>

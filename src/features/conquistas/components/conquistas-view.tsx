@@ -1062,14 +1062,14 @@ function ConquistasSummarySkeleton() {
       aria-hidden
       className="grid grid-cols-3 border-y border-border lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]"
     >
-      <div className="col-span-3 min-w-0 space-y-2 border-b border-border px-4 py-3 lg:col-span-1 lg:border-b-0 lg:border-r">
+      <div className="col-span-3 min-w-0 space-y-1.5 border-b border-border px-3 py-2.5 lg:col-span-1 lg:border-b-0 lg:border-r">
         <div className="h-4 w-32 animate-pulse rounded bg-muted motion-reduce:animate-none" />
         <div className="h-2 w-full animate-pulse rounded-full bg-muted motion-reduce:animate-none" />
       </div>
       {[0, 1, 2].map((index) => (
         <div
           key={index}
-          className={cn("space-y-2 px-4 py-3", index > 0 && "border-l border-border")}
+          className={cn("space-y-1.5 px-3 py-2.5", index > 0 && "border-l border-border")}
         >
           <div className="h-3 w-20 animate-pulse rounded bg-muted motion-reduce:animate-none" />
           <div className="h-5 w-10 animate-pulse rounded bg-muted motion-reduce:animate-none" />
@@ -1085,11 +1085,11 @@ function ConquistasCardsSkeleton() {
       <span className="sr-only">Carregando conquistas…</span>
       <div aria-hidden className="space-y-3">
         <div className="h-5 w-44 animate-pulse rounded bg-muted motion-reduce:animate-none" />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 min-[1600px]:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3 min-[1600px]:grid-cols-4">
           {[0, 1, 2, 3, 4, 5].map((index) => (
             <div
               key={index}
-              className="flex flex-col justify-between gap-2.5 rounded-lg border border-border bg-card p-3.5 sm:p-4"
+              className="flex flex-col justify-between gap-2 rounded-lg border border-border bg-card p-3"
             >
               <div className="flex items-center gap-3">
                 <div className="h-[92px] w-16 shrink-0 animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
@@ -1291,14 +1291,14 @@ export function ConquistasView({
   const showErrorCard = !hasFacts && loadError !== null
 
   return (
-    <div className="space-y-5 pb-8" aria-busy={isLoading}>
+    <div className="space-y-3.5" aria-busy={isLoading}>
       {/* Resumo — Fase E: o título está no cabeçalho fixo; aqui uma faixa de
           métricas (antes: H1 repetido + banner com 3 blocos coloridos).
           Métrica só com fatos na mão; carregando mostra skeleton no lugar. */}
       {isInitialLoading && <ConquistasSummarySkeleton />}
       {hasFacts && (
         <div className="grid grid-cols-3 border-y border-border lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
-          <div className="col-span-3 min-w-0 space-y-2 border-b border-border px-4 py-3 lg:col-span-1 lg:border-b-0 lg:border-r">
+          <div className="col-span-3 min-w-0 space-y-1.5 border-b border-border px-3 py-2.5 lg:col-span-1 lg:border-b-0 lg:border-r">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-xs text-muted-foreground">Progresso geral</span>
               <span className="text-sm font-semibold tabular-nums text-foreground">
@@ -1310,9 +1310,9 @@ export function ConquistasView({
             </div>
             <Progress value={overallPercentage} aria-label="Progresso geral das conquistas" />
           </div>
-          <Metric className="px-4 py-3" label="Conquistadas" value={unlockedCount} />
-          <Metric className="border-l border-border px-4 py-3" label="Em progresso" value={inProgressCount} />
-          <Metric className="border-l border-border px-4 py-3" label="Bloqueadas" value={lockedCount} tone="muted" />
+          <Metric className="px-3 py-2.5" label="Conquistadas" value={unlockedCount} />
+          <Metric className="border-l border-border px-3 py-2.5" label="Em progresso" value={inProgressCount} />
+          <Metric className="border-l border-border px-3 py-2.5" label="Bloqueadas" value={lockedCount} tone="muted" />
         </div>
       )}
 
@@ -1326,7 +1326,7 @@ export function ConquistasView({
           (0)"/"Bloqueadas (70)" durante carga ou falha) e desabilitados.
           No celular cada filtro tem toque mínimo de 40px; desktop igual. */}
       {!showErrorCard && (
-      <div className="flex flex-col items-stretch justify-between gap-3 md:flex-row md:items-center">
+      <div className="flex flex-col items-stretch justify-between gap-2 md:flex-row md:items-center">
         <div
           role="group"
           aria-label="Filtrar por situação"
@@ -1401,7 +1401,7 @@ export function ConquistasView({
       {showErrorCard && (
         <div
           role="alert"
-          className="flex flex-col items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-5 text-center"
+          className="flex flex-col items-center gap-2.5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-center"
         >
           <p className="text-sm font-medium text-destructive">{loadError}</p>
           <Button
@@ -1449,9 +1449,9 @@ export function ConquistasView({
       )}
 
       {hasFacts && categoriesWithItems.length > 0 && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {categoriesWithItems.map((cat) => (
-            <section key={cat.id} aria-label={cat.title} className="space-y-3">
+            <section key={cat.id} aria-label={cat.title} className="space-y-2.5">
               {/* Header da Categoria */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
                 <div className="space-y-0.5">
@@ -1482,7 +1482,7 @@ export function ConquistasView({
               </div>
 
               {/* Grid dos Cards de Conquista */}
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 min-[1600px]:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3 min-[1600px]:grid-cols-4">
                 {cat.items.map(({ def, unlocked, progressPct, progressLabel, progressText, unlockedAtText }) => {
                   const rarity = RARITY_LABELS[def.rarity]
                   const visualState = achievementVisualState(unlocked, progressPct)
@@ -1491,13 +1491,13 @@ export function ConquistasView({
                     <div
                       key={def.id}
                       className={cn(
-                        "rounded-lg border p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 relative",
+                        "rounded-lg border p-3 flex flex-col justify-between gap-2 relative",
                         getCardBackgroundClass(unlocked, progressPct),
                       )}
                     >
                       {/* Topo do Card: Ícone Semântico + Rarity Badge */}
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           {/* Medalha realista da raridade (92px, cabe no
                               celular) com o emblema próprio da conquista
                               no centro; bloqueada sem progresso em cinza com
@@ -1538,12 +1538,12 @@ export function ConquistasView({
                       </div>
 
                       {/* Descrição */}
-                      <p className="text-xs text-muted-foreground leading-relaxed">
+                      <p className="text-xs text-muted-foreground leading-snug">
                         {def.description}
                       </p>
 
                       {/* Barra de Progresso & Rótulo de Status */}
-                      <div className="space-y-1.5 border-t border-border pt-2.5">
+                      <div className="space-y-1.5 border-t border-border pt-2">
                         <div className="flex items-center justify-between gap-3 text-xs leading-tight">
                           <span
                             className={cn(

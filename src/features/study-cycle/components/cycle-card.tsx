@@ -51,9 +51,16 @@ export function CycleCard({
         {/* CABEÇALHO DO CARD */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-foreground truncate" title={cycle.name}>
-              {cycle.name}
-            </h3>
+            <button
+              type="button"
+              onClick={() => onSelect(cycle.id)}
+              aria-label={`Selecionar ciclo ${cycle.name}`}
+              className="block w-full rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:flex max-md:min-h-10 max-md:items-center"
+            >
+              <span className="block truncate text-sm font-semibold text-foreground" title={cycle.name}>
+                {cycle.name}
+              </span>
+            </button>
             {(cycle.contest_name || cycle.edital_name) && (
               <p
                 className="text-[11px] font-semibold text-muted-foreground truncate mt-0.5"
