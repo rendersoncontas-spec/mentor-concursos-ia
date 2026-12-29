@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useEffect, useMemo, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 
 import Image from "next/image"
 
@@ -52,7 +52,13 @@ import {
   type RankingMetric,
 } from "../lib/ranking-engine"
 
-import { PublicStudyProfileModal } from "./public-study-profile-modal"
+import dynamic from "next/dynamic"
+
+// Modal fora do bundle inicial da rota (28/12/2026): chunk sob demanda,
+// montado no primeiro clique num aluno.
+const loadPublicStudyProfileModal = () =>
+  import("./public-study-profile-modal").then((mod) => mod.PublicStudyProfileModal)
+const PublicStudyProfileModal = dynamic(loadPublicStudyProfileModal, { ssr: false })
 import { top1CountsLabel } from "@/features/ranking/lib/top1-counts-label"
 import {
   averageMultiplierLabel,
@@ -91,7 +97,7 @@ export interface RankingStudent {
 
 export type RankingPeriod = "today" | "this_week" | "last_week" | "this_month" | "general"
 
-interface GlobalRankingData {
+export interface GlobalRankingData {
   totalParticipants: number
   rankingTempo: RankingStudent[]
   rankingQuestions: RankingStudent[]
@@ -282,31 +288,56 @@ function ProgressBar({
 /* ─────────────────────────────────────────────────────────────────────────────
    VIEW PRINCIPAL DO RANKING
 ──────────────────────────────────────────────────────────────────────────────*/
-export function RankingView() {
+/** Dados da primeira carga, lidos no servidor pela página (mesmas actions). */
+export interface RankingInitialData {
+  data: GlobalRankingData
+  prevWeekData: GlobalRankingData | null
+  personal: RankingPersonalContext | null
+}
+
+export function RankingView({
+  initialData = null,
+}: {
+  initialData?: RankingInitialData | null
+}) {
   const [activeTab, setActiveTab] = useState<RankingMetric>("TEMPO")
   const [period, setPeriod] = useState<RankingPeriod>("this_week")
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialData)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [data, setData] = useState<GlobalRankingData | null>(null)
-  const [prevWeekData, setPrevWeekData] = useState<GlobalRankingData | null>(null)
-  const [personal, setPersonal] = useState<RankingPersonalContext | null>(null)
+  const [data, setData] = useState<GlobalRankingData | null>(initialData?.data ?? null)
+  const [prevWeekData, setPrevWeekData] = useState<GlobalRankingData | null>(
+    initialData?.prevWeekData ?? null,
+  )
+  const [personal, setPersonal] = useState<RankingPersonalContext | null>(
+    initialData?.personal ?? null,
+  )
   // Sem flag, sequência/recorde/meta apareciam como 0 antes de carregar
   // (e para sempre, se a busca falhasse). O estado separa carregando,
   // pronto e falha para a tela mostrar "—" honesto em vez de zero falso.
   const [personalStatus, setPersonalStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
+    initialData?.personal ? "ready" : "loading",
   )
+  // Com initialData a primeira carga já veio do servidor: o efeito abaixo
+  // pula só essa primeira rodada (trocar de período ou tentar de novo
+  // busca normalmente).
+  const skipInitialLoadRef = useRef(Boolean(initialData))
   const [selectedProfileStudent, setSelectedProfileStudent] = useState<RankingStudent | null>(null)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
+  const [profileModalMounted, setProfileModalMounted] = useState(false)
 
   const handleOpenProfile = (student: RankingStudent) => {
     if (!student?.id) return
     setSelectedProfileStudent(student)
+    setProfileModalMounted(true)
     setIsProfileModalOpen(true)
   }
 
   useEffect(() => {
+    if (skipInitialLoadRef.current && period === "this_week" && reloadKey === 0) {
+      skipInitialLoadRef.current = false
+      return
+    }
     let cancelled = false
 
     async function loadRanking() {
@@ -356,6 +387,7 @@ export function RankingView() {
 
   // Meta semanal + constância
   useEffect(() => {
+    if (initialData?.personal && reloadKey === 0) return
     let cancelled = false
     // "loading" é o estado inicial e volta no onRetry; setar aqui também
     // disparava set-state-in-effect sem mudar o que a tela mostra.
@@ -375,7 +407,7 @@ export function RankingView() {
     return () => {
       cancelled = true
     }
-  }, [reloadKey])
+  }, [reloadKey, initialData])
 
   const currentRanking = useMemo(() => {
     if (!data) return []
@@ -860,16 +892,18 @@ export function RankingView() {
       </div>
 
       {/* Modal de Perfil Público de Estudos */}
-      <PublicStudyProfileModal
-        open={isProfileModalOpen}
-        onOpenChange={setIsProfileModalOpen}
-        userId={selectedProfileStudent?.id ?? null}
-        initialName={
-          selectedProfileStudent ? cleanStudentName(selectedProfileStudent.name) : undefined
-        }
-        initialBgColor={selectedProfileStudent?.bgColor}
-        initialRank={selectedProfileStudent?.rank}
-      />
+      {(isProfileModalOpen || profileModalMounted) && (
+        <PublicStudyProfileModal
+          open={isProfileModalOpen}
+          onOpenChange={setIsProfileModalOpen}
+          userId={selectedProfileStudent?.id ?? null}
+          initialName={
+            selectedProfileStudent ? cleanStudentName(selectedProfileStudent.name) : undefined
+          }
+          initialBgColor={selectedProfileStudent?.bgColor}
+          initialRank={selectedProfileStudent?.rank}
+        />
+      )}
     </div>
   )
 }

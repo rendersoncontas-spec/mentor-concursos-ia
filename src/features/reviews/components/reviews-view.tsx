@@ -26,10 +26,25 @@ import {
   type ReviewItemView,
   type ReviewsOverview,
 } from "@/domain/reviews/models"
-import { AddToReviewModal } from "@/features/reviews/components/add-to-review-modal"
-import { ReviewSessionModal } from "@/features/reviews/components/review-session-modal"
 import { useReviewActionsRef } from "@/features/reviews/review-actions"
+import { useUrlFilters } from "@/hooks/use-url-filters"
 import { pluralWord } from "@/lib/plural"
+import { urlFilterValue } from "@/lib/url-filters"
+
+import dynamic from "next/dynamic"
+
+// Modais fora do bundle inicial da rota (28/12/2026): chunk sob demanda,
+// montados no primeiro clique e pré-carregados no hover/foco/toque.
+const loadReviewSessionModal = () =>
+  import("@/features/reviews/components/review-session-modal").then(
+    (mod) => mod.ReviewSessionModal,
+  )
+const ReviewSessionModal = dynamic(loadReviewSessionModal, { ssr: false })
+const loadAddToReviewModal = () =>
+  import("@/features/reviews/components/add-to-review-modal").then(
+    (mod) => mod.AddToReviewModal,
+  )
+const AddToReviewModal = dynamic(loadAddToReviewModal, { ssr: false })
 import { daysAgoKeyInSaoPaulo, formatStudyDateInSaoPaulo, todayKeyInSaoPaulo } from "@/lib/sao-paulo"
 
 /** Data/hora de vencimento em texto curto, no fuso do aluno. */
@@ -132,8 +147,19 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
   const reviewRef = useReviewActionsRef()
   const [overview, setOverview] = useState<ReviewsOverview>(initialOverview)
   const [sessionOpen, setSessionOpen] = useState(false)
+  const [sessionModalMounted, setSessionModalMounted] = useState(false)
   const [sessionItemId, setSessionItemId] = useState<string | null>(null)
+  const openSession = (itemId: string | null) => {
+    setSessionItemId(itemId)
+    setSessionModalMounted(true)
+    setSessionOpen(true)
+  }
   const [addOpen, setAddOpen] = useState(false)
+  const [addModalMounted, setAddModalMounted] = useState(false)
+  const openAdd = () => {
+    setAddModalMounted(true)
+    setAddOpen(true)
+  }
   const [isPending, startTransition] = useTransition()
   // G2.24: ao fechar a sessão, `refresh()` deixa o botão "Iniciar revisão"
   // desabilitado por um instante (isPending) e o foco que o diálogo devolve a
@@ -150,8 +176,26 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
     else summaryRef.current?.focus()
   }, [isPending, overview])
   // G2.1 FASE 2 — filtro de período client-side (apresentação; o cache e os
-  // dados canônicos não mudam). Sem persistência em URL nesta fase.
-  const [periodFilter, setPeriodFilter] = useState<ReviewPeriodFilter>("todas")
+  // dados canônicos não mudam). Desde 28/12/2026 ele mora na URL
+  // (?periodo=), como os filtros das outras telas: sem parâmetro, "todas";
+  // valor inválido cai em "todas".
+  const { searchParams, writeUrlFilters } = useUrlFilters()
+  const urlPeriodFilter = urlFilterValue(
+    searchParams,
+    "periodo",
+    "todas",
+    REVIEW_PERIOD_FILTERS.map((f) => f.id),
+  ) as ReviewPeriodFilter
+  const [periodFilter, setPeriodFilter] = useState<ReviewPeriodFilter>(urlPeriodFilter)
+  const urlSearch = searchParams.toString()
+  const [seenUrlSearch, setSeenUrlSearch] = useState(urlSearch)
+  if (urlSearch !== seenUrlSearch) {
+    setSeenUrlSearch(urlSearch)
+    if (urlPeriodFilter !== periodFilter) setPeriodFilter(urlPeriodFilter)
+  }
+  useEffect(() => {
+    writeUrlFilters({ periodo: periodFilter === "todas" ? null : periodFilter })
+  }, [writeUrlFilters, periodFilter])
   // A4 frente 3: janela por seção (fila/próximas/suspensas/arquivadas).
   const [visibleCounts, setVisibleCounts] = useState({
     due: REVIEW_PAGE_SIZE,
@@ -217,10 +261,10 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
                     não desabilitamos por falta de um dado que não conseguimos ler. */}
                 <Button
                   size="sm"
-                  onClick={() => {
-                    setSessionItemId(null)
-                    setSessionOpen(true)
-                  }}
+                  onClick={() => openSession(null)}
+                  onMouseEnter={() => void loadReviewSessionModal()}
+                  onFocus={() => void loadReviewSessionModal()}
+                  onTouchStart={() => void loadReviewSessionModal()}
                 >
                   <Play aria-hidden className="mr-1.5 h-3.5 w-3.5" fill="currentColor" />
                   {overview.hasActiveSession ? "Continuar revisão" : "Iniciar revisão"}
@@ -230,14 +274,16 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
           />
         </section>
 
-        <ReviewSessionModal
-          open={sessionOpen}
-          itemId={sessionItemId}
-          onOpenChange={(open) => {
-            setSessionOpen(open)
-            if (!open) void refresh()
-          }}
-        />
+        {(sessionOpen || sessionModalMounted) && (
+          <ReviewSessionModal
+            open={sessionOpen}
+            itemId={sessionItemId}
+            onOpenChange={(open) => {
+              setSessionOpen(open)
+              if (!open) void refresh()
+            }}
+          />
+        )}
       </div>
     )
   }
@@ -292,7 +338,14 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
             })}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openAdd}
+              onMouseEnter={() => void loadAddToReviewModal()}
+              onFocus={() => void loadAddToReviewModal()}
+              onTouchStart={() => void loadAddToReviewModal()}
+            >
               <Plus aria-hidden className="mr-1.5 h-3.5 w-3.5" />
               Adicionar tópico
             </Button>
@@ -300,10 +353,10 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
               ref={startButtonRef}
               size="sm"
               disabled={dueTotal === 0 || isPending}
-              onClick={() => {
-                setSessionItemId(null)
-                setSessionOpen(true)
-              }}
+              onClick={() => openSession(null)}
+              onMouseEnter={() => void loadReviewSessionModal()}
+              onFocus={() => void loadReviewSessionModal()}
+              onTouchStart={() => void loadReviewSessionModal()}
             >
               <Play aria-hidden className="mr-1.5 h-3.5 w-3.5" fill="currentColor" />
               {overview.hasActiveSession ? "Continuar revisão" : "Iniciar revisão"}
@@ -319,7 +372,7 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
           title="Para revisar agora"
           description="Atrasadas primeiro, depois as de hoje e as novas"
         />
-        {/* G2.1 FASE 2 — filtro por período (estado da página, sem URL). */}
+        {/* G2.1 FASE 2 — filtro por período (na URL desde 28/12/2026). */}
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar revisões por período">
           {REVIEW_PERIOD_FILTERS.map((f) => {
             const active = periodFilter === f.id
@@ -352,7 +405,14 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
               description={emptyQueueDescription(isFiltered, globallyEmpty, counts.upcoming)}
               action={
                 globallyEmpty ? (
-                  <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={openAdd}
+                    onMouseEnter={() => void loadAddToReviewModal()}
+                    onFocus={() => void loadAddToReviewModal()}
+                    onTouchStart={() => void loadAddToReviewModal()}
+                  >
                     Adicionar tópico
                   </Button>
                 ) : undefined
@@ -525,24 +585,28 @@ export function ReviewsView({ initialOverview }: { initialOverview: ReviewsOverv
         edital manualmente, e suspender ou arquivar o que não quiser revisar.
       </div>
 
-      <ReviewSessionModal
-        open={sessionOpen}
-        itemId={sessionItemId}
-        onOpenChange={(open) => {
-          setSessionOpen(open)
-          if (!open) {
-            returnFocusRef.current = true
-            void refresh()
-          }
-        }}
-      />
-      <AddToReviewModal
-        open={addOpen}
-        onOpenChange={(open) => {
-          setAddOpen(open)
-          if (!open) void refresh()
-        }}
-      />
+      {(sessionOpen || sessionModalMounted) && (
+        <ReviewSessionModal
+          open={sessionOpen}
+          itemId={sessionItemId}
+          onOpenChange={(open) => {
+            setSessionOpen(open)
+            if (!open) {
+              returnFocusRef.current = true
+              void refresh()
+            }
+          }}
+        />
+      )}
+      {(addOpen || addModalMounted) && (
+        <AddToReviewModal
+          open={addOpen}
+          onOpenChange={(open) => {
+            setAddOpen(open)
+            if (!open) void refresh()
+          }}
+        />
+      )}
     </div>
   )
 }

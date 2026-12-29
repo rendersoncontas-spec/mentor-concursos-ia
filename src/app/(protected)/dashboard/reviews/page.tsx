@@ -1,4 +1,6 @@
-import { redirect } from "next/navigation"
+import { Suspense } from "react"
+
+import { redirect } from "next/navigation" 
 
 import { RefreshCcw } from "lucide-react"
 
@@ -7,6 +9,8 @@ import { getReviewsOverview } from "@/application/review-engine/review.service"
 import { PageHeader } from "@/components/ui/page-header"
 import { ReviewsView } from "@/features/reviews/components/reviews-view"
 import { createClient } from "@/infrastructure/supabase/server"
+
+import ReviewsLoading from "./loading"
 
 export const metadata = {
   title: "Revisões",
@@ -32,7 +36,10 @@ export default async function ReviewsPage() {
       />
 
       <div className="flex-1 page-container py-5">
-        <ReviewsView initialOverview={overview} />
+        {/* Suspense: a tela lê o filtro de período da URL (useSearchParams). */}
+        <Suspense fallback={<ReviewsLoading />}>
+          <ReviewsView initialOverview={overview} />
+        </Suspense>
       </div>
     </div>
   )

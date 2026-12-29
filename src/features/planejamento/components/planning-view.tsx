@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState } from "react"
 
-import { useRouter } from "next/navigation"
+import dynamic from "next/dynamic"
+import { useRouter } from "next/navigation" 
 
 import {
   CalendarDays,
@@ -22,17 +23,27 @@ import { deactivateStudyPlanAction } from "@/application/study-plan/generate-stu
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { type CycleOverviewData } from "@/domain/study-plan/study-plan.types"
-import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
 
 import { DailyPlanningView } from "./daily-planning-view"
-import { PlanningGoalsProgressCard } from "./planning-goals-progress-card"
-import { PlanningWizardModal } from "./planning-wizard-modal"
+import { PlanningGoalsProgressCard } from "./planning-goals-progress-card" 
 import { StudyCalendarView } from "./study-calendar-view"
 import { WeeklyPlanningView } from "./weekly-planning-view"
 import { LEGACY_PLAN_NOTE } from "@/features/planejamento/lib/fase3a-numeros-honestos"
 import { usePlanningActionsRef } from "@/features/planejamento/planning-actions"
 import { isUuid } from "@/domain/study-session/study-input"
 import { handleTabListKeyDown } from "@/lib/a11y/tab-keyboard"
+
+// Modais grandes fora do bundle inicial da rota (28/12/2026): chunk sob
+// demanda, montados no primeiro clique e pré-carregados no hover/foco/
+// toque do botão que abre (mesmo padrão de Simulados/Edital).
+const loadPlanningWizardModal = () =>
+  import("./planning-wizard-modal").then((mod) => mod.PlanningWizardModal)
+const PlanningWizardModal = dynamic(loadPlanningWizardModal, { ssr: false })
+const loadStudyRegisterModal = () =>
+  import("@/features/study-session/components/study-register-modal").then(
+    (mod) => mod.StudyRegisterModal,
+  )
+const StudyRegisterModal = dynamic(loadStudyRegisterModal, { ssr: false })
 
 export interface StudyCycleBlock {
   id: string
@@ -130,7 +141,10 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
 
   // Modais
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false)
+  const [registerModalMounted, setRegisterModalMounted] = useState(false)
   const [isWizardModalOpen, setIsWizardModalOpen] = useState(initialOpenCreate)
+  // ?criar=1 já nasce aberto: monta de imediato; senão, só no 1º clique.
+  const [wizardModalMounted, setWizardModalMounted] = useState(initialOpenCreate)
   const [wizardTitle, setWizardTitle] = useState("Criar planejamento")
   const [wizardMode, setWizardMode] = useState<"create" | "edit">(
     initialOpenCreate ? "create" : "edit",
@@ -139,6 +153,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
   const openCreateWizard = () => {
     setWizardTitle("Criar planejamento")
     setWizardMode("create")
+    setWizardModalMounted(true)
     setIsWizardModalOpen(true)
   }
 
@@ -147,7 +162,13 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
     // nome, não "Editar planejamento".
     setWizardTitle("Replanejar")
     setWizardMode("edit")
+    setWizardModalMounted(true)
     setIsWizardModalOpen(true)
+  }
+
+  const openRegisterModal = () => {
+    setRegisterModalMounted(true)
+    setIsRegisterModalOpen(true)
   }
 
 
@@ -304,7 +325,12 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
             title="Nenhum planejamento criado"
             description="O assistente monta a distribuição semanal a partir do seu perfil, escala de trabalho e carga horária. Leva cerca de 2 minutos, e tudo pode ser ajustado depois."
             action={
-              <Button onClick={openCreateWizard}>
+              <Button
+                onClick={openCreateWizard}
+                onMouseEnter={() => void loadPlanningWizardModal()}
+                onFocus={() => void loadPlanningWizardModal()}
+                onTouchStart={() => void loadPlanningWizardModal()}
+              >
                 Criar planejamento
               </Button>
             }
@@ -312,16 +338,18 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
         </div>
 
         {/* Modal Assistente 4 Passos Criar Planejamento */}
-        <PlanningWizardModal
-          open={isWizardModalOpen}
-          onOpenChange={setIsWizardModalOpen}
-          mode="create"
-          modalTitle={wizardTitle}
-          onComplete={() => {
-            setHasPlanning(true)
-            router.refresh()
-          }}
-        />
+        {(isWizardModalOpen || wizardModalMounted) && (
+          <PlanningWizardModal
+            open={isWizardModalOpen}
+            onOpenChange={setIsWizardModalOpen}
+            mode="create"
+            modalTitle={wizardTitle}
+            onComplete={() => {
+              setHasPlanning(true)
+              router.refresh()
+            }}
+          />
+        )}
       </div>
     )
   }
@@ -462,6 +490,9 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
 
               <Button
                 onClick={openEditWizard}
+                onMouseEnter={() => void loadPlanningWizardModal()}
+                onFocus={() => void loadPlanningWizardModal()}
+                onTouchStart={() => void loadPlanningWizardModal()}
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Replanejar
@@ -507,7 +538,7 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
           blocks={blocks}
           onStartSession={(id) => {
             setActiveBlockId(id)
-            setIsRegisterModalOpen(true)
+            openRegisterModal()
           }}
         />
       )}
@@ -681,7 +712,10 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
                               </button>
 
                               <button
-                                onClick={() => setIsRegisterModalOpen(true)}
+                                onClick={openRegisterModal}
+                                onMouseEnter={() => void loadStudyRegisterModal()}
+                                onFocus={() => void loadStudyRegisterModal()}
+                                onTouchStart={() => void loadStudyRegisterModal()}
                                 className="flex items-center gap-1 font-medium text-foreground hover:text-primary transition-colors"
                               >
                                 <PlusCircle className="h-3.5 w-3.5 text-primary" />
@@ -760,21 +794,25 @@ export function PlanningView({ initialData, initialOpenCreate = false }: Plannin
       </div>
 
       {/* Modal Registrar Estudo Manual */}
-      <StudyRegisterModal open={isRegisterModalOpen} onOpenChange={setIsRegisterModalOpen} />
+      {(isRegisterModalOpen || registerModalMounted) && (
+        <StudyRegisterModal open={isRegisterModalOpen} onOpenChange={setIsRegisterModalOpen} />
+      )}
 
       {/* Modal Assistente 4 Passos Editar Planejamento */}
-      <PlanningWizardModal
-        open={isWizardModalOpen}
-        onOpenChange={setIsWizardModalOpen}
-        mode={wizardMode}
-        modalTitle={wizardTitle}
-        initialBlocks={wizardMode === "edit" ? blocks : undefined}
-        onComplete={() => {
-          setHasPlanning(true)
-          setIsManualCreation(false)
-          router.refresh()
-        }}
-      />
+      {(isWizardModalOpen || wizardModalMounted) && (
+        <PlanningWizardModal
+          open={isWizardModalOpen}
+          onOpenChange={setIsWizardModalOpen}
+          mode={wizardMode}
+          modalTitle={wizardTitle}
+          initialBlocks={wizardMode === "edit" ? blocks : undefined}
+          onComplete={() => {
+            setHasPlanning(true)
+            setIsManualCreation(false)
+            router.refresh()
+          }}
+        />
+      )}
     </div>
   )
 }

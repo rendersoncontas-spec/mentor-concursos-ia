@@ -27,8 +27,11 @@ describe("sidebar compacta única", () => {
   it("sem modo recolhido, auto-colapso nem preferência salva", () => {
     assert.doesNotMatch(sidebar, /collapsed/i)
     assert.doesNotMatch(sidebar, /localStorage/)
-    assert.doesNotMatch(sidebar, /matchMedia/)
     assert.doesNotMatch(sidebar, /innerWidth/)
+    // 28/12/2026: matchMedia voltou só para acessibilidade (drawer fechado
+    // no celular fica inert/fora do foco) — não muda largura nem layout.
+    assert.ok(sidebar.includes('matchMedia("(max-width: 767px)")'))
+    assert.match(sidebar, /inert=\{drawerClosed\}/)
   })
 
   it("ícone de 18px e rótulo sempre visíveis, sem corte lateral", () => {

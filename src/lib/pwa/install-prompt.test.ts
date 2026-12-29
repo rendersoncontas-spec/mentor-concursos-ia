@@ -254,13 +254,17 @@ describe("UX-PWA-01 — menu da conta, modal, manifest e preservação", () => {
   it("item fica logo após 'Editais cadastrados' e antes do bloco mobile/'Sair'; demais itens intactos", () => {
     const editais = header.indexOf("Editais cadastrados")
     const item = header.indexOf("<InstallAppMenuItem")
-    const tema = header.indexOf("Opções mobile: Tema e Ajuda")
+    const tema = header.indexOf("Opção mobile: Tema")
     const sair = header.indexOf("Opção 5: Sair")
     assert.ok(editais > 0 && item > editais && item < tema && tema < sair)
-    for (const t of ["Minha conta", "Minha assinatura", "Pedir um edital", "Editais cadastrados", "Alternar tema", "Ajuda e suporte", "Sair"]) {
+    for (const t of ["Minha conta", "Minha assinatura", "Editais cadastrados", "Alternar tema", "Sair"]) {
       assert.ok(header.includes(t), t)
     }
-    assert.equal((header.match(/role="menuitem"/g) ?? []).length, 7, "itens existentes não mudaram")
+    // 28/12/2026 (header honesto): "Pedir um edital" (sucesso sem enviar
+    // nada) e "Ajuda e suporte" (só toast) saíram do menu.
+    assert.equal(header.includes("Solicitação de edital enviada"), false)
+    assert.equal(header.includes("Ajuda e suporte"), false)
+    assert.equal((header.match(/role="menuitem"/g) ?? []).length, 5, "itens do menu após a limpeza")
   })
 
   it("item: texto 'Instalar aplicativo', ícone do lucide, role menuitem, fecha o menu; instalado → 'Aplicativo instalado'", () => {

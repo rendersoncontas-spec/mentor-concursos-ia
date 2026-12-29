@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
 
 import { env } from "@/config/env"
-import { isProtectedPath } from "@/domain/auth/protected-routes"
+import { decideProxyAccess } from "@/domain/auth/proxy-access"
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -33,45 +33,44 @@ export async function updateSession(request: NextRequest) {
     },
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // getClaims() valida o JWT localmente (chave assimetrica ECC do projeto,
+  // conferida no painel em 28/12/2026) em vez de chamar a rede como o
+  // getUser() fazia em toda requisicao, inclusive prefetches e Server
+  // Actions. O refresh da sessao continua acontecendo aqui: quando o token
+  // esta perto de expirar, o client renova e o setAll acima propaga os
+  // cookies novos na supabaseResponse, como antes.
+  const { data } = await supabase.auth.getClaims()
 
   const pathname = request.nextUrl.pathname
 
-  const isAuthRoute =
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/register") ||
-    pathname.startsWith("/forgot-password")
+  // Decisao pura e testada em src/domain/auth/proxy-access.ts, sobre a
+  // lista canonica de src/domain/auth/protected-routes.ts - evita que uma
+  // rota nova em src/app/(protected)/ fique acessivel sem sessao por falta
+  // de entrada na lista (bug real encontrado no QA funcional de 2026-09).
+  const decision = decideProxyAccess({
+    pathname,
+    claims: data?.claims ?? null,
+    nowSeconds: Math.floor(Date.now() / 1000),
+  })
 
-  const isAdminRoute = pathname.startsWith("/admin")
-
-  // Lista canonica em src/domain/auth/protected-routes.ts (testada em
-  // protected-routes.test.ts) - evita que uma rota nova em
-  // src/app/(protected)/ fique acessivel sem sessao por falta de entrada
-  // aqui (bug real encontrado no QA funcional de 2026-09: /assinatura,
-  // /ciclos, /disciplines, /doacao, /edital, /pedidos-editais e /study-plan
-  // ficaram de fora da lista antiga por um tempo).
-  const isProtectedRoute = isProtectedPath(pathname)
-
-  if (isProtectedRoute && !user) {
+  if (decision.action === "redirect-login") {
     const redirectUrl = request.nextUrl.clone()
     redirectUrl.pathname = "/login"
     redirectUrl.searchParams.set("redirectedFrom", pathname)
     return NextResponse.redirect(redirectUrl)
   }
 
-  if (user && isAuthRoute) {
+  if (decision.action === "redirect-dashboard") {
     const redirectUrl = request.nextUrl.clone()
     redirectUrl.pathname = "/dashboard"
     return NextResponse.redirect(redirectUrl)
   }
 
-  if (user && isAdminRoute) {
+  if (decision.action === "check-admin-role") {
     const { data: roleRow } = await supabase
       .from("user_roles")
       .select("role")
-      .eq("user_id", user.id)
+      .eq("user_id", decision.userId)
       .maybeSingle()
 
     const role = roleRow?.role

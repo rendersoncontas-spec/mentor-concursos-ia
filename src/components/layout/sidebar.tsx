@@ -1,6 +1,6 @@
 "use client"
 
-import type { MouseEventHandler } from "react"
+import { useEffect, useState, type MouseEventHandler } from "react" 
 
 import Image from "next/image"
 import Link from "next/link"
@@ -55,6 +55,18 @@ interface AppSidebarProps {
 
 export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarProps) {
   const pathname = usePathname()
+  // Drawer fechado no celular sai da ordem de foco e da árvore de
+  // acessibilidade (inert + aria-hidden); no desktop a sidebar é fixa e
+  // nunca fica inerte. A largura é lida do ambiente, sem mudar o layout.
+  const [isMobile, setIsMobile] = useState(false)
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)")
+    const update = () => setIsMobile(query.matches)
+    update()
+    query.addEventListener("change", update)
+    return () => query.removeEventListener("change", update)
+  }, [])
+  const drawerClosed = isMobile && !isOpen
 
   const navGroups: { label: string; items: NavItem[] }[] = [
     {
@@ -114,7 +126,9 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
 
   return (
     <aside
-      className={cn(
+      inert={drawerClosed}
+      aria-hidden={drawerClosed || undefined}
+      className={cn( 
         "relative flex h-dvh w-[var(--sidebar-width)] max-w-[85vw] shrink-0 flex-col overflow-x-hidden border-r border-border bg-[hsl(var(--sidebar-background))] transition-transform duration-200 ease-out",
         // Mobile/tablet: drawer fixo com overlay. Desktop: estático.
         // A largura é a mesma nos dois — nada de 280px no drawer.

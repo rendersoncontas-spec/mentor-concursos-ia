@@ -116,7 +116,9 @@ describe("Fase F — Estatísticas", () => {
   it("a página entrega os dados iniciais e a tela não repete a carga no mount", () => {
     const page = readSource("src/app/(protected)/estatisticas/page.tsx")
     const view = readSource("src/features/statistics/components/statistics-center-view.tsx")
-    assert.ok(page.includes("getStatisticsCenterAction()"))
+    // Janela inicial: a página pede só o recorte que a tela usa ao abrir
+    // (90 dias + semana atual); período maior busca o completo sob demanda.
+    assert.ok(page.includes('getStatisticsCenterAction("initial")'))
     assert.ok(page.includes("<StatisticsCenterView initialData={initialData} />"))
     assert.ok(view.includes("if (hasInitialData) return"))
   })

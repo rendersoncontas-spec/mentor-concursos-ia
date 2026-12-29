@@ -285,7 +285,9 @@ export function StudyHeaderControl() {
                   aria-disabled={isStarting}
                   aria-busy={isStarting || isLoadingTarget}
                   className={cn(
-                    "h-7 w-7 shrink-0 rounded-lg",
+                    // Piso de toque no celular: 40px (o h-7/w-7 é o visual
+                    // do desktop; min-h/min-w da base + explícito aqui).
+                    "h-7 w-7 max-md:min-h-10 max-md:min-w-10 shrink-0 rounded-lg", 
                     effectiveId || isStarting || isLoadingTarget
                       ? "bg-primary text-primary-foreground hover:bg-primary/90"
                       : "bg-muted text-muted-foreground hover:bg-muted/80",
@@ -350,7 +352,7 @@ export function StudyHeaderControl() {
                       size="icon"
                       variant="ghost"
                       onClick={pauseSession}
-                      className="h-7 w-7 text-amber-500 hover:text-amber-600 hover:bg-amber-500/10"
+                      className="h-7 w-7 max-md:min-h-10 max-md:min-w-10 text-amber-500 hover:text-amber-600 hover:bg-amber-500/10" 
                       aria-label="Pausar estudo"
                     >
                       <Pause className="h-4 w-4" />
@@ -360,7 +362,7 @@ export function StudyHeaderControl() {
                       size="icon"
                       variant="ghost"
                       onClick={resumeSession}
-                      className="h-7 w-7 text-emerald-500 hover:text-emerald-600 hover:bg-emerald-500/10"
+                      className="h-7 w-7 max-md:min-h-10 max-md:min-w-10 text-emerald-500 hover:text-emerald-600 hover:bg-emerald-500/10" 
                       aria-label="Continuar estudo"
                     >
                       <Play className="h-4 w-4" />
@@ -395,7 +397,7 @@ export function StudyHeaderControl() {
                     size="icon"
                     variant="ghost"
                     onClick={handleSave}
-                    className="h-7 w-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400"
+                    className="h-7 w-7 max-md:min-h-10 max-md:min-w-10 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400" 
                     aria-label="Salvar estudo"
                   >
                     <Save className="h-4 w-4" />

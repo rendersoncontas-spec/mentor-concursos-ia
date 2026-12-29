@@ -5,6 +5,7 @@ import type { NextConfig } from "next"
 import { withSentryConfig } from "@sentry/nextjs"
 
 import { LEGACY_ROUTE_REDIRECTS } from "./src/config/legacy-routes"
+import { ROUTER_CACHE_STALE_TIMES } from "./src/config/router-cache"
 import { securityHeaders } from "./src/config/security-headers"
 
 /**
@@ -26,6 +27,13 @@ const nextConfig: NextConfig = {
   // a raiz do projeto no PC e na Vercel.
   turbopack: {
     root: path.resolve(process.cwd()),
+  },
+  // Router Cache: página dinâmica reusada por 30s ao ir e voltar entre
+  // telas (política e justificativa em src/config/router-cache.ts).
+  // Registrar estudo/simulado/revisão revalida via Server Action, o que
+  // limpa este cache — número novo nunca fica preso atrás dos 30s.
+  experimental: {
+    staleTimes: ROUTER_CACHE_STALE_TIMES,
   },
   // Fase G.1: rotas antigas do Dashboard substituídas por /estatisticas
   // (ver src/config/legacy-routes.ts).

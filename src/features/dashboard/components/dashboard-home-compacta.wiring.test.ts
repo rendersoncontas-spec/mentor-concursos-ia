@@ -53,8 +53,14 @@ describe("home compacta — calendário enxuto sem perder toque", () => {
     assert.match(catalog, /grid grid-cols-7 gap-x-0\.5 gap-y-px/)
   })
 
-  it("tempo e percentual dividem a linha no cartão largo", () => {
-    assert.match(catalog, /sm:flex-row sm:gap-1/)
+  it("célula mostra só o tempo do dia, sem percentual", () => {
+    // Pedido do Renderson (28/12/2026): "não precisa mostrar %" na célula
+    // do calendário — fica o tempo (ex.: 5h18m) e a cor indica intensidade.
+    const calendario = read(
+      "src/features/dashboard/components/dashboard-widget-calendario.tsx",
+    )
+    assert.doesNotMatch(calendario, /goalPct|goalPercentUncapped|formatPercentPtBr/)
+    assert.match(calendario, /formatDurationMinutes\(mins\)/)
   })
 
   it("navegação de mês mantém 40px no toque", () => {

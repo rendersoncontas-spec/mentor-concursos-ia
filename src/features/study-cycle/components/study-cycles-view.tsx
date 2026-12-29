@@ -27,10 +27,23 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { PageHeader } from "@/components/ui/page-header"
 import type { CycleOverview } from "@/domain/study-cycle/study-cycle.types"
 import { ActiveCyclePanel } from "@/features/study-cycle/components/active-cycle-panel"
-import { CreateCycleModal } from "@/features/study-cycle/components/create-cycle-modal"
 import { CycleCard } from "@/features/study-cycle/components/cycle-card"
-import { EditCycleModal } from "@/features/study-cycle/components/edit-cycle-modal"
 import { cn } from "@/lib/utils"
+
+import dynamic from "next/dynamic"
+
+// Modais fora do bundle inicial da rota (28/12/2026): chunk sob demanda,
+// montados no primeiro clique e pré-carregados no hover/foco/toque.
+const loadCreateCycleModal = () =>
+  import("@/features/study-cycle/components/create-cycle-modal").then(
+    (mod) => mod.CreateCycleModal,
+  )
+const CreateCycleModal = dynamic(loadCreateCycleModal, { ssr: false })
+const loadEditCycleModal = () =>
+  import("@/features/study-cycle/components/edit-cycle-modal").then(
+    (mod) => mod.EditCycleModal,
+  )
+const EditCycleModal = dynamic(loadEditCycleModal, { ssr: false })
 
 interface DisciplineOption {
   id: string
@@ -74,7 +87,13 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
   const [activeCycle, setActiveCycle] = useState<CycleOverview | null>(initialData?.activeCycle ?? null)
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [createModalMounted, setCreateModalMounted] = useState(false)
+  const openCreateModal = () => {
+    setCreateModalMounted(true)
+    setIsCreateModalOpen(true)
+  }
   const [editingOverview, setEditingOverview] = useState<CycleOverview | null>(null)
+  const [editModalMounted, setEditModalMounted] = useState(false)
   const [availableDisciplines, setAvailableDisciplines] = useState<DisciplineOption[]>(
     initialData?.disciplines ?? [],
   )
@@ -268,7 +287,13 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
             >
               <RefreshCcw aria-hidden className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
             </Button>
-            <Button size="sm" onClick={() => setIsCreateModalOpen(true)}>
+            <Button
+              size="sm"
+              onClick={openCreateModal}
+              onMouseEnter={() => void loadCreateCycleModal()}
+              onFocus={() => void loadCreateCycleModal()}
+              onTouchStart={() => void loadCreateCycleModal()}
+            >
               <Plus aria-hidden className="h-4 w-4" />
               Criar ciclo
             </Button>
@@ -360,7 +385,13 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                     title="Nenhum ciclo cadastrado"
                     description="Crie um ciclo para organizar suas matérias em uma sequência rotativa, sem prender disciplinas a dias fixos."
                     action={
-                      <Button onClick={() => setIsCreateModalOpen(true)} size="sm">
+                      <Button
+                        onClick={openCreateModal}
+                        onMouseEnter={() => void loadCreateCycleModal()}
+                        onFocus={() => void loadCreateCycleModal()}
+                        onTouchStart={() => void loadCreateCycleModal()}
+                        size="sm"
+                      >
                         <Plus className="h-4 w-4" />
                         Criar primeiro ciclo
                       </Button>
@@ -378,6 +409,8 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                     cycles.length === 2 && "sm:grid-cols-2",
                     cycles.length > 2 && "sm:grid-cols-2 lg:grid-cols-3",
                   )}
+                  onMouseEnter={() => void loadEditCycleModal()}
+                  onTouchStart={() => void loadEditCycleModal()}
                 >
                   {cycles.slice(0, visibleCycleCount).map((overview) => (
                     <CycleCard
@@ -387,7 +420,10 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
                       onPause={handlePause}
                       onDelete={(id) => setDeleteConfirmId(id)}
                       onSelect={(id) => setSelectedCycleId(id)}
-                      onEdit={(ov) => setEditingOverview(ov)}
+                      onEdit={(ov) => {
+                        setEditModalMounted(true)
+                        setEditingOverview(ov)
+                      }}
                     />
                   ))}
                 </div>
@@ -415,23 +451,27 @@ export function StudyCyclesView({ initialData }: { initialData?: StudyCyclesInit
       </div>
 
       {/* MODAL DE CRIAÇÃO */}
-      <CreateCycleModal
-        open={isCreateModalOpen}
-        onOpenChange={setIsCreateModalOpen}
-        availableDisciplines={availableDisciplines}
-        onComplete={reloadWithDisciplines}
-      />
+      {(isCreateModalOpen || createModalMounted) && (
+        <CreateCycleModal
+          open={isCreateModalOpen}
+          onOpenChange={setIsCreateModalOpen}
+          availableDisciplines={availableDisciplines}
+          onComplete={reloadWithDisciplines}
+        />
+      )}
 
       {/* MODAL DE EDIÇÃO */}
-      <EditCycleModal
-        open={Boolean(editingOverview)}
-        onOpenChange={(open) => {
-          if (!open) setEditingOverview(null)
-        }}
-        overview={editingOverview}
-        availableDisciplines={availableDisciplines}
-        onComplete={reloadWithDisciplines}
-      />
+      {(Boolean(editingOverview) || editModalMounted) && (
+        <EditCycleModal
+          open={Boolean(editingOverview)}
+          onOpenChange={(open) => {
+            if (!open) setEditingOverview(null)
+          }}
+          overview={editingOverview}
+          availableDisciplines={availableDisciplines}
+          onComplete={reloadWithDisciplines}
+        />
+      )}
 
       {/* DIÁLOGO DE CONFIRMAÇÃO DE EXCLUSÃO */}
       <Dialog

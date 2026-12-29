@@ -70,21 +70,11 @@ describe("Fase 2 frente A — widgets pelo colSpan, não pela janela", () => {
     // A4 frente toque ampliou os quadradinhos da Constância no celular
     // (h-7 e h-8 w-8) e o sm: só devolve o tamanho denso original
     // (sm:h-5, sm:h-6 sm:w-6) — redução, nunca aumento pela janela.
-    // Home compacta: no calendário largo (colSpan >= 2) tempo e % dividem
-    // a linha a partir de sm (sm:flex-row/sm:gap-1, separador max-sm:hidden)
-    // — layout do conteúdo, sem aumentar padding/fonte/alvo pela janela;
-    // a célula só cai abaixo de 40px a partir de md (ver teste do calendário).
-    // Qualquer outro sm: no catálogo quebra aqui.
+    // 28/12/2026: a célula do calendário perdeu o % (pedido do Renderson),
+    // e com ele os sm:flex-row/sm:gap-1/max-sm:hidden que dividiam a linha
+    // entre tempo e percentual. Qualquer outro sm: no catálogo quebra aqui.
     const smTokens = catalog.match(/sm:[\w-]+/g) ?? []
-    assert.deepEqual([...smTokens].sort(), [
-      "sm:flex-row",
-      "sm:gap-1",
-      "sm:h-5",
-      "sm:h-6",
-      "sm:hidden",
-      "sm:w-6",
-    ])
-    assert.ok(catalog.includes('isWideCalendar ? "sm:flex-row sm:gap-1"'))
+    assert.deepEqual([...smTokens].sort(), ["sm:h-5", "sm:h-6", "sm:w-6"])
     assert.doesNotMatch(catalog, /sm:(p-|px-|py-|text-)/)
     assert.ok(catalog.includes("colSpan === 1"))
     assert.ok(catalog.includes("colSpan === 2"))

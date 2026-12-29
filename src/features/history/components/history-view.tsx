@@ -19,8 +19,11 @@ import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import { unpackHistoryList } from "@/application/study-history/history-list-payload"
-import { Button } from "@/components/ui/button"
+import {
+  unpackHistoryList,
+  type HistoryListPayload,
+} from "@/application/study-history/history-list-payload"
+import { Button } from "@/components/ui/button" 
 import { clampCount, combineQuestionTotals, formatPercentOrDash, sessionMinutes, sessionQuestionTotals, sumSessionMinutes } from "@/application/study-analytics/metrics"
 import { Metric, MetricStrip } from "@/components/ui/metric"
 import {
@@ -40,11 +43,11 @@ import {
   HISTORY_VISIBLE_SESSIONS_STEP,
   selectVisibleDayGroups,
 } from "@/features/history/lib/visible-day-groups"
-import { ManageImportsModal } from "@/features/importacao/components/manage-imports-modal"
-import { originDisplayName } from "@/features/importacao/lib/origin"
-import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
+import { originDisplayName } from "@/features/importacao/lib/origin" 
 import { useHistoryActions } from "@/features/history/history-actions"
+import { useUrlFilters } from "@/hooks/use-url-filters"
 import { handleTabListKeyDown } from "@/lib/a11y/tab-keyboard"
+import { urlFilterDate, urlFilterValue, type UrlParamReader } from "@/lib/url-filters"
 import { pluralize, pluralWord } from "@/lib/plural"
 import {
   STUDY_SESSION_OFFLINE_RESOLVED_EVENT,
@@ -73,13 +76,25 @@ import {
 // sempre que a página Histórico carregava, mesmo que o usuário nunca abrisse
 // o modal de importação. Com next/dynamic, esse JS fica num chunk separado,
 // fora do bundle principal desta página.
-const ImportHistoryModal = dynamic(
-  () =>
-    import("@/features/importacao/components/import-history-modal").then(
-      (mod) => mod.ImportHistoryModal,
-    ),
-  { ssr: false },
-)
+const loadImportHistoryModal = () =>
+  import("@/features/importacao/components/import-history-modal").then(
+    (mod) => mod.ImportHistoryModal,
+  )
+const ImportHistoryModal = dynamic(loadImportHistoryModal, { ssr: false })
+
+// Idem para os outros modais grandes da rota (28/12/2026): chunk sob
+// demanda, montados no primeiro clique e pré-carregados no hover/foco/
+// toque do botão que abre. Sem montar, o chunk nem é baixado.
+const loadStudyRegisterModal = () =>
+  import("@/features/study-session/components/study-register-modal").then(
+    (mod) => mod.StudyRegisterModal,
+  )
+const StudyRegisterModal = dynamic(loadStudyRegisterModal, { ssr: false })
+const loadManageImportsModal = () =>
+  import("@/features/importacao/components/manage-imports-modal").then(
+    (mod) => mod.ManageImportsModal,
+  )
+const ManageImportsModal = dynamic(loadManageImportsModal, { ssr: false })
 
 type HistorySession = StudyHistory & {
   disciplines?: {
@@ -155,6 +170,38 @@ const TECHNIQUES = [
   { value: "PERSONALIZADO", label: "Personalizado" },
 ]
 
+/**
+ * Filtros na URL (28/12/2026): inicio/fim/materia/origem/tipo/tecnica/
+ * tempo/foco. Sem parâmetro = sem filtro (comportamento de sempre);
+ * valor inválido cai para sem filtro. O parâmetro `import` (lote de
+ * importação) é outro contexto e é preservado na escrita.
+ */
+function filtersFromUrl(params: UrlParamReader): Filters {
+  return {
+    dateStart: urlFilterDate(params, "inicio"),
+    dateEnd: urlFilterDate(params, "fim"),
+    disciplineId: urlFilterValue(params, "materia", ""),
+    origin: urlFilterValue(params, "origem", ""),
+    studyType: urlFilterValue(params, "tipo", "", STUDY_TYPES.map((t) => t.value)),
+    technique: urlFilterValue(params, "tecnica", "", TECHNIQUES.map((t) => t.value)),
+    timeRange: urlFilterValue(params, "tempo", "", ["0-30", "30-60", "60-120", "120+"]),
+    focusRange: urlFilterValue(params, "foco", "", ["0-49", "50-69", "70-89", "90-100"]),
+  }
+}
+
+/** Mês do calendário na URL (`mes=AAAA-MM`), ou o mês atual se inválido. */
+function calendarMonthFromUrl(params: UrlParamReader): { year: number; month: number } {
+  const now = new Date()
+  const fallback = { year: now.getFullYear(), month: now.getMonth() + 1 }
+  const raw = params.get("mes")?.trim() ?? ""
+  const match = /^(\d{4})-(\d{2})$/.exec(raw)
+  if (!match) return fallback
+  const year = Number(match[1])
+  const month = Number(match[2])
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return fallback
+  return { year, month }
+}
+
 /** Data YYYY-MM-DD do estudo no fuso oficial (America/Sao_Paulo). */
 function getStudyDate(session: HistorySession): string {
   return getDayInSaoPaulo(session.started_at)
@@ -221,7 +268,12 @@ function countActiveFilters(f: Filters): number {
   return count
 }
 
-export function HistoryView() {
+export function HistoryView({
+  initialData = null,
+}: {
+  /** Payload enxuto lido no servidor pela página (mesma action da tela). */
+  initialData?: HistoryListPayload | null
+}) {
   // G2.23: Server Actions pela fronteira (padrão = as reais); ref para manter
   // os callbacks estáveis (mesmas dependências de antes).
   const actions = useHistoryActions()
@@ -235,12 +287,23 @@ export function HistoryView() {
   const listTabId = `${tabsId}-aba-lista`
   const calendarTabId = `${tabsId}-aba-calendario`
   const viewPanelId = `${tabsId}-painel`
-  const [sessions, setSessions] = useState<HistorySession[]>([])
-  const [loading, setLoading] = useState(true)
+  const [sessions, setSessions] = useState<HistorySession[]>(() =>
+    initialData ? (unpackHistoryList(initialData) as HistorySession[]) : [],
+  )
+  const [loading, setLoading] = useState(!initialData)
   const [queryError, setQueryError] = useState(false)
-  const [viewMode, setViewMode] = useState<"list" | "calendar">("list")
-  const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear())
-  const [calendarMonth, setCalendarMonth] = useState(() => new Date().getMonth() + 1)
+  // Filtros/visão na URL (28/12/2026): a tela nasce no contexto do link;
+  // sem parâmetro, lista no mês atual, como sempre.
+  const { searchParams, writeUrlFilters } = useUrlFilters()
+  const urlViewMode: "list" | "calendar" =
+    urlFilterValue(searchParams, "visao", "lista", ["lista", "calendario"]) === "calendario"
+      ? "calendar"
+      : "list" 
+  const urlCalendar = calendarMonthFromUrl(searchParams)
+  const urlFilters = filtersFromUrl(searchParams)
+  const [viewMode, setViewMode] = useState<"list" | "calendar">(urlViewMode)
+  const [calendarYear, setCalendarYear] = useState(urlCalendar.year)
+  const [calendarMonth, setCalendarMonth] = useState(urlCalendar.month)
   const [monthlySessions, setMonthlySessions] = useState<HistorySession[]>([])
   const [loadingMonthly, setLoadingMonthly] = useState(false)
   // G2.24: a falha do calendário é um ESTADO (não só um toast): o painel mostra o
@@ -252,6 +315,11 @@ export function HistoryView() {
   )
   const monthlyRequests = useRef(createRequestTracker())
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
+  const [registerModalMounted, setRegisterModalMounted] = useState(false)
+  const openRegisterModal = () => {
+    setRegisterModalMounted(true)
+    setIsRegisterOpen(true)
+  }
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [isDeletingSession, setIsDeletingSession] = useState(false)
   // Trava síncrona contra clique duplo: o estado acima só desabilita o botão
@@ -259,14 +327,61 @@ export function HistoryView() {
   // duas vezes (a segunda cairia em "sessão não encontrada").
   const deletingSessionRef = useRef(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
+  const [importModalMounted, setImportModalMounted] = useState(false)
+  const openImportModal = () => {
+    setImportModalMounted(true)
+    setIsImportOpen(true)
+  }
   const [isManageOpen, setIsManageOpen] = useState(false)
+  const [manageModalMounted, setManageModalMounted] = useState(false)
+  const openManageModal = () => {
+    setManageModalMounted(true)
+    setIsManageOpen(true)
+  }
   const [importFilterId, setImportFilterId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null
     return new URLSearchParams(window.location.search).get("import")
   })
   const [editingSession, setEditingSession] = useState<HistorySession | null>(null)
   const [showFilters, setShowFilters] = useState(false)
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [filters, setFilters] = useState<Filters>(urlFilters)
+  // Voltar/avançar muda a URL sem remontar: filtro/visão acompanham
+  // (padrão "valor da renderização anterior"). A escrita da própria tela
+  // também passa aqui, com os mesmos valores.
+  const urlSearch = searchParams.toString()
+  const [seenUrlSearch, setSeenUrlSearch] = useState(urlSearch)
+  if (urlSearch !== seenUrlSearch) {
+    setSeenUrlSearch(urlSearch)
+    if (urlViewMode !== viewMode) setViewMode(urlViewMode)
+    // Sem `mes` na URL, o mês navegado na sessão não é resetado.
+    if (searchParams.get("mes")) {
+      if (urlCalendar.year !== calendarYear) setCalendarYear(urlCalendar.year)
+      if (urlCalendar.month !== calendarMonth) setCalendarMonth(urlCalendar.month)
+    }
+    if (JSON.stringify(urlFilters) !== JSON.stringify(filters)) setFilters(urlFilters)
+  }
+  // Estado → URL, sem navegar nem refazer leitura. Padrão sai da URL;
+  // `import` e demais parâmetros alheios são preservados na escrita.
+  useEffect(() => {
+    const now = new Date()
+    const isCurrentMonth =
+      calendarYear === now.getFullYear() && calendarMonth === now.getMonth() + 1
+    writeUrlFilters({
+      visao: viewMode === "calendar" ? "calendario" : null,
+      mes:
+        viewMode === "calendar" && !isCurrentMonth
+          ? `${calendarYear}-${String(calendarMonth).padStart(2, "0")}`
+          : null,
+      inicio: filters.dateStart || null,
+      fim: filters.dateEnd || null,
+      materia: filters.disciplineId || null,
+      origem: filters.origin || null,
+      tipo: filters.studyType || null,
+      tecnica: filters.technique || null,
+      tempo: filters.timeRange || null,
+      foco: filters.focusRange || null,
+    })
+  }, [writeUrlFilters, viewMode, calendarYear, calendarMonth, filters])
   const filterPanelRef = useRef<HTMLDivElement>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
 
@@ -441,7 +556,14 @@ export function HistoryView() {
     }
   }, [])
 
+  // Com initialData a lista já veio do servidor; refresh explícito e
+  // eventos de sessão salva continuam atualizando normalmente.
+  const skipInitialLoadRef = useRef(Boolean(initialData))
   useEffect(() => {
+    if (skipInitialLoadRef.current) {
+      skipInitialLoadRef.current = false
+      return
+    }
     const timer = setTimeout(() => {
       void loadHistory()
     }, 0)
@@ -688,7 +810,7 @@ export function HistoryView() {
       return
     }
     setEditingSession(full as unknown as HistorySession)
-    setIsRegisterOpen(true)
+    openRegisterModal()
   }
 
   const handleModalClose = (open: boolean) => {
@@ -810,8 +932,11 @@ export function HistoryView() {
               <TooltipTrigger asChild>
                 <Button
                   variant="outline"
-                  onClick={() => setIsImportOpen(true)}
-                  aria-label="Importar histórico"
+                  onClick={openImportModal}
+                  onMouseEnter={() => void loadImportHistoryModal()}
+                  onFocus={() => void loadImportHistoryModal()}
+                  onTouchStart={() => void loadImportHistoryModal()}
+                  aria-label="Importar histórico" 
                   className="gap-2 max-sm:px-3"
                 >
                   <Upload aria-hidden className="h-4 w-4" />
@@ -827,7 +952,10 @@ export function HistoryView() {
           {/* Ações administrativas menos frequentes: hierarquia mais discreta (ghost) */}
           <Button
             variant="ghost"
-            onClick={() => setIsManageOpen(true)}
+            onClick={openManageModal}
+            onMouseEnter={() => void loadManageImportsModal()}
+            onFocus={() => void loadManageImportsModal()}
+            onTouchStart={() => void loadManageImportsModal()}
             aria-label="Gerenciar importações"
             title="Gerenciar importações"
             className="text-muted-foreground hover:text-foreground gap-2 max-sm:px-3"
@@ -1022,7 +1150,12 @@ export function HistoryView() {
               </div>
             )}
           </div>
-          <Button onClick={() => setIsRegisterOpen(true)}>
+          <Button
+            onClick={openRegisterModal}
+            onMouseEnter={() => void loadStudyRegisterModal()}
+            onFocus={() => void loadStudyRegisterModal()}
+            onTouchStart={() => void loadStudyRegisterModal()}
+          >
             Adicionar estudo
           </Button>
         </div>
@@ -1182,14 +1315,20 @@ export function HistoryView() {
                 <div className="flex items-center gap-2 pt-2">
                   <Button
                     size="sm"
-                    onClick={() => setIsRegisterOpen(true)}
+                    onClick={openRegisterModal}
+                    onMouseEnter={() => void loadStudyRegisterModal()}
+                    onFocus={() => void loadStudyRegisterModal()}
+                    onTouchStart={() => void loadStudyRegisterModal()}
                   >
                     Adicionar estudo
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setIsImportOpen(true)}
+                    onClick={openImportModal}
+                    onMouseEnter={() => void loadImportHistoryModal()}
+                    onFocus={() => void loadImportHistoryModal()}
+                    onTouchStart={() => void loadImportHistoryModal()}
                   >
                     Importar histórico
                   </Button>
@@ -1359,29 +1498,35 @@ export function HistoryView() {
         })()}
       </div>
 
-      <StudyRegisterModal
-        open={isRegisterOpen}
-        onOpenChange={handleModalClose}
-        mode={editingSession ? "edit" : "create"}
-        {...(editingSession ? { sessionToEdit: editingSession } : {})}
-      />
+      {(isRegisterOpen || registerModalMounted) && (
+        <StudyRegisterModal
+          open={isRegisterOpen}
+          onOpenChange={handleModalClose}
+          mode={editingSession ? "edit" : "create"}
+          {...(editingSession ? { sessionToEdit: editingSession } : {})}
+        />
+      )}
 
-      <ImportHistoryModal
-        open={isImportOpen}
-        onOpenChange={setIsImportOpen}
-        onImported={() => {
-          void loadHistory()
-        }}
-      />
+      {(isImportOpen || importModalMounted) && (
+        <ImportHistoryModal
+          open={isImportOpen}
+          onOpenChange={setIsImportOpen}
+          onImported={() => {
+            void loadHistory()
+          }}
+        />
+      )}
 
-      <ManageImportsModal
-        open={isManageOpen}
-        onOpenChange={setIsManageOpen}
-        onChanged={() => {
-          void loadHistory()
-        }}
-        onImportClick={() => setIsImportOpen(true)}
-      />
+      {(isManageOpen || manageModalMounted) && (
+        <ManageImportsModal
+          open={isManageOpen}
+          onOpenChange={setIsManageOpen}
+          onChanged={() => {
+            void loadHistory()
+          }}
+          onImportClick={openImportModal}
+        />
+      )}
 
       <Dialog
         open={pendingDeleteId !== null}

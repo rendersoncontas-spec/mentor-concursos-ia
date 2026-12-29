@@ -204,6 +204,12 @@ describe("Fase F.1 — refresh duplicado e medição", () => {
     assert.equal(proxy.includes("getUser"), false)
     assert.equal(proxy.includes("cookies"), false)
     const auth = read("src/infrastructure/supabase/proxy.ts")
-    assert.ok(auth.includes("await supabase.auth.getUser()"), "autenticação do proxy inalterada")
+    // 28/12/2026: getUser() (rede) virou getClaims() (validação local do
+    // JWT, chave assimétrica ECC conferida no painel). A garantia que este
+    // teste trava agora é a nova: claims locais + decisão pura testada em
+    // proxy-access.test.ts, sem voltar à chamada de rede no proxy.
+    assert.ok(auth.includes("await supabase.auth.getClaims()"), "proxy valida claims localmente")
+    assert.equal(auth.includes("auth.getUser()"), false, "proxy não chama getUser() (rede)")
+    assert.ok(auth.includes("decideProxyAccess"), "decisão de acesso pura e testada")
   })
 })

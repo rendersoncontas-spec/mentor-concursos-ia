@@ -54,6 +54,7 @@ import {
   weekStartKeyOf,
 } from "@/application/study-analytics/engine/stats-engine"
 import { type StatisticsCenterPayload } from "@/application/study-analytics/statistics-center.action"
+import { rangeNeedsFullHistory } from "@/application/study-analytics/statistics-window"
 import { formatPercentOrDash } from "@/application/study-analytics/metrics"
 import { Button } from "@/components/ui/button"
 import { Metric, MetricStrip } from "@/components/ui/metric"
@@ -74,7 +75,9 @@ import {
   qualifyWindowTotalLabel,
 } from "@/features/statistics/lib/statistics-export"
 import { disciplineTrendLabel } from "@/features/statistics/lib/statistics-trend-labels"
+import { useUrlFilters } from "@/hooks/use-url-filters"
 import { pluralize, pluralWord } from "@/lib/plural"
+import { urlFilterDate, urlFilterValue } from "@/lib/url-filters"
 import { useStatisticsActionsRef } from "@/features/statistics/statistics-actions"
 
 import {
@@ -100,6 +103,7 @@ import {
   typeLabel,
   type RangeId,
 } from "./statistics-center-format"
+import { StatisticsTimelineSection } from "./statistics-timeline-section"
 import {
   BestTimeOfDaySection,
   ComparisonsTable,
@@ -159,38 +163,150 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
   // nesta aba — a Server Action revalida /estatisticas), os dados novos chegam
   // como um NOVO `initialData`; antes eram ignorados depois da montagem.
   // Padrão "valor da renderização anterior" do React (sem efeito).
+  // Janela inicial: o payload pode vir recortado (90 dias + semana atual).
+  // `fullLoaded` marca que o histórico completo já foi buscado sob demanda;
+  // um novo initialData recortado desfaz essa marca (o efeito abaixo busca
+  // de novo se o período atual precisar do histórico inteiro).
+  const [fullLoaded, setFullLoaded] = useState(false)
+  const [loadingFull, setLoadingFull] = useState(false)
   const [seenInitialData, setSeenInitialData] = useState(initialData)
   if (initialData && initialData !== seenInitialData) {
     setSeenInitialData(initialData)
     setPayload(initialData.payload)
+    setFullLoaded(false)
     setError(null)
     setLastRefresh(new Date(initialData.loadedAt))
   }
 
   // ── Filtros ───────────────────────────────────────────────────────────────
-  const [range, setRange] = useState<RangeId>("90")
-  const [customStart, setCustomStart] = useState("")
-  const [customEnd, setCustomEnd] = useState("")
-  const [disciplineId, setDisciplineId] = useState<string>("all")
-  const [studyType, setStudyType] = useState<string>("all")
+  // Filtros na URL (28/12/2026): periodo/inicio/fim/materia/tipo. Sem
+  // parâmetro, os padrões de sempre (90 dias, todas, todos); valor
+  // inválido cai no padrão. Voltar/recarregar preserva o contexto.
+  const { searchParams, writeUrlFilters } = useUrlFilters()
+  const urlRange = urlFilterValue(searchParams, "periodo", "90", RANGES.map((r) => r.id)) as RangeId
+  const urlCustomStart = urlRange === "custom" ? urlFilterDate(searchParams, "inicio") : ""
+  const urlCustomEnd = urlRange === "custom" ? urlFilterDate(searchParams, "fim") : ""
+  const urlDisciplineId = urlFilterValue(searchParams, "materia", "all")
+  const urlStudyType = urlFilterValue(searchParams, "tipo", "all")
+  const [range, setRange] = useState<RangeId>(urlRange)
+  const [customStart, setCustomStart] = useState(urlCustomStart)
+  const [customEnd, setCustomEnd] = useState(urlCustomEnd)
+  // Datas personalizadas APLICADAS aos cálculos. Diferem do que está nos
+  // inputs só enquanto o histórico completo está a caminho: aplicar antes
+  // mostraria número parcial (só a janela) com cara de total do período.
+  const [appliedCustom, setAppliedCustom] = useState({ start: urlCustomStart, end: urlCustomEnd })
+  const [disciplineId, setDisciplineId] = useState<string>(urlDisciplineId)
+  const [studyType, setStudyType] = useState<string>(urlStudyType)
+  // Voltar/avançar do navegador muda a URL sem remontar a tela: o filtro
+  // acompanha (padrão "valor da renderização anterior", sem efeito). A
+  // escrita da própria tela também passa aqui, mas com os mesmos valores.
+  const urlSearch = searchParams.toString()
+  const [seenUrlSearch, setSeenUrlSearch] = useState(urlSearch)
+  if (urlSearch !== seenUrlSearch) {
+    setSeenUrlSearch(urlSearch)
+    if (urlRange !== range) setRange(urlRange)
+    // Datas só sincronizam no período personalizado: sair dele limpa a URL,
+    // mas não apaga as datas digitadas se o aluno voltar ao personalizado.
+    if (urlRange === "custom") {
+      if (urlCustomStart !== customStart) setCustomStart(urlCustomStart)
+      if (urlCustomEnd !== customEnd) setCustomEnd(urlCustomEnd)
+      if (urlCustomStart !== appliedCustom.start || urlCustomEnd !== appliedCustom.end) {
+        setAppliedCustom({ start: urlCustomStart, end: urlCustomEnd })
+      }
+    }
+    if (urlDisciplineId !== disciplineId) setDisciplineId(urlDisciplineId)
+    if (urlStudyType !== studyType) setStudyType(urlStudyType)
+  }
+  // Estado → URL (sem navegar nem refazer leitura no servidor). Filtro no
+  // padrão sai da URL; datas só vão quando personalizadas e aplicadas.
+  useEffect(() => {
+    writeUrlFilters({
+      periodo: range === "90" ? null : range,
+      inicio: range === "custom" ? appliedCustom.start || null : null,
+      fim: range === "custom" ? appliedCustom.end || null : null,
+      materia: disciplineId === "all" ? null : disciplineId,
+      tipo: studyType === "all" ? null : studyType,
+    })
+  }, [writeUrlFilters, range, appliedCustom, disciplineId, studyType])
 
   // Com dados do servidor, usa o mesmo "agora" do servidor para o HTML do
   // servidor e o do navegador serem idênticos (sem divergência de hidratação).
   const [now] = useState(() => (initialData ? new Date(initialData.loadedAt) : new Date()))
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true)
-    const { data, error: err } = await statisticsRef.current.getStatisticsCenterAction()
-    if (err) {
-      setError(err)
-      if (!silent) toast.error(err)
-    } else if (data) {
-      setPayload(data)
-      setError(null)
-      setLastRefresh(new Date())
+  // Busca no escopo pedido. Devolve se deu certo, para quem troca de
+  // período só aplicar a troca depois que o histórico completo chegou —
+  // número parcial nunca aparece com cara de total.
+  const loadScope = useCallback(
+    async (scope: "initial" | "full", silent = false): Promise<boolean> => {
+      if (!silent) setLoading(true)
+      const { data, error: err } = await statisticsRef.current.getStatisticsCenterAction(scope)
+      if (err) {
+        setError(err)
+        if (!silent) toast.error(err)
+      } else if (data) {
+        setPayload(data)
+        if (scope === "full") setFullLoaded(true)
+        setError(null)
+        setLastRefresh(new Date())
+      }
+      if (!silent) setLoading(false)
+      return !err && Boolean(data)
+    },
+    [statisticsRef],
+  )
+
+  const load = useCallback(
+    async (silent = false) => {
+      // Atualizar mantém o escopo que a tela está usando: quem já pediu o
+      // histórico completo não volta para a janela no refresh.
+      const scope =
+        fullLoaded || rangeNeedsFullHistory(payload?.window, range, appliedCustom.start, appliedCustom.end)
+          ? "full"
+          : "initial"
+      await loadScope(scope, silent)
+    },
+    [loadScope, fullLoaded, payload?.window, range, appliedCustom],
+  )
+
+  const loadFullHistory = useCallback(async (): Promise<boolean> => {
+    setLoadingFull(true)
+    try {
+      return await loadScope("full", true)
+    } finally {
+      setLoadingFull(false)
     }
-    if (!silent) setLoading(false)
-  }, [statisticsRef])
+  }, [loadScope])
+
+  const changeRange = useCallback(
+    async (next: RangeId) => {
+      if (
+        !fullLoaded &&
+        rangeNeedsFullHistory(payload?.window, next, appliedCustom.start, appliedCustom.end)
+      ) {
+        const ok = await loadFullHistory()
+        if (!ok) return // mantém o período atual, com os números dele
+      }
+      setRange(next)
+    },
+    [fullLoaded, payload?.window, appliedCustom, loadFullHistory],
+  )
+
+  const changeCustom = useCallback(
+    async (start: string, end: string) => {
+      setCustomStart(start)
+      setCustomEnd(end)
+      if (!start || !end) {
+        setAppliedCustom({ start: "", end: "" })
+        return
+      }
+      if (!fullLoaded && rangeNeedsFullHistory(payload?.window, "custom", start, end)) {
+        const ok = await loadFullHistory()
+        if (!ok) return // datas digitadas ficam, período aplicado não muda
+      }
+      setAppliedCustom({ start, end })
+    },
+    [fullLoaded, payload?.window, loadFullHistory],
+  )
 
   const hasInitialData = Boolean(initialData)
   useEffect(() => {
@@ -200,6 +316,20 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
     }, 0)
     return () => window.clearTimeout(timer)
   }, [load, hasInitialData])
+
+  // Um novo payload recortado pode chegar (revalidação da página) com um
+  // período maior já selecionado: busca o histórico completo para os
+  // números daquele período continuarem sendo os do período inteiro.
+  const needsFullNow =
+    !fullLoaded &&
+    rangeNeedsFullHistory(payload?.window, range, appliedCustom.start, appliedCustom.end)
+  useEffect(() => {
+    if (!needsFullNow) return
+    const timer = window.setTimeout(() => {
+      void loadFullHistory()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [needsFullNow, loadFullHistory])
 
   // ── Filtros derivados ─────────────────────────────────────────────────────
   const days = rangeDays(range, customStart, customEnd)
@@ -222,8 +352,8 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
   const rangeKeys = useMemo(() => {
     if (isAllRange) return allSessionKeys
     const today = todayKey(now, TIMEZONE)
-    if (range === "custom" && customStart && customEnd) {
-      return keysBetween(customStart, customEnd)
+    if (range === "custom" && appliedCustom.start && appliedCustom.end) {
+      return keysBetween(appliedCustom.start, appliedCustom.end)
     }
     const keys: string[] = []
     for (let i = days - 1; i >= 0; i--) {
@@ -231,12 +361,17 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
       if (k) keys.push(k)
     }
     return keys
-  }, [range, customStart, customEnd, days, now, isAllRange, allSessionKeys])
+  }, [range, appliedCustom, days, now, isAllRange, allSessionKeys])
 
   const registry = useMemo(() => {
     const m = new Map<string, { id: string; name: string; area: string | null }>()
     ;(payload?.disciplines ?? []).forEach((d) => {
       if (d.id) m.set(d.id, d)
+    })
+    // Agregado do histórico inteiro: disciplina só estudada fora da janela
+    // inicial continua com nome/área certos nos rótulos.
+    ;(payload?.sessionDisciplines ?? []).forEach((d) => {
+      if (d.id && !m.has(d.id)) m.set(d.id, d)
     })
     ;(payload?.sessions ?? []).forEach((s) => {
       if (s.disciplineId && !m.has(s.disciplineId)) {
@@ -248,7 +383,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
       }
     })
     return m
-  }, [payload?.disciplines, payload?.sessions])
+  }, [payload?.disciplines, payload?.sessionDisciplines, payload?.sessions])
 
   // G2.13: os ids do payload já estão na identidade canônica; um filtro que
   // chegue com id de alias é resolvido para a canônica antes de filtrar.
@@ -273,6 +408,29 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
     () => filterAttempts(payload?.attempts ?? [], rangeKeys, effectiveDisciplineId, studyType, TIMEZONE, isAllRange),
     [payload, rangeKeys, effectiveDisciplineId, studyType, isAllRange],
   )
+  // Gráficos por matéria têm período próprio (Semana/Mês/Ano/Total): as
+  // sessões entram com os filtros de disciplina/tipo da tela, sem o filtro
+  // de período dela. Período do gráfico antes da janela inicial busca o
+  // histórico completo sob demanda (ensureFullHistory).
+  const timelineSessions = useMemo(
+    () =>
+      (payload?.sessions ?? []).filter((s) => {
+        if (effectiveDisciplineId !== "all" && s.disciplineId !== effectiveDisciplineId) return false
+        if (studyType !== "all" && s.studyType !== studyType) return false
+        return true
+      }),
+    [payload?.sessions, effectiveDisciplineId, studyType],
+  )
+  const timelineDisciplineNames = useMemo(() => {
+    const names = new Map<string, string>()
+    registry.forEach((discipline) => names.set(discipline.id, discipline.name))
+    return names
+  }, [registry])
+  const payloadWindow = payload?.window
+  const ensureFullHistory = useCallback(async (): Promise<boolean> => {
+    if (fullLoaded || !payloadWindow || payloadWindow.complete) return true
+    return loadFullHistory()
+  }, [fullLoaded, payloadWindow, loadFullHistory])
   // G2.13: simulados por disciplina (mesmo cálculo da tela de Simulados).
   const simuladosUnavailable = Boolean(payload) && payload?.simulados === null
   const simuladoByDiscipline = useMemo(
@@ -506,6 +664,12 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
   const allSessions = useMemo(() => payload?.sessions ?? [], [payload?.sessions])
   const disciplineOptions = useMemo(() => {
     const byId = new Map<string, string>()
+    // Agregado do histórico inteiro primeiro (mesma primeira ocorrência que
+    // a varredura das sessões fazia), para a janela inicial não encolher
+    // as opções do filtro.
+    ;(payload?.sessionDisciplines ?? []).forEach((d) => {
+      if (d.id && !byId.has(d.id)) byId.set(d.id, d.name)
+    })
     allSessions.forEach((s) => {
       if (s.disciplineId && !byId.has(s.disciplineId))
         byId.set(s.disciplineId, s.disciplineName ?? s.disciplineId)
@@ -516,16 +680,19 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
     return [...byId.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name))
-  }, [allSessions, payload?.disciplines])
+  }, [allSessions, payload?.disciplines, payload?.sessionDisciplines])
+  const sessionStudyTypes = payload?.sessionStudyTypes
   const typeOptions = useMemo(() => {
+    if (sessionStudyTypes) return sessionStudyTypes
     const names = new Set<string>()
     allSessions.forEach((s) => {
       if (s.studyType) names.add(s.studyType)
     })
     return [...names].sort()
-  }, [allSessions])
+  }, [allSessions, sessionStudyTypes])
 
-  const hasAnyData = allSessions.length > 0 || filteredSessions.length > 0
+  const hasAnyData =
+    (payload?.totalSessions ?? allSessions.length) > 0 || filteredSessions.length > 0
 
   // ── Export ────────────────────────────────────────────────────────────────
   // Fase A1: período/filtros verdadeiros no cabeçalho e no nome do arquivo,
@@ -827,7 +994,8 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => setRange(r.id)}
+                  onClick={() => void changeRange(r.id)}
+                  disabled={loadingFull}
                   aria-pressed={range === r.id}
                   className={`whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     range === r.id
@@ -848,7 +1016,7 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
                 value={customStart}
                 max={customEnd || undefined}
                 aria-label="Data inicial"
-                onChange={(e) => setCustomStart(e.target.value)}
+                onChange={(e) => void changeCustom(e.target.value, customEnd)}
                 className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground"
               />
               <input
@@ -922,6 +1090,12 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
           </Button>
         </div>
       </div>
+
+      {loadingFull && (
+        <p role="status" className="text-xs text-muted-foreground">
+          Carregando histórico completo…
+        </p>
+      )}
 
       {truncationWarnings.length > 0 && (
         <div
@@ -1150,6 +1324,19 @@ export function StatisticsCenterView({ initialData }: { initialData?: Statistics
         data={chartData}
         rangeDays={effectiveDays}
         empty={filteredSessions.length === 0}
+      />
+
+      {/* ===================== GRÁFICOS POR MATÉRIA ===================== */}
+      <StatisticsTimelineSection
+        sessions={timelineSessions}
+        disciplineNames={timelineDisciplineNames}
+        weekStartDay={weekStartDay}
+        now={now}
+        windowStartKey={
+          payload?.window && !payload.window.complete ? payload.window.startKey : null
+        }
+        loadingFull={loadingFull}
+        ensureFullHistory={ensureFullHistory}
       />
 
       {/* ===================== HEATMAP ===================== */}

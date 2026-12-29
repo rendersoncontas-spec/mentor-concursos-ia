@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react" 
 
 import {
   AlertTriangle,
@@ -58,13 +58,26 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { PageHeader } from "@/components/ui/page-header"
 import { Badge } from "@/components/ui/badge"
+import { useUrlFilters } from "@/hooks/use-url-filters"
 import { pluralize, pluralWord } from "@/lib/plural"
+import {
+  urlFilterPositiveInt,
+  urlFilterValue,
+  urlFilterValueOrNull,
+} from "@/lib/url-filters"
 import { todayKeyInSaoPaulo } from "@/lib/sao-paulo"
 import { cn } from "@/lib/utils"
 
+import dynamic from "next/dynamic"
+
 import { useSimuladosActions } from "../simulados-actions"
-import { SimuladoRecordModal } from "./simulado-record-modal"
 import { StudyPerformanceSection } from "./study-performance-section"
+
+// Modal grande fora do bundle inicial da rota: chunk sob demanda,
+// montado no primeiro clique e pré-carregado no hover/foco do botão.
+const loadSimuladoRecordModal = () =>
+  import("./simulado-record-modal").then((mod) => mod.SimuladoRecordModal)
+const SimuladoRecordModal = dynamic(loadSimuladoRecordModal, { ssr: false })
 
 const PERIOD_OPTIONS: { label: string; days: number | null }[] = [
   { label: "Todo período", days: null },
@@ -186,31 +199,103 @@ const BAND_FILTER_OPTIONS = (Object.keys(PERFORMANCE_BANDS) as (keyof typeof PER
   label: PERFORMANCE_BANDS[b].label,
 }))
 
-export function SimuladosView() {
+/** Registros da primeira carga, lidos no servidor pela página. */
+export interface SimuladosInitialData {
+  records: SimuladoRecord[]
+  identity: DisciplineIdentitySnapshot
+}
+
+export function SimuladosView({
+  initialData = null,
+}: {
+  initialData?: SimuladosInitialData | null
+}) {
   const actions = useSimuladosActions()
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialData)
   // G2.21: falha na leitura ≠ "nenhum simulado". Sem isso, um erro de rede
   // mostrava o estado vazio ("Nenhum simulado registrado") como se fosse real.
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [records, setRecords] = useState<SimuladoRecord[]>([])
+  const [records, setRecords] = useState<SimuladoRecord[]>(initialData?.records ?? [])
   // G2.12: identidade canônica das matérias (aliases do catálogo + nome
   // pessoal). Só as análises usam; lista e edição mostram o que foi gravado.
-  const [identity, setIdentity] = useState<DisciplineIdentitySnapshot>(EMPTY_DISCIPLINE_IDENTITY)
+  const [identity, setIdentity] = useState<DisciplineIdentitySnapshot>(
+    initialData?.identity ?? EMPTY_DISCIPLINE_IDENTITY,
+  )
   const [modalOpen, setModalOpen] = useState(false)
+  const [modalMounted, setModalMounted] = useState(false)
   const [editing, setEditing] = useState<SimuladoRecord | null>(null)
   const [quickTemplate, setQuickTemplate] = useState<SimuladoQuickTemplate | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [daysFilter, setDaysFilter] = useState<number | null>(null)
-  const [examFilter, setExamFilter] = useState<string | null>(null)
-  const [roleFilter, setRoleFilter] = useState<string | null>(null)
-  const [sourceFilter, setSourceFilter] = useState<string | null>(null)
-  const [disciplineFilter, setDisciplineFilter] = useState<string | null>(null)
-  const [bandFilter, setBandFilter] = useState<string | null>(null)
+  // Filtros na URL (28/12/2026): dias/concurso/cargo/fonte/materia/
+  // desempenho. Sem parâmetro = sem filtro, como sempre; valor inválido
+  // (dias fora das opções, faixa inexistente) cai para sem filtro.
+  const { searchParams, writeUrlFilters } = useUrlFilters()
+  const urlDaysFilter = urlFilterPositiveInt(
+    searchParams,
+    "dias",
+    PERIOD_OPTIONS.map((o) => o.days).filter((d): d is number => d !== null),
+  )
+  const urlExamFilter = urlFilterValueOrNull(searchParams, "concurso")
+  const urlRoleFilter = urlFilterValueOrNull(searchParams, "cargo")
+  const urlSourceFilter = urlFilterValueOrNull(searchParams, "fonte")
+  const urlDisciplineFilter = urlFilterValueOrNull(searchParams, "materia")
+  const urlBandFilter = urlFilterValueOrNull(
+    searchParams,
+    "desempenho",
+    BAND_FILTER_OPTIONS.map((o) => o.value),
+  )
+  const [daysFilter, setDaysFilter] = useState<number | null>(urlDaysFilter)
+  const [examFilter, setExamFilter] = useState<string | null>(urlExamFilter)
+  const [roleFilter, setRoleFilter] = useState<string | null>(urlRoleFilter)
+  const [sourceFilter, setSourceFilter] = useState<string | null>(urlSourceFilter)
+  const [disciplineFilter, setDisciplineFilter] = useState<string | null>(urlDisciplineFilter)
+  const [bandFilter, setBandFilter] = useState<string | null>(urlBandFilter)
   const [detail, setDetail] = useState<SimuladoRecord | null>(null)
   // Métrica do gráfico de evolução. O toggle só aparece quando algum
   // simulado filtrado tem peso ≠ 1 ou máxima/corte; sem isso a tela é a
   // mesma de sempre (acertos %).
-  const [evolutionMetric, setEvolutionMetric] = useState<EvolutionMetric>("accuracy")
+  const urlEvolutionMetric: EvolutionMetric =
+    urlFilterValue(searchParams, "metrica", "acertos", ["acertos", "ponderada"]) === "ponderada"
+      ? "weighted"
+      : "accuracy"
+  const [evolutionMetric, setEvolutionMetric] = useState<EvolutionMetric>(urlEvolutionMetric)
+  // Voltar/avançar muda a URL sem remontar: os filtros acompanham (padrão
+  // "valor da renderização anterior"). A escrita da própria tela também
+  // passa aqui, com os mesmos valores.
+  const urlSearch = searchParams.toString()
+  const [seenUrlSearch, setSeenUrlSearch] = useState(urlSearch)
+  if (urlSearch !== seenUrlSearch) {
+    setSeenUrlSearch(urlSearch)
+    if (urlDaysFilter !== daysFilter) setDaysFilter(urlDaysFilter)
+    if (urlExamFilter !== examFilter) setExamFilter(urlExamFilter)
+    if (urlRoleFilter !== roleFilter) setRoleFilter(urlRoleFilter)
+    if (urlSourceFilter !== sourceFilter) setSourceFilter(urlSourceFilter)
+    if (urlDisciplineFilter !== disciplineFilter) setDisciplineFilter(urlDisciplineFilter)
+    if (urlBandFilter !== bandFilter) setBandFilter(urlBandFilter)
+    if (urlEvolutionMetric !== evolutionMetric) setEvolutionMetric(urlEvolutionMetric)
+  }
+  // Estado → URL, sem navegar nem refazer leitura. Sem filtro = sem
+  // parâmetro (URL limpa abre a tela como sempre).
+  useEffect(() => {
+    writeUrlFilters({
+      dias: daysFilter === null ? null : String(daysFilter),
+      concurso: examFilter,
+      cargo: roleFilter,
+      fonte: sourceFilter,
+      materia: disciplineFilter,
+      desempenho: bandFilter,
+      metrica: evolutionMetric === "weighted" ? "ponderada" : null,
+    })
+  }, [
+    writeUrlFilters,
+    daysFilter,
+    examFilter,
+    roleFilter,
+    sourceFilter,
+    disciplineFilter,
+    bandFilter,
+    evolutionMetric,
+  ])
   // G2.11: avisa a seção Estudo × desempenho para recalcular depois de
   // registrar, editar ou excluir um simulado.
   const [analysisVersion, setAnalysisVersion] = useState(0)
@@ -253,7 +338,12 @@ export function SimuladosView() {
     return fetchData()
   }, [fetchData])
 
+  const skipInitialLoadRef = useRef(Boolean(initialData))
   useEffect(() => {
+    if (skipInitialLoadRef.current) {
+      skipInitialLoadRef.current = false
+      return
+    }
     void fetchData()
   }, [fetchData])
 
@@ -463,7 +553,13 @@ export function SimuladosView() {
             >
               <Timer aria-hidden className="h-4 w-4" /> Lançar em 30s
             </Button>
-            <Button size="sm" onClick={openRegister}>
+            <Button
+              size="sm"
+              onClick={openRegister}
+              onMouseEnter={() => void loadSimuladoRecordModal()}
+              onFocus={() => void loadSimuladoRecordModal()}
+              onTouchStart={() => void loadSimuladoRecordModal()}
+            >
               <Plus aria-hidden className="h-4 w-4" /> Registrar simulado
             </Button>
           </div>
@@ -823,14 +919,19 @@ export function SimuladosView() {
           )}
         </div>
 
-        {/* MODAIS */}
-        <SimuladoRecordModal
-          open={modalOpen}
-          onOpenChange={setModalOpen}
-          editing={editing}
-          template={quickTemplate}
-          onSaved={loadData}
-        />
+        {/* MODAIS (registro sob demanda) */}
+        {(modalOpen || modalMounted) && (
+          <SimuladoRecordModal
+            open={modalOpen}
+            onOpenChange={(open) => {
+              if (!open) setModalMounted(true)
+              setModalOpen(open)
+            }}
+            editing={editing}
+            template={quickTemplate}
+            onSaved={loadData}
+          />
+        )}
 
         {detail && <SimuladoDetailModal record={detail} onClose={() => setDetail(null)} />}
       </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 
 import { Folder, Plus, Search, ShieldCheck, SquarePen, Target, Trash2, Trophy } from "lucide-react"
 import { toast } from "sonner"
@@ -29,12 +29,23 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Metric, MetricStrip } from "@/components/ui/metric"
 import { Progress } from "@/components/ui/progress"
 import { DUPLICATE_DISCIPLINE_ERROR } from "@/domain/disciplines/discipline-duplicate"
+import { useUrlFilters } from "@/hooks/use-url-filters"
 import { pluralize, pluralWord } from "@/lib/plural"
+import { urlFilterValue } from "@/lib/url-filters"
 import { canonicalDisciplineKey } from "@/domain/disciplines/discipline-naming"
 import { type CatalogTopicWithSubTopics } from "@/domain/topic-catalog/topic-catalog.types"
 import { DisciplineDetailView } from "@/features/disciplines/components/discipline-detail-view"
-import { EditDisciplineModal } from "@/features/disciplines/components/edit-discipline-modal"
 import { RemoveDisciplineDialog } from "@/features/disciplines/components/remove-discipline-dialog"
+
+import dynamic from "next/dynamic"
+
+// Modal fora do bundle inicial da rota (28/12/2026): chunk sob demanda,
+// montado no primeiro clique e pré-carregado no hover/foco/toque.
+const loadEditDisciplineModal = () =>
+  import("@/features/disciplines/components/edit-discipline-modal").then(
+    (mod) => mod.EditDisciplineModal,
+  )
+const EditDisciplineModal = dynamic(loadEditDisciplineModal, { ssr: false })
 
 export interface DisciplineCardData {
   id: string
@@ -106,7 +117,9 @@ interface DisciplinesViewProps {
 
 export function DisciplinesView({ initialData }: DisciplinesViewProps) {
   const router = useRouter()
-  const searchParams = useSearchParams()
+  // Filtros na URL (28/12/2026): busca/ordem/status, ao lado do `name`
+  // que já existia (preservado na escrita dos filtros).
+  const { searchParams, writeUrlFilters } = useUrlFilters()
   const nameParam = searchParams.get("name")
 
   const [disciplines, setDisciplines] = useState<DisciplineCardData[]>(() => {
@@ -144,6 +157,7 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
   const [disciplineStats, setDisciplineStats] = useState<DisciplineDetailStats | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [editModalMounted, setEditModalMounted] = useState(false)
   const [editingDisc, setEditingDisc] = useState<DisciplineCardData | null>(null)
   const [disciplineNameInput, setDisciplineNameInput] = useState("")
   const [isSavingDiscipline, setIsSavingDiscipline] = useState(false)
@@ -274,16 +288,53 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
 
   const handleOpenEdit = (disc: DisciplineCardData) => {
     setEditingDisc(disc)
+    setEditModalMounted(true)
     setIsEditModalOpen(true)
   }
 
-  const [searchQuery, setSearchQuery] = useState("")
+  // Sem parâmetro = busca vazia, ordem por prioridade, todas (de sempre);
+  // ordem/status inválidos na URL caem no padrão.
+  const urlSearchQuery = urlFilterValue(searchParams, "busca", "")
+  const urlSortBy = urlFilterValue(searchParams, "ordem", "prioridade", [
+    "prioridade",
+    "progresso",
+    "desempenho",
+    "tempo",
+    "nome",
+  ]) as "prioridade" | "progresso" | "desempenho" | "tempo" | "nome"
+  const urlFilterStatus = urlFilterValue(searchParams, "status", "todas", [
+    "todas",
+    "dominio",
+    "atencao",
+    "prioridade",
+    "sem_dados",
+  ]) as "todas" | "dominio" | "atencao" | "prioridade" | "sem_dados"
+  const [searchQuery, setSearchQuery] = useState(urlSearchQuery)
   const [sortBy, setSortBy] = useState<
     "prioridade" | "progresso" | "desempenho" | "tempo" | "nome"
-  >("prioridade")
+  >(urlSortBy)
   const [filterStatus, setFilterStatus] = useState<
     "todas" | "dominio" | "atencao" | "prioridade" | "sem_dados"
-  >("todas")
+  >(urlFilterStatus)
+  // Voltar/avançar muda a URL sem remontar: busca/ordem/status acompanham.
+  const urlSearch = searchParams.toString()
+  const [seenUrlSearch, setSeenUrlSearch] = useState(urlSearch)
+  if (urlSearch !== seenUrlSearch) {
+    setSeenUrlSearch(urlSearch)
+    // Comparação aparada: espaço sendo digitado no fim da busca não pode
+    // ser apagado pela sincronização (a URL guarda a busca aparada).
+    if (urlSearchQuery !== searchQuery.trim()) setSearchQuery(urlSearchQuery)
+    if (urlSortBy !== sortBy) setSortBy(urlSortBy)
+    if (urlFilterStatus !== filterStatus) setFilterStatus(urlFilterStatus)
+  }
+  // Estado → URL, sem navegar. Padrão sai da URL; `name` é preservado.
+  useEffect(() => {
+    writeUrlFilters({
+      busca: searchQuery.trim() || null,
+      ordem: sortBy === "prioridade" ? null : sortBy,
+      status: filterStatus === "todas" ? null : filterStatus,
+    })
+  }, [writeUrlFilters, searchQuery, sortBy, filterStatus])
 
   // Ordenação e Filtros
   const enriched = useMemo(() => {
@@ -676,7 +727,10 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => handleOpenEdit(disc)}
-                      title="Editar disciplina"
+                      onMouseEnter={() => void loadEditDisciplineModal()}
+                      onFocus={() => void loadEditDisciplineModal()}
+                      onTouchStart={() => void loadEditDisciplineModal()}
+                      title="Editar disciplina" 
                       aria-label={`Editar ${disc.name}`}
                     >
                       <SquarePen aria-hidden className="h-3.5 w-3.5" />
@@ -746,7 +800,8 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
       </Dialog>
 
       {/* Modal Editar Disciplina */}
-      <EditDisciplineModal
+      {(isEditModalOpen || editModalMounted) && (
+        <EditDisciplineModal
         open={isEditModalOpen}
         onOpenChange={setIsEditModalOpen}
         disciplineName={editingDisc?.name || ""}
@@ -779,12 +834,13 @@ export function DisciplinesView({ initialData }: DisciplinesViewProps) {
             router.refresh()
           }
         }}
-        onRemove={() => {
-          if (editingDisc) {
-            handleRemoveDiscipline(editingDisc.id, editingDisc.name)
-          }
-        }}
-      />
+          onRemove={() => {
+            if (editingDisc) {
+              handleRemoveDiscipline(editingDisc.id, editingDisc.name)
+            }
+          }}
+        />
+      )}
 
       {/* A2: confirmação de exclusão (lixeira), padrão do Histórico */}
       <RemoveDisciplineDialog

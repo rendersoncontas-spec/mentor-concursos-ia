@@ -26,6 +26,11 @@ import {
 import { canonicalizeStatisticsInput, collectStatisticsDisciplineIds } from "./statistics-identity"
 import { isPlanInActiveTargetScope, isUserDisciplineInScope } from "./data-scope"
 import { toStudySessions } from "./study-sessions-read"
+import {
+  statisticsSessionAggregates,
+  windowStatisticsRecords,
+  type StatisticsWindowInfo,
+} from "./statistics-window"
 import { resolveWeekStartDay } from "@/lib/study-time-calculator"
 
 // ─── Cache em memória (TTL 5 minutos) ──────────────────────────────────────
@@ -106,6 +111,19 @@ export interface StatisticsCenterPayload {
   attemptsTruncated?: boolean
   sessionsLimit?: number
   attemptsLimit?: number
+  /**
+   * Janela inicial (payload enxuto): quando presente, `sessions`/`attempts`
+   * trazem só os registros da janela (90 dias + semana atual) e
+   * `window.complete` diz se isso já é o histórico inteiro. Ausente/`null`
+   * = histórico completo carregado. Ver statistics-window.ts.
+   */
+  window?: StatisticsWindowInfo | null
+  /** Disciplinas distintas de TODAS as sessões (opções de filtro/rótulos). */
+  sessionDisciplines?: DisciplineMeta[]
+  /** Tipos de estudo distintos de TODAS as sessões (opções de filtro). */
+  sessionStudyTypes?: string[]
+  /** Total de sessões carregadas, antes de qualquer recorte de janela. */
+  totalSessions?: number
 }
 
 // Limite de segurança: 50.000 sessões carregadas por usuário (muito acima do
@@ -699,7 +717,37 @@ async function loadSimulados(supabase: Supabase, effectiveUserId: string): Promi
   }
 }
 
-export async function getStatisticsCenterAction(): Promise<{
+/**
+ * Escopo do payload: "initial" recorta sessões/tentativas para a janela da
+ * tela inicial (90 dias + semana atual) no servidor; "full" (padrão, para
+ * os demais consumidores como o Mentor) entrega o histórico inteiro. O
+ * cache guarda sempre o payload completo — o recorte é só na entrega, com
+ * o "agora" da entrega, então uma janela nunca nasce vencida do cache.
+ */
+export type StatisticsCenterScope = "initial" | "full"
+
+function applyStatisticsScope(
+  payload: StatisticsCenterPayload,
+  scope: StatisticsCenterScope,
+): StatisticsCenterPayload {
+  if (scope === "full") return { ...payload, window: null }
+  const windowed = windowStatisticsRecords(
+    payload.sessions,
+    payload.attempts,
+    new Date(),
+    payload.weekStartDay ?? 0,
+  )
+  return {
+    ...payload,
+    sessions: windowed.sessions,
+    attempts: windowed.attempts,
+    window: windowed.window,
+  }
+}
+
+export async function getStatisticsCenterAction(
+  scope: StatisticsCenterScope = "full",
+): Promise<{
   data: StatisticsCenterPayload | null
   error: string | null
   cached: boolean
@@ -733,7 +781,7 @@ export async function getStatisticsCenterAction(): Promise<{
     const cached = cacheKey ? cache.get(cacheKey) : undefined
     const nowMs = Date.now()
     if (cached && nowMs - cached.at < TTL_MS) {
-      return { data: cached.payload, error: null, cached: true }
+      return { data: applyStatisticsScope(cached.payload, scope), error: null, cached: true }
     }
 
     // Fase F (performance): as 5 leituras abaixo são independentes entre si e
@@ -813,6 +861,9 @@ export async function getStatisticsCenterAction(): Promise<{
       attemptsTruncated: truncation.attemptsTruncated,
       sessionsLimit: SESSIONS_LIMIT,
       attemptsLimit: ATTEMPTS_LIMIT,
+      // Agregados do histórico inteiro para as opções de filtro da tela
+      // não encolherem quando o payload sai recortado na janela inicial.
+      ...statisticsSessionAggregates(canonical.sessions),
     }
 
     // Fase I.8: o cache guarda snapshot ÍNTEGRO, nunca degradado. Um payload em
@@ -832,7 +883,7 @@ export async function getStatisticsCenterAction(): Promise<{
       !identityResult.error
 
     if (integro && cacheKey) cache.set(cacheKey, { at: nowMs, payload })
-    return { data: payload, error: null, cached: false }
+    return { data: applyStatisticsScope(payload, scope), error: null, cached: false }
   } catch (error) {
     return { data: null, error: (error as { message?: string })?.message ?? "Erro inesperado.", cached: false }
   }

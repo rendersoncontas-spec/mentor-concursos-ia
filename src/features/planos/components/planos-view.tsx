@@ -108,10 +108,15 @@ function statusBadge(status: PlanStatus, plan?: PlanCardData) {
   }
 }
 
-export function PlanosView() {
+export function PlanosView({
+  initialData = null,
+}: {
+  /** Planos lidos no servidor pela página (mesma action da tela). */
+  initialData?: PlanCardData[] | null
+}) {
   const router = useRouter()
-  const [plans, setPlans] = useState<PlanCardData[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const [plans, setPlans] = useState<PlanCardData[]>(initialData ?? [])
+  const [isLoading, setIsLoading] = useState(!initialData)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedPlan, setSelectedPlan] = useState<PlanCardData | null>(null)
   const [viewingDiscipline, setViewingDiscipline] = useState<PlanDisciplineSummary | null>(null)
@@ -158,7 +163,12 @@ export function PlanosView() {
     })()
   }, [])
 
+  const skipInitialLoadRef = useRef(Boolean(initialData))
   useEffect(() => {
+    if (skipInitialLoadRef.current) {
+      skipInitialLoadRef.current = false
+      return
+    }
     loadPlans()
   }, [loadPlans])
 

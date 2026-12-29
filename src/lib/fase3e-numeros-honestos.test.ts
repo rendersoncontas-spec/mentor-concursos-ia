@@ -154,8 +154,41 @@ describe("fase3e — meta, lista e flutuantes (item 9)", () => {
   it("flutuantes abaixo de modal/sidebar, com reserva inferior no main", () => {
     const fab = read("../components/layout/floating-action-button.tsx")
     const layout = read("../components/layout/protected-layout-client.tsx")
-    assert.match(fab, /z-30 flex flex-col/)
-    assert.equal(fab.includes("z-50 flex flex-col"), false)
+    // 28/12/2026: fileira baixa (notas + pílula "+ Registrar" só no
+    // desktop; no celular quem registra é a barra inferior).
+    assert.match(fab, /z-30 flex items-center/)
+    assert.equal(fab.includes("z-50 flex"), false)
+    assert.match(fab, /hidden h-11 items-center[\s\S]*md:flex/)
     assert.match(layout, /pb-\[calc\(8\.5rem/)
   })
 })
+
+describe("navegabilidade 28/12/2026 — barra inferior, Ctrl+K e a11y do shell", () => {
+  it("barra inferior só no celular, com Registrar abrindo o mesmo registro do flutuante", () => {
+    const nav = read("../components/layout/mobile-bottom-nav.tsx")
+    assert.match(nav, /md:hidden/)
+    assert.match(nav, /open-study-session-modal/)
+    for (const label of ["Início", "Revisões", "Registrar", "Simulados", "Menu"]) {
+      assert.ok(nav.includes(label), label)
+    }
+  })
+
+  it("Ctrl+K monta a paleta sob demanda; skip-link e drawer inerte fechado", () => {
+    const layout = read("../components/layout/protected-layout-client.tsx")
+    const sidebar = read("../components/layout/sidebar.tsx")
+    assert.match(layout, /ctrlKey \|\| e\.metaKey/)
+    assert.match(layout, /Ir para o conteúdo/)
+    assert.match(layout, /dynamic\(\s*\(\) =>\s*import\("@\/components\/layout\/command-palette"\)/)
+    assert.match(sidebar, /inert=\{drawerClosed\}/)
+    assert.match(sidebar, /aria-hidden=\{drawerClosed/)
+  })
+
+  it("modais do shell são chunks sob demanda, não imports estáticos", () => {
+    const fab = read("../components/layout/floating-action-button.tsx")
+    const header = read("../components/layout/header.tsx")
+    assert.equal(fab.includes('from "@/features/study-session/components/study-register-modal"'), false)
+    assert.equal(header.includes('from "@/features/profile/components/account-settings-modal"'), false)
+    assert.match(fab, /dynamic\(loadStudyRegisterModal, \{ ssr: false \}\)/)
+    assert.match(header, /dynamic\(loadAccountSettingsModal, \{ ssr: false \}\)/)
+  })
+}) 

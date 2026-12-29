@@ -26,8 +26,16 @@ import {
 import { Input } from "@/components/ui/input"
 import { useEditalActionsRef } from "@/features/edital/edital-actions"
 import { pluralize, pluralWord } from "@/lib/plural"
+import dynamic from "next/dynamic"
+
 import { TargetSelectorDropdown } from "@/features/dashboard/components/target-selector-dropdown"
-import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
+
+// Modal de registro fora do bundle inicial do Edital (chunk sob demanda).
+const loadStudyRegisterModal = () =>
+  import("@/features/study-session/components/study-register-modal").then(
+    (mod) => mod.StudyRegisterModal,
+  )
+const StudyRegisterModal = dynamic(loadStudyRegisterModal, { ssr: false })
 import {
   TopicAutocomplete,
   type TopicCommit,
@@ -171,6 +179,7 @@ export function EditalAccordion({
 
   // Modais Registro de Estudo e Editar Disciplina
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false)
+  const [registerModalMounted, setRegisterModalMounted] = useState(false)
 
   // Carregar progresso: servidor primeiro; legado só como fallback/migração.
   const [serverUnavailable, setServerUnavailable] = useState(false)
@@ -534,7 +543,13 @@ export function EditalAccordion({
           initialActiveTargetName={activeTargetName ?? null}
           className="w-full md:w-[290px] min-w-0"
         />
-        <Button onClick={() => setIsRegisterModalOpen(true)} className="shrink-0">
+        <Button
+          onClick={() => setIsRegisterModalOpen(true)}
+          onMouseEnter={() => void loadStudyRegisterModal()}
+          onFocus={() => void loadStudyRegisterModal()}
+          onTouchStart={() => void loadStudyRegisterModal()}
+          className="shrink-0"
+        >
           <Plus aria-hidden className="h-4 w-4" />
           Adicionar estudo
         </Button>
@@ -1038,8 +1053,16 @@ export function EditalAccordion({
         </DialogContent>
       </Dialog>
 
-      {/* Modal Registrar Estudo (Sua Foto 1) */}
-      <StudyRegisterModal open={isRegisterModalOpen} onOpenChange={setIsRegisterModalOpen} />
+      {/* Modal Registrar Estudo (sob demanda) */}
+      {(isRegisterModalOpen || registerModalMounted) && (
+        <StudyRegisterModal
+          open={isRegisterModalOpen}
+          onOpenChange={(open) => {
+            if (!open) setRegisterModalMounted(true)
+            setIsRegisterModalOpen(open)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -21,4 +21,8 @@ export const fontMono = localFont({
   weight: "100 800",
   style: "normal",
   display: "swap",
+  // Mono aparece em poucos lugares (números/código); sem preload ela só
+  // baixa quando uma tela realmente usa, em vez de disputar banda com o
+  // conteúdo em toda página.
+  preload: false,
 })

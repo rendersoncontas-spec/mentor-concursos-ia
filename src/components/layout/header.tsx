@@ -4,13 +4,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { useTheme } from "next-themes"
 import Image from "next/image"
-import { useRouter } from "next/navigation"
+import dynamic from "next/dynamic"
+import { usePathname, useRouter } from "next/navigation"
 
 import {
-  Bell,
   CreditCard,
-  FilePlus,
-  HelpCircle,
   Library,
   LogOut,
   Menu,
@@ -18,19 +16,7 @@ import {
   Settings,
   Sun,
   UserCheck,
-} from "lucide-react"
-import { toast } from "sonner"
-
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { AccountSettingsModal } from "@/features/profile/components/account-settings-modal"
+} from "lucide-react" 
 import { clearLegacyAvatarStorage, clearUserLocalData } from "@/utils/user-data"
 import { displayableAvatarUrl } from "@/lib/avatar-display"
 import { formatDisplayName } from "@/lib/display-name"
@@ -38,8 +24,19 @@ import { initialsForName } from "@/lib/initials"
 import { clearOfflinePrivateDataForLogout } from "@/infrastructure/offline"
 import { StudyHeaderControl } from "@/components/study/study-header-control"
 import { ConnectionStatusIndicator } from "@/components/layout/connection-status-indicator"
-import { InstallAppDialog } from "@/components/pwa/install-app-dialog"
 import { InstallAppMenuItem, type InstallHelpVariant } from "@/components/pwa/install-app-menu-item"
+
+// Navegabilidade/velocidade (28/12/2026): modais do header fora do bundle
+// inicial — chunk separado, montagem no primeiro uso e pré-carregamento
+// ao passar o mouse/focar o menu do usuário.
+const loadAccountSettingsModal = () =>
+  import("@/features/profile/components/account-settings-modal").then(
+    (mod) => mod.AccountSettingsModal,
+  )
+const loadInstallAppDialog = () =>
+  import("@/components/pwa/install-app-dialog").then((mod) => mod.InstallAppDialog)
+const AccountSettingsModal = dynamic(loadAccountSettingsModal, { ssr: false })
+const InstallAppDialog = dynamic(loadInstallAppDialog, { ssr: false })
 
 interface AppHeaderProps {
   userEmail?: string
@@ -59,6 +56,7 @@ export function AppHeader({
   onOpenMenu,
 }: AppHeaderProps) {
   const router = useRouter()
+  const pathname = usePathname()
   const { resolvedTheme, setTheme } = useTheme()
   // Fase 4C: "mounted" é leitura do ambiente (cliente vs servidor), não
   // estado sincronizado em efeito — useSyncExternalStore devolve false
@@ -69,11 +67,11 @@ export function AppHeader({
     () => false,
   )
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
-  const [isEditalModalOpen, setIsEditalModalOpen] = useState(false)
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false)
-  const [editalRequestInput, setEditalRequestInput] = useState("")
   // UX-PWA-01: instruções de instalação (fora do menu, que fecha ao tocar no item).
   const [installHelp, setInstallHelp] = useState<InstallHelpVariant | null>(null)
+  const [accountMounted, setAccountMounted] = useState(false)
+  const [installMounted, setInstallMounted] = useState(false)
   // Fase 1 ranking seguro (frente C): a foto exibida vem só do servidor
   // nesta sessão (prop avatarUrl ou payload validado do evento abaixo).
   // Cache local nunca é lido/gravado — em aparelho compartilhado ele podia
@@ -162,14 +160,6 @@ export function AppHeader({
     setTheme(isDark ? "light" : "dark")
   }
 
-  const handleRequestEdital = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!editalRequestInput.trim()) return
-    toast.success("Solicitação de edital enviada com sucesso!")
-    setEditalRequestInput("")
-    setIsEditalModalOpen(false)
-  }
-
   return (
      <header className="sticky top-0 z-40 w-full min-w-0 overflow-x-clip border-b border-border bg-background">
        {/* Fase 1 estética (frente A): o conteúdo do header usa o mesmo
@@ -198,29 +188,10 @@ export function AppHeader({
       <div className="flex items-center gap-1 shrink-0">
         <ConnectionStatusIndicator />
 
-        {/* Botão ? (Ajuda / Suporte) — desktop apenas, disponível no menu em mobile */}
-        <button
-          onClick={() => toast.info("Central de Ajuda e Suporte do NomeIA")}
-          className="hidden h-9 w-9 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0 md:flex items-center justify-center"
-          title="Ajuda e suporte"
-          aria-label="Ajuda e suporte"
-        >
-          <HelpCircle className="h-[18px] w-[18px]" />
-        </button>
-
-        {/* Botão Notificações */}
-        <button
-          onClick={() => toast.info("Nenhuma nova notificação no momento.")}
-          className="h-9 w-9 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors relative shrink-0 flex items-center justify-center max-md:h-10 max-md:w-10"
-          title="Notificações"
-          aria-label="Notificações"
-        >
-          {/* Redesign 2.0: removido o ponto de "não lido" fixo — ele aparecia
-              sempre, mesmo sem nenhuma notificação (sinal falso). */}
-          <Bell className="h-[18px] w-[18px]" />
-        </button>
-
-        {/* Botão de Personalização do Home — desktop apenas */}
+        {/* Personalizar início: só no Dashboard, onde a personalização
+            existe — nas outras telas o botão não fazia nada. Ajuda e
+            Notificações (só toast, sem destino real) saíram do header. */}
+        {pathname === "/dashboard" && (
         <button
           onClick={() => {
             window.dispatchEvent(new CustomEvent("open-dashboard-customization"))
@@ -231,6 +202,7 @@ export function AppHeader({
         >
           <Settings className="h-[18px] w-[18px]" />
         </button>
+        )}
 
         {/* Botão Modo Noturno / Tema — desktop apenas, disponível no perfil em mobile */}
         <button
@@ -250,6 +222,18 @@ export function AppHeader({
         <div className="relative shrink-0" ref={menuRef}>
           <button
             ref={menuButtonRef}
+            onMouseEnter={() => {
+              void loadAccountSettingsModal()
+              void loadInstallAppDialog()
+            }}
+            onFocus={() => {
+              void loadAccountSettingsModal()
+              void loadInstallAppDialog()
+            }}
+            onTouchStart={() => {
+              void loadAccountSettingsModal()
+              void loadInstallAppDialog()
+            }}
             onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
             className="ml-1 h-8 w-8 rounded-full border border-border bg-muted text-muted-foreground flex items-center justify-center hover:border-foreground/30 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background overflow-hidden max-md:h-10 max-md:w-10"
             title="Menu do usuário"
@@ -306,20 +290,8 @@ export function AppHeader({
                 Minha assinatura
               </button>
 
-              {/* Opção 3: Pedir um edital */}
-              <button
-                onClick={() => {
-                  setIsUserMenuOpen(false)
-                  setIsEditalModalOpen(true)
-                }}
-                role="menuitem"
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 text-[13px] rounded-md hover:bg-muted transition-colors text-left"
-              >
-                <FilePlus className="h-4 w-4 text-muted-foreground" />
-                Pedir um edital
-              </button>
-
-              {/* Opção 4: Editais cadastrados */}
+              {/* Editais cadastrados (o antigo "Pedir um edital" mostrava
+                  sucesso sem enviar nada — removido até existir fluxo real) */}
               <button
                 onClick={() => {
                   setIsUserMenuOpen(false)
@@ -335,7 +307,7 @@ export function AppHeader({
               {/* UX-PWA-01: Instalar aplicativo (atalho na tela inicial; não é APK) */}
               <InstallAppMenuItem onCloseMenu={() => setIsUserMenuOpen(false)} onShowInstructions={setInstallHelp} />
 
-              {/* Opções mobile: Tema e Ajuda (ocultos do header em telas pequenas) */}
+              {/* Opção mobile: Tema (oculto do header em telas pequenas) */}
               <div className="border-t border-border my-1 md:hidden" />
               <button
                 onClick={() => {
@@ -351,17 +323,6 @@ export function AppHeader({
                   <Moon className="h-4 w-4 text-muted-foreground" />
                 )}
                 Alternar tema
-              </button>
-              <button
-                onClick={() => {
-                  setIsUserMenuOpen(false)
-                  toast.info("Central de Ajuda e Suporte do NomeIA")
-                }}
-                role="menuitem"
-                className="md:hidden w-full flex items-center gap-2.5 px-2.5 py-2 text-[13px] rounded-md hover:bg-muted transition-colors text-left"
-              >
-                <HelpCircle className="h-4 w-4 text-muted-foreground" />
-                Ajuda e suporte
               </button>
 
               <div className="border-t my-1" />
@@ -386,54 +347,33 @@ export function AppHeader({
         </div>
       </div>
 
-      {/* Modal: Pedir um Edital */}
-      <Dialog open={isEditalModalOpen} onOpenChange={setIsEditalModalOpen}>
-        <DialogContent className="sm:max-w-[425px]" onCloseAutoFocus={returnFocusToMenuButton}>
-          <DialogHeader>
-            <DialogTitle>Solicitar novo edital</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleRequestEdital} className="space-y-4 pt-2">
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">
-                Informe o cargo, órgão ou link do concurso desejado:
-              </label>
-              <Input
-                placeholder="Ex: Auditor Fiscal - Receita Federal 2026"
-                value={editalRequestInput}
-                onChange={(e) => setEditalRequestInput(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setIsEditalModalOpen(false)}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" size="sm">
-                Enviar pedido
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {/* UX-PWA-01: instruções para adicionar à tela inicial (sob demanda) */}
+      {(installHelp !== null || installMounted) && (
+        <InstallAppDialog
+          variant={installHelp}
+          onClose={() => {
+            setInstallMounted(true)
+            setInstallHelp(null)
+          }}
+          onCloseAutoFocus={returnFocusToMenuButton}
+        />
+      )}
 
-      {/* UX-PWA-01: instruções para adicionar à tela inicial */}
-      <InstallAppDialog variant={installHelp} onClose={() => setInstallHelp(null)} onCloseAutoFocus={returnFocusToMenuButton} />
-
-      {/* Modal Central: Minha Conta (Configurações Completas do Perfil) */}
-      <AccountSettingsModal
-        open={isAccountModalOpen}
-        onOpenChange={setIsAccountModalOpen}
-        _userName={userName}
-        userEmail={userEmail}
-        userId={userId}
-        logoutAction={logoutAction}
-        onCloseAutoFocus={returnFocusToMenuButton}
-      />
+      {/* Modal Central: Minha Conta (sob demanda) */}
+      {(isAccountModalOpen || accountMounted) && (
+        <AccountSettingsModal
+          open={isAccountModalOpen}
+          onOpenChange={(open) => {
+            if (!open) setAccountMounted(true)
+            setIsAccountModalOpen(open)
+          }}
+          _userName={userName}
+          userEmail={userEmail}
+          userId={userId}
+          logoutAction={logoutAction}
+          onCloseAutoFocus={returnFocusToMenuButton}
+        />
+      )}
        </div>
      </header>
   )

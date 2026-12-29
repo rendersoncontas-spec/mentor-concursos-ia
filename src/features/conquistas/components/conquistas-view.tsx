@@ -1108,9 +1108,21 @@ function ConquistasCardsSkeleton() {
   )
 }
 
-export function ConquistasView() {
-  const [facts, setFacts] = useState<AchievementsFacts | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+export function ConquistasView({
+  initialData = null,
+}: {
+  /** Resposta bruta da action, lida no servidor; classificada aqui dentro
+   *  pela mesma regra da carga no navegador (falha nunca vira zero). */
+  initialData?: unknown
+}) {
+  const [initialOutcome] = useState<AchievementsLoadOutcome | null>(() =>
+    initialData ? classifyAchievementsResponse(initialData) : null,
+  )
+  const hasInitialFacts = initialOutcome?.kind === "success"
+  const [facts, setFacts] = useState<AchievementsFacts | null>(
+    hasInitialFacts ? initialOutcome.facts : null,
+  )
+  const [isLoading, setIsLoading] = useState(!hasInitialFacts)
   const [loadError, setLoadError] = useState<string | null>(null)
   // Fila do modal de celebração: conquistas desbloqueadas nunca vistas neste
   // aparelho, mostradas uma por vez. Quem impede celebrar duas vezes é o
@@ -1127,6 +1139,38 @@ export function ConquistasView() {
   >("todas")
   const [selectedCategory, setSelectedCategory] = useState<string>("todas")
   const [searchQuery, setSearchQuery] = useState<string>("")
+
+  // Momento do desbloqueio: compara as desbloqueadas com as já celebradas
+  // neste aparelho (localStorage por usuário, sem migração). Na primeira
+  // visita marca tudo como visto sem modal (ver planCelebration); depois,
+  // só o desbloqueio novo celebra, uma vez. Grava antes de mostrar: fechar
+  // no Esc, no toque fora ou recarregar não repete. Só roda em sucesso
+  // limpo — falha não marca vistas. Vale igual para a carga do servidor
+  // (initialData) e para a carga no navegador.
+  const celebrateUnlocks = useCallback(
+    (data: AchievementsFacts, outcome: AchievementsLoadOutcome) => {
+      const userId = data.userId
+      if (!userId) return
+      // Lista autoritativa do servidor (derivadas ∪ persistidas);
+      // só cai na derivação da tela sem o campo (fixture antigo).
+      const unlockedIds = authoritativeUnlockedIds(data)
+      const plan = planCelebrationForOutcome(outcome, readSeenAchievementIds(userId), unlockedIds)
+      if (!plan) return
+      writeSeenAchievementIds(userId, plan.nextSeenIds)
+      if (plan.celebrateIds.length === 0) return
+      const celebrate = new Set(plan.celebrateIds)
+      // Acrescenta à fila sem descartar o que ainda não foi mostrado
+      // nem duplicar id já enfileirado.
+      setCelebrationQueue((queue) => {
+        const queued = new Set(queue.map((def) => def.id))
+        const fresh = ACHIEVEMENTS_LIST.filter(
+          (def) => celebrate.has(def.id) && !queued.has(def.id),
+        )
+        return [...queue, ...fresh]
+      })
+    },
+    [],
+  )
 
   const load = useCallback(() => {
     void (async () => {
@@ -1147,38 +1191,7 @@ export function ConquistasView() {
         const data = outcome.facts
         setFacts(data)
         setLoadError(null)
-        // Momento do desbloqueio: compara as desbloqueadas com as já
-        // celebradas neste aparelho (localStorage por usuário, sem migração).
-        // Na primeira visita marca tudo como visto sem modal (ver
-        // planCelebration); depois, só o desbloqueio novo celebra, uma vez.
-        // Grava antes de mostrar: fechar no Esc, no toque fora ou recarregar
-        // não repete. Só roda em sucesso limpo — falha não marca vistas.
-        const userId = data.userId
-        if (userId) {
-          // Lista autoritativa do servidor (derivadas ∪ persistidas);
-          // só cai na derivação da tela sem o campo (fixture antigo).
-          const unlockedIds = authoritativeUnlockedIds(data)
-          const plan = planCelebrationForOutcome(
-            outcome,
-            readSeenAchievementIds(userId),
-            unlockedIds,
-          )
-          if (plan) {
-            writeSeenAchievementIds(userId, plan.nextSeenIds)
-            if (plan.celebrateIds.length > 0) {
-              const celebrate = new Set(plan.celebrateIds)
-              // Acrescenta à fila sem descartar o que ainda não foi mostrado
-              // nem duplicar id já enfileirado.
-              setCelebrationQueue((queue) => {
-                const queued = new Set(queue.map((def) => def.id))
-                const fresh = ACHIEVEMENTS_LIST.filter(
-                  (def) => celebrate.has(def.id) && !queued.has(def.id),
-                )
-                return [...queue, ...fresh]
-              })
-            }
-          }
-        }
+        celebrateUnlocks(data, outcome)
       } else {
         // Falha: não avalia conquista, não marca vistas, não celebra e não
         // apaga os fatos bons anteriores (se houver, eles continuam na tela
@@ -1187,11 +1200,22 @@ export function ConquistasView() {
       }
       setIsLoading(false)
     })()
-  }, [])
+  }, [celebrateUnlocks])
 
+  const initialCelebrationDoneRef = useRef(false)
   useEffect(() => {
+    // Fatos já vieram do servidor: só a celebração (localStorage) roda no
+    // navegador, uma vez. Sem fatos iniciais (ou falha no servidor), a
+    // carga normal acontece aqui, como antes.
+    if (initialOutcome?.kind === "success") {
+      if (!initialCelebrationDoneRef.current) {
+        initialCelebrationDoneRef.current = true
+        celebrateUnlocks(initialOutcome.facts, initialOutcome)
+      }
+      return
+    }
     load()
-  }, [load])
+  }, [load, initialOutcome, celebrateUnlocks])
 
   // Avaliação de todas as conquistas
   const evaluatedAchievements = useMemo(() => {

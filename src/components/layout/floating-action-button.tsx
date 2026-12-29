@@ -2,16 +2,35 @@
 
 import { useEffect, useState } from "react"
 
-import { Play, SquarePen } from "lucide-react"
+import { Plus, SquarePen } from "lucide-react" 
+import dynamic from "next/dynamic"
 
-import { StickyNotesWidget } from "@/features/dashboard/components/sticky-notes-widget"
-import { StudyRegisterModal } from "@/features/study-session/components/study-register-modal"
 import { useStudyActions } from "@/features/study-session/components/study-provider"
+
+// Navegabilidade/velocidade (28/12/2026): os dois modais do shell são
+// grandes e ficavam no bundle de toda tela protegida, mesmo fechados.
+// Agora são chunks separados, montados só no primeiro clique e
+// pré-carregados ao passar o mouse/tocar/focar o botão (o import fica
+// em cache, então o clique abre sem esperar a rede).
+const loadStickyNotesWidget = () =>
+  import("@/features/dashboard/components/sticky-notes-widget").then(
+    (mod) => mod.StickyNotesWidget,
+  )
+const loadStudyRegisterModal = () =>
+  import("@/features/study-session/components/study-register-modal").then(
+    (mod) => mod.StudyRegisterModal,
+  )
+const StickyNotesWidget = dynamic(loadStickyNotesWidget, { ssr: false })
+const StudyRegisterModal = dynamic(loadStudyRegisterModal, { ssr: false })
 
 export function FloatingActionButton() {
   const { sessionSummary, restoreSession, isCentralOpen } = useStudyActions()
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
   const [isNotesOpen, setIsNotesOpen] = useState(false)
+  // Montagem preguiçosa: o modal só entra na árvore na primeira abertura
+  // (e fica montado depois, para a animação de fechar não quebrar).
+  const [registerMounted, setRegisterMounted] = useState(false)
+  const [notesMounted, setNotesMounted] = useState(false)
   // Fase E — no mobile os botões flutuantes cobriam o conteúdo durante a
   // rolagem. Agora eles saem de cena ao rolar para baixo e voltam ao rolar
   // para cima, no topo e no fim da página (o <main> tem espaço inferior
@@ -87,19 +106,39 @@ export function FloatingActionButton() {
 
   return (
     <>
-      {/* Bloco de Notas Post-it Modal */}
-      <StickyNotesWidget isOpen={isNotesOpen} onClose={() => setIsNotesOpen(false)} />
+      {/* Bloco de Notas Post-it Modal (chunk sob demanda) */}
+      {(isNotesOpen || notesMounted) && (
+        <StickyNotesWidget
+          isOpen={isNotesOpen}
+          onClose={() => {
+            setNotesMounted(true)
+            setIsNotesOpen(false)
+          }}
+        />
+      )}
 
-      {/* Registrar Estudo Modal */}
-      <StudyRegisterModal open={isRegisterOpen} onOpenChange={setIsRegisterOpen} />
+      {/* Registrar Estudo Modal (chunk sob demanda) */}
+      {(isRegisterOpen || registerMounted) && (
+        <StudyRegisterModal
+          open={isRegisterOpen}
+          onOpenChange={(open) => {
+            if (!open) setRegisterMounted(true)
+            setIsRegisterOpen(open)
+          }}
+        />
+      )}
 
       {/* Botões Flutuantes de Ação Rápida */}
       <div
         onFocus={() => setIsHiddenOnScroll(false)}
         // Fase 3E: z-30 (antes z-50, igual a dialog/sidebar) — os
-        // flutuantes não cobrem mais modal, drawer nem menu; a reserva
-        // inferior do <main> (8.5rem) segue valendo no fim da página.
-        className={`fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:right-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] z-30 flex flex-col items-center gap-2.5 sm:gap-3 transition-[transform,opacity] duration-200 ease-out ${
+        // flutuantes não cobrem mais modal, drawer nem menu.
+        // Navegabilidade (28/12/2026): no celular o registro mora na barra
+        // inferior ("Registrar"), então aqui sobra só o bloco de notas,
+        // acima da barra; no desktop os dois ficam lado a lado numa fileira
+        // baixa (pílula "+ Registrar" com rótulo, sem confundir com o Play
+        // do cronômetro no header).
+        className={`fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:right-6 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2.5 transition-[transform,opacity] duration-200 ease-out ${
           isHiddenOnScroll ? "pointer-events-none translate-y-[calc(100%+2rem)] opacity-0" : ""
         }`}
       >
@@ -107,6 +146,9 @@ export function FloatingActionButton() {
         <button
           id="fab-sticky-note"
           type="button"
+          onMouseEnter={() => void loadStickyNotesWidget()}
+          onFocus={() => void loadStickyNotesWidget()}
+          onTouchStart={() => void loadStickyNotesWidget()}
           onClick={() => setIsNotesOpen((prev) => !prev)}
           className="w-11 h-11 rounded-full border border-border bg-card text-foreground hover:bg-muted shadow-md flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           title="Bloco de notas"
@@ -115,12 +157,16 @@ export function FloatingActionButton() {
           <SquarePen aria-hidden className="h-[18px] w-[18px]" />
         </button>
 
-        {/* Botão 2 (Inferior): Registrar Estudo / Cronômetro */}
+        {/* Registrar estudo: pílula com rótulo, só no desktop (no celular
+            quem registra é o botão central da barra inferior) */}
         <button
           id="fab-register-study"
           type="button"
+          onMouseEnter={() => void loadStudyRegisterModal()}
+          onFocus={() => void loadStudyRegisterModal()}
+          onTouchStart={() => void loadStudyRegisterModal()}
           onClick={handleOpenCentral}
-          className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background w-12 h-12 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground shadow-md flex items-center justify-center transition-colors duration-150 cursor-pointer relative ${
+          className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background hidden h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold hover:bg-primary/90 text-primary-foreground shadow-md transition-colors duration-150 cursor-pointer relative md:flex ${
             sessionSummary?.isActive ? "ring-2 ring-primary/25 ring-offset-2 ring-offset-background" : ""
           }`}
           title={registerStudyLabel}
@@ -129,7 +175,8 @@ export function FloatingActionButton() {
           {sessionSummary?.isActive && (
             <span aria-hidden className="absolute -top-0.5 -right-0.5 inline-flex rounded-full h-3 w-3 bg-success border-2 border-background" />
           )}
-          <Play aria-hidden className="h-5 w-5 fill-current translate-x-0.5" />
+          <Plus aria-hidden className="h-5 w-5" />
+          Registrar
         </button>
       </div>
     </>

@@ -58,11 +58,16 @@ describe("Fase 1 frente A — shell em dvh e reserva dos flutuantes", () => {
     assert.doesNotMatch(authLayout, /min-h-screen/)
   })
 
-  it("reserva única do main cobre os 128px dos flutuantes + safe-area", () => {
+  it("reserva do main: celular cobre barra inferior + notas; desktop só a fileira baixa", () => {
+    // 28/12/2026: celular mantém 8.5rem (barra de 56px + notas acima);
+    // desktop cai para 5rem (fileira de 44px a 24px da borda), sem os
+    // 136px vazios em toda página.
     assert.ok(
       shell.includes("pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))]"),
     )
-    assert.doesNotMatch(shell, /md:pb-20/)
+    assert.ok(
+      shell.includes("md:pb-[calc(5rem+env(safe-area-inset-bottom,0px))]"),
+    )
   })
 
   it("header global dentro do .page-container", () => {

@@ -10,10 +10,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 
 import { formatDurationMinutes } from "@/lib/format-duration"
 import { pluralWord } from "@/lib/plural"
-import { formatPercentPtBr } from "@/features/dashboard/lib/widget-display"
 import { ManualStudyTimeModal } from "@/features/dashboard/components/manual-study-time-modal"
 import { DayDetailModal } from "@/features/dashboard/components/day-detail-modal"
-import { goalPercentUncapped } from "@/features/planejamento/lib/fase3a-numeros-honestos"
 import { useCachedServerAction } from "@/hooks/use-cached-server-action"
 import { IntelligentCycleWidget } from "@/features/study-cycle/components/intelligent-cycle-widget"
 
@@ -30,7 +28,7 @@ import {
 // 16. WIDGET: Calendário
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function WidgetCalendario({ snapshot, colSpan }: DashboardWidgetProps) {
+export function WidgetCalendario({ colSpan }: DashboardWidgetProps) {
   const [currentDate, setCurrentDate] = React.useState(new Date())
   const [detailOpen, setDetailOpen] = React.useState(false)
   const [selectedDate, setSelectedDate] = React.useState("")
@@ -55,10 +53,6 @@ export function WidgetCalendario({ snapshot, colSpan }: DashboardWidgetProps) {
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
   const isCurrentMonth =
     today.getFullYear() === year && today.getMonth() + 1 === month
-
-  const dailyTargetMinutes = snapshot?.user?.weekly_study_hours
-    ? Math.round((snapshot.user.weekly_study_hours * 60) / 7)
-    : null
 
   const fetchCalendarData = React.useCallback(async () => {
     const { getMonthlyDailyTotalsAction, getMonthlyStatsAction } = await import(
@@ -177,10 +171,6 @@ export function WidgetCalendario({ snapshot, colSpan }: DashboardWidgetProps) {
           const isToday = isCurrentMonth && dateKey === todayStr
           const mins = getMinutesForDay(day)
           const intensityClass = getIntensityClass(mins)
-          // Fase 3a item 2: percentual da meta diária sem teto, igual
-          // aos demais widgets da home.
-          const goalPct =
-            mins > 0 ? goalPercentUncapped(mins, dailyTargetMinutes) : null
 
           return (
             <button
@@ -207,19 +197,13 @@ export function WidgetCalendario({ snapshot, colSpan }: DashboardWidgetProps) {
                 {day}
               </span>
 
-              {/* Tempo + percentual da meta: mesma linha no cartão largo
-                  (sm+), empilhados no estreito/celular. */}
+              {/* Só o tempo do dia (pedido do Renderson, 28/12/2026: sem %
+                  na célula — a intensidade da cor já indica mais/menos). */}
               {mins > 0 && (
                 <span
-                  className={`flex flex-col items-center text-[11px] leading-none tabular-nums ${isWideCalendar ? "sm:flex-row sm:gap-1" : ""} ${intensityTextClass(mins)}`}
+                  className={`text-[11px] font-medium leading-none tabular-nums ${intensityTextClass(mins)}`}
                 >
-                  <span className="font-medium">{formatDurationMinutes(mins)}</span>
-                  {goalPct !== null && (
-                    <span className="font-semibold">
-                      {isWideCalendar && <span aria-hidden className="max-sm:hidden">· </span>}
-                      {formatPercentPtBr(goalPct)}
-                    </span>
-                  )}
+                  {formatDurationMinutes(mins)}
                 </span>
               )}
             </button>

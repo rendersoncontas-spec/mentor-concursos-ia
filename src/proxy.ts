@@ -3,7 +3,7 @@ import { type NextRequest } from "next/server"
 import { updateSession } from "@/infrastructure/supabase/proxy"
 
 export async function proxy(request: NextRequest) {
-  // Fase F.1: medição do custo do proxy (que chama auth.getUser() em toda
+  // Fase F.1: medição do custo do proxy (que valida a sessão em toda
   // requisição, inclusive POSTs de Server Action). Só registra duração e o
   // primeiro segmento da rota — nenhum cookie, token, id ou parâmetro. A
   // autenticação em si NÃO foi alterada.
