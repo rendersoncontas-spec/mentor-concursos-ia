@@ -266,10 +266,13 @@ export function StudyHeaderControl() {
 
   return (
     <TooltipProvider>
-      <div className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-border/60 bg-card px-2 sm:px-2.5 py-1.5 h-11 md:h-9 min-w-0 w-auto max-w-[280px] md:max-w-[420px] transition-all duration-200">
+      {/* Teto mobile +48px em 30/12/2026: espaço do ícone de menu que
+          saiu do header (40px + gap); desktop segue 420px. min-w-0 +
+          flex-1 no header fazem encolher em tela estreita, sem overflow. */}
+      <div className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-border/60 bg-card px-2 sm:px-2.5 py-1.5 h-11 md:h-9 min-w-0 w-auto max-w-[328px] md:max-w-[420px] transition-all duration-200">
         {!hasActiveCentralSession ? (
           <>
-            <div className="flex-1 min-w-0 max-w-[160px] sm:max-w-[200px] md:max-w-[240px]">
+            <div className="flex-1 min-w-0 max-w-[208px] sm:max-w-[248px] md:max-w-[240px]">
               <DisciplinePopover
                 value={effectiveName}
                 onSelect={handleSelect}

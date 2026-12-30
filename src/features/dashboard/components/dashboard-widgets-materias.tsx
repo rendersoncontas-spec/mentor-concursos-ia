@@ -9,7 +9,7 @@ import * as React from "react"
 
 import { useRouter } from "next/navigation"
 
-import { Check, ChevronRight, Clock, MapPin } from "lucide-react"
+import { Check, ChevronRight, Clock, MapPin, Pencil, Plus } from "lucide-react"
 
 import { formatDurationMinutes } from "@/lib/format-duration"
 import { pluralize } from "@/lib/plural"
@@ -381,6 +381,15 @@ export function WidgetDataProva({ snapshot }: DashboardWidgetProps) {
     return Math.round(diff / (1000 * 3600 * 24))
   }
 
+  // Cadastro/edição da prova (30/12/2026, pedido do Renderson com print):
+  // o modal já existia montado no DashboardLayout, mas nada abria ele — o
+  // cartão vazio era um beco sem saída. Mesmo padrão do botão "Metas":
+  // evento global que o DashboardLayout escuta e abre o UserExamModal do
+  // concurso ativo (genérico, qualquer concurso).
+  const openExamModal = () => {
+    window.dispatchEvent(new CustomEvent("open-dashboard-exam-modal"))
+  }
+
   const daysUntil = targetDate ? getDaysUntil(targetDate) : null
   let daysUntilLabel: string | null = null
   if (daysUntil !== null) {
@@ -399,6 +408,17 @@ export function WidgetDataProva({ snapshot }: DashboardWidgetProps) {
         <span className="text-[13px] font-semibold text-foreground">
           Data da prova
         </span>
+        {targetDate && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={openExamModal}
+            className="h-6 px-2 text-xs font-semibold text-primary [&_svg]:size-3 max-md:min-h-10"
+          >
+            <Pencil aria-hidden /> Editar prova
+          </Button>
+        )}
       </div>
       <div className="space-y-0.5">
         {targetDate && (
@@ -428,8 +448,18 @@ export function WidgetDataProva({ snapshot }: DashboardWidgetProps) {
           </div>
         )}
         {!targetDate && !targetUnavailable && (
-          <div className="text-xs text-muted-foreground font-medium text-center py-1.5">
-            Nenhuma prova cadastrada.
+          <div className="flex flex-col items-center gap-1.5 py-1.5 text-center">
+            <p className="text-xs text-muted-foreground font-medium">
+              Nenhuma prova cadastrada.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              onClick={openExamModal}
+              className="h-7 px-2.5 text-xs font-semibold [&_svg]:size-3.5 max-md:min-h-10"
+            >
+              <Plus aria-hidden /> Cadastrar prova
+            </Button>
           </div>
         )}
       </div>

@@ -73,15 +73,24 @@ export function ClassificationChip({ classification }: { classification: string 
   // (verde/âmbar/laranja/vermelho) em toda linha da tabela. A cor só aparece no
   // marcador e diz o mesmo que o texto: marca = dominado, terracota = atenção,
   // vermelho = crítico, neutro = em desenvolvimento.
-  const map: Record<string, { label: string; dot: string }> = {
+  // Badge curto (30/12/2026): "Desenvolvendo" em vez de "Em
+  // desenvolvimento", que esticava a coluna Situação; nome completo no title.
+  const map: Record<string, { label: string; title?: string; dot: string }> = {
     DOMINADO: { label: "Dominado", dot: "bg-primary" },
-    EM_DESENVOLVIMENTO: { label: "Em desenvolvimento", dot: "bg-muted-foreground/50" },
+    EM_DESENVOLVIMENTO: {
+      label: "Desenvolvendo",
+      title: "Em desenvolvimento",
+      dot: "bg-muted-foreground/50",
+    },
     ATENCAO: { label: "Atenção", dot: "bg-accent" },
     CRITICO: { label: "Crítico", dot: "bg-destructive" },
   }
   const c = map[classification] ?? { label: classification, dot: "bg-muted-foreground/40" }
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-foreground">
+    <span
+      title={c.title}
+      className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-foreground"
+    >
       <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.dot}`} />
       {c.label}
     </span>

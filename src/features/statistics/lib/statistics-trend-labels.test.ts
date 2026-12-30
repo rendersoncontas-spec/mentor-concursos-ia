@@ -6,6 +6,7 @@ import path from "node:path"
 import {
   comparisonDeltaLabel,
   disciplineTrendLabel,
+  disciplineTrendShortLabel,
   formatSignedMinutes,
   reportDeltaLabel,
 } from "./statistics-trend-labels"
@@ -81,6 +82,59 @@ describe("tendência da disciplina", () => {
         secondHalfMinutes: 510,
       }),
       "■ estável",
+    )
+  })
+})
+
+describe("tendência curta da tabela (30/12/2026)", () => {
+  it("só seta + valor, sem a explicação que quebrava em 3 linhas", () => {
+    assert.equal(
+      disciplineTrendShortLabel({
+        trendDirection: "UP",
+        deltaPct: 12.5,
+        firstHalfMinutes: 400,
+        secondHalfMinutes: 450,
+      }),
+      "▲ +12,5%",
+    )
+    assert.equal(
+      disciplineTrendShortLabel({
+        trendDirection: "DOWN",
+        deltaPct: -20,
+        firstHalfMinutes: 500,
+        secondHalfMinutes: 400,
+      }),
+      "▼ -20%",
+    )
+    assert.equal(
+      disciplineTrendShortLabel({
+        trendDirection: "UP",
+        deltaPct: 2792,
+        firstHalfMinutes: 65,
+        secondHalfMinutes: 65 + 1825,
+      }),
+      "▲ +30h 25min",
+    )
+  })
+
+  it("estável e sem base continuam honestos no curto", () => {
+    assert.equal(
+      disciplineTrendShortLabel({
+        trendDirection: "STABLE",
+        deltaPct: 2,
+        firstHalfMinutes: 500,
+        secondHalfMinutes: 510,
+      }),
+      "■ estável",
+    )
+    assert.equal(
+      disciplineTrendShortLabel({
+        trendDirection: "STABLE",
+        deltaPct: null,
+        firstHalfMinutes: 0,
+        secondHalfMinutes: 120,
+      }),
+      "— sem base",
     )
   })
 })

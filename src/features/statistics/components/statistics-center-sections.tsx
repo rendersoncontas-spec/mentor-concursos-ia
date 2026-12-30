@@ -45,6 +45,7 @@ import { Metric, MetricStrip } from "@/components/ui/metric"
 import type { SimuladoSubjectAnalysis } from "@/domain/simulados/types"
 import {
   disciplineTrendLabel,
+  disciplineTrendShortLabel,
   reportDeltaLabel,
 } from "@/features/statistics/lib/statistics-trend-labels"
 import { pluralize } from "@/lib/plural"
@@ -438,7 +439,7 @@ export function DisciplinasSection({
   return (
     <SectionCard
       title="Desempenho por disciplina"
-      subtitle="Fórmulas documentadas: acurácia = acertos ÷ questões · tendência = 2ª metade ÷ 1ª metade do período · classificação pelas regras do painel"
+      subtitle="Acurácia = acertos ÷ questões · Tendência = tempo da 2ª metade vs 1ª metade do período · Situação pelas regras do painel"
       action={
         <select
           aria-label="Ordenar disciplinas"
@@ -458,17 +459,26 @@ export function DisciplinasSection({
         <EmptyState title="Sem sessões" message="Sem sessões no período — estude uma disciplina para vê-la aqui." />
       ) : (
         <div>
-          {/* Cabeçalho da lista (desktop; mobile usa linha compacta) */}
+          {/* Cabeçalho da lista (desktop; mobile usa linha compacta).
+              Grade compacta (30/12/2026): disciplina com teto e colunas
+              numéricas apertadas, sobra distribuída entre as colunas
+              (justify-between) em vez de virar metade vazia na disciplina;
+              tendência só seta + valor, explicação aqui no title. */}
           <div
             aria-hidden="true"
-            className="hidden md:grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4.5rem_4rem_5.5rem_10rem] items-center gap-2 px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+            className="hidden md:grid grid-cols-[minmax(0,20rem)_4.5rem_3.5rem_4rem_3rem_6.5rem_8.5rem] items-center justify-between gap-2 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
           >
             <span>Disciplina</span>
             <span className="text-right">Tempo</span>
             <span className="text-right">Quest.</span>
             <span className="text-right">Acurác.</span>
             <span className="text-right">Erros</span>
-            <span className="text-right">Tendência</span>
+            <span
+              className="text-right"
+              title="Tendência de tempo: 2ª metade do período em relação à 1ª metade"
+            >
+              Tendência
+            </span>
             <span className="text-right">Situação</span>
           </div>
           <ul className="divide-y divide-border rounded-lg border">
@@ -498,9 +508,9 @@ export function DisciplinasSection({
                     aria-controls={detailId}
                     aria-label={`${d.name}: ${formatDurationRaw(d.minutes)}, ${pluralize(d.questions, "questão", "questões")}, ver detalhes`}
                     onClick={() => setOpenId(isOpen ? null : d.disciplineId)}
-                    className="w-full text-left px-3 py-2 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
                   >
-                    <span className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4.5rem_4rem_5.5rem_10rem] items-center gap-x-2 gap-y-0.5">
+                    <span className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,20rem)_4.5rem_3.5rem_4rem_3rem_6.5rem_8.5rem] items-center justify-between gap-x-2 gap-y-0.5">
                       <span className="min-w-0">
                         <span className="block text-xs font-semibold truncate" title={d.name}>{d.name}</span>
                         <span
@@ -510,13 +520,23 @@ export function DisciplinasSection({
                           {d.area ?? "Geral"} · {pluralize(d.sessions, "sessão", "sessões")} · {shareLabel} do tempo
                           {lastStudy !== null ? ` · último estudo ${lastStudy === "hoje" ? "hoje" : `há ${pluralize(d.daysSinceLastStudy ?? 0, "dia", "dias")}`}` : ""}
                         </span>
-                        {/* Linha compacta mobile: Questões · Acurácia · Erros */}
-                        <span className="block text-[11px] text-muted-foreground md:hidden">
-                          Questões {d.questions} · Acurácia {d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`} · Erros {d.wrong}
+                        {/* Linha compacta mobile: métricas + tendência numa
+                            linha só, tabular e sem quebrar (30/12/2026) */}
+                        <span className="block truncate text-[11px] tabular-nums text-muted-foreground md:hidden">
+                          {formatDurationRaw(d.minutes)} · {d.questions} quest. ·{" "}
+                          {d.accuracy === null ? "—" : `${Math.round(d.accuracy)}%`} acurác. ·{" "}
+                          {d.wrong} erros ·{" "}
+                          <TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} />
                         </span>
                       </span>
-                      <span className="md:hidden justify-self-end">
+                      <span className="md:hidden justify-self-end flex items-center gap-1">
                         <ClassificationChip classification={d.classification} />
+                        <span
+                          aria-hidden="true"
+                          className={`text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
+                        >
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </span>
                       </span>
                       <span className="hidden md:block text-right text-xs font-semibold tabular-nums whitespace-nowrap">
                         {formatDurationRaw(d.minutes)}
@@ -535,16 +555,6 @@ export function DisciplinasSection({
                       </span>
                       <span className="hidden md:flex md:justify-end">
                         <ClassificationChip classification={d.classification} />
-                      </span>
-                    </span>
-                    {/* Linha mobile 2: tendência à direita da 2ª linha */}
-                    <span className="mt-0.5 flex items-center justify-between md:hidden">
-                      <TendenciaChip trend={d.trendDirection} delta={d.accuracyTrend} firstHalfMinutes={d.firstHalfMinutes} secondHalfMinutes={d.secondHalfMinutes} />
-                      <span
-                        aria-hidden="true"
-                        className={`text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
-                      >
-                        <ChevronDown className="h-3.5 w-3.5" />
                       </span>
                     </span>
                   </button>
@@ -631,17 +641,29 @@ function TendenciaChip({
   secondHalfMinutes: number
 }) {
   // Fase A1: percentual só com base suficiente; base pequena sai em tempo
-  // absoluto e sem base o texto diz isso (nada de "+2792%").
-  const label = disciplineTrendLabel({
+  // absoluto e sem base o texto diz isso (nada de "+2792%"). Na tabela vai
+  // só seta + valor numa linha (30/12/2026); o rótulo completo, com a
+  // explicação, fica no title e no aria-label.
+  const input = {
     trendDirection: trend,
     deltaPct: delta,
     firstHalfMinutes,
     secondHalfMinutes,
-  })
+  }
+  const label = disciplineTrendShortLabel(input)
+  const fullLabel = disciplineTrendLabel(input)
   let cls = "text-rose-700 dark:text-rose-400"
   if (delta === null || trend === "STABLE") cls = "text-muted-foreground"
   else if (trend === "UP") cls = "text-emerald-700 dark:text-emerald-400"
-  return <span className={cls}>{label}</span>
+  return (
+    <span
+      className={`${cls} whitespace-nowrap text-xs font-semibold tabular-nums`}
+      title={`Tendência de tempo: ${fullLabel}`}
+      aria-label={`Tendência de tempo: ${fullLabel}`}
+    >
+      {label}
+    </span>
+  )
 }
 
 // ─── Mapa de erros ──────────────────────────────────────────────────────────

@@ -160,6 +160,38 @@ const NOVOS_COM_MOTIVO: readonly { arquivo: string; motivo: string }[] = [
       "por comportamento; regressão devolveria o texto ou o toque pequeno",
   },
   {
+    arquivo:
+      "src/components/layout/header-sem-hamburguer-mobile-20261230.wiring.test.ts",
+    motivo:
+      "header sem hambúrguer no celular (30/12/2026): ausência do botão " +
+      "duplicado, Menu da barra inferior como único abridor do drawer " +
+      "(aria-expanded/controls, foco) e tetos de largura do seletor de " +
+      "matéria são JSX e classes sem harness de renderização para testar " +
+      "por comportamento; regressão devolveria o ícone duplicado ou " +
+      "encolheria o seletor",
+  },
+  {
+    arquivo:
+      "src/features/dashboard/components/data-prova-cadastrar-20261230.wiring.test.ts",
+    motivo:
+      "cartão Data da prova com ação (30/12/2026): botão de cadastrar no " +
+      "estado vazio, editar com prova cadastrada e abertura do modal por " +
+      "evento global são JSX e ligação entre componentes sem harness de " +
+      "renderização para testar por comportamento; regressão devolveria " +
+      "o cartão vazio sem saída",
+  },
+  {
+    arquivo:
+      "src/features/statistics/lib/desempenho-disciplina-compacto-20261230.wiring.test.ts",
+    motivo:
+      "desempenho por disciplina compacto (30/12/2026): grade apertada, " +
+      "tendência curta numa linha, linhas baixas, métricas do celular " +
+      "numa linha e badge curto são classes e JSX sem harness de " +
+      "renderização para testar por comportamento (o rótulo curto em si " +
+      "tem teste de comportamento); regressão devolveria a tabela larga " +
+      "com a tendência quebrando em várias linhas",
+  },
+  {
     arquivo: "src/app/apk-sem-zoom-20261229.wiring.test.ts",
     motivo:
       "comportamento de APK (29/12/2026): viewport sem zoom " +

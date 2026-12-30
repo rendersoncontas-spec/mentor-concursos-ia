@@ -44,9 +44,15 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
 
   useEffect(() => {
     const handleOpenGoalsModal = () => setIsGoalsModalOpen(true)
+    // Cartão "Data da prova" (30/12/2026): "Cadastrar prova" no estado
+    // vazio e "Editar prova" com prova cadastrada disparam este evento;
+    // antes nada abria o UserExamModal montado abaixo.
+    const handleOpenExamModal = () => setIsExamModalOpen(true)
     window.addEventListener("open-dashboard-goals-modal", handleOpenGoalsModal)
+    window.addEventListener("open-dashboard-exam-modal", handleOpenExamModal)
     return () => {
       window.removeEventListener("open-dashboard-goals-modal", handleOpenGoalsModal)
+      window.removeEventListener("open-dashboard-exam-modal", handleOpenExamModal)
     }
   }, [])
 
@@ -130,7 +136,12 @@ export function DashboardLayout({ snapshot, serverDate, children }: DashboardLay
         {children}
       </div>
 
+      {/* key por abertura + data salva: os campos do modal nascem do
+          initialData na montagem, então remontar ao abrir garante que
+          cadastrar e depois editar mostre o que foi salvo, sem campo
+          vazio ou resíduo da abertura anterior. */}
       <UserExamModal
+        key={`${isExamModalOpen}-${snapshot?.activeTarget?.exam_date ?? "sem-prova"}`}
         open={isExamModalOpen}
         onOpenChange={setIsExamModalOpen}
         initialData={snapshot?.activeTarget}

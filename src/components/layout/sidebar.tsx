@@ -132,6 +132,7 @@ export function AppSidebar({ className, isOpen, onClose, userRole }: AppSidebarP
 
   return (
     <aside
+      id="app-sidebar"
       inert={drawerClosed}
       aria-hidden={drawerClosed || undefined}
       className={cn( 

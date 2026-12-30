@@ -99,7 +99,6 @@ export function ProtectedLayoutClient({
             userId={userId}
             avatarUrl={avatarUrl}
             logoutAction={logoutAction}
-            onOpenMenu={() => setIsSidebarOpen(true)}
           />
 
           {/* Reserva inferior para nada cobrir o fim das páginas.
@@ -118,7 +117,12 @@ export function ProtectedLayoutClient({
         </div>
       </div>
       <FloatingActionButton />
-      <MobileBottomNav onOpenMenu={() => setIsSidebarOpen(true)} />
+      {/* Único abridor do drawer no celular: o "Menu" da barra inferior
+          (o ícone do header saiu em 30/12/2026 por duplicar a ação). */}
+      <MobileBottomNav
+        onOpenMenu={() => setIsSidebarOpen(true)}
+        isMenuOpen={isSidebarOpen}
+      />
       {(isPaletteOpen || paletteMounted) && (
         <CommandPalette
           open={isPaletteOpen}

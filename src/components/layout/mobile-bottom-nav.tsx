@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils"
 // no desktop a sidebar já está sempre visível. "Registrar" abre o mesmo
 // registro do botão flutuante (evento que o FloatingActionButton escuta),
 // então no celular o flutuante de registro some para não duplicar a ação.
+// Em 30/12/2026 o ícone de menu do header também saiu pelo mesmo motivo:
+// este "Menu" é o único abridor do drawer no celular.
 
 type BottomNavItem = {
   href: string
@@ -57,7 +59,13 @@ function NavLink({ item, pathname }: { item: BottomNavItem; pathname: string }) 
   )
 }
 
-export function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
+export function MobileBottomNav({
+  onOpenMenu,
+  isMenuOpen = false,
+}: {
+  onOpenMenu: () => void
+  isMenuOpen?: boolean
+}) {
   const pathname = usePathname()
 
   return (
@@ -92,6 +100,9 @@ export function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
           type="button"
           onClick={onOpenMenu}
           aria-label="Abrir menu de navegação"
+          aria-haspopup="true"
+          aria-expanded={isMenuOpen}
+          aria-controls="app-sidebar"
           className="flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <Menu aria-hidden className="h-5 w-5 shrink-0" />

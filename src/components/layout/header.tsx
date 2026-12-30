@@ -11,7 +11,6 @@ import {
   CreditCard,
   Library,
   LogOut,
-  Menu,
   Moon,
   Settings,
   Sun,
@@ -44,7 +43,6 @@ interface AppHeaderProps {
   userId?: string
   avatarUrl?: string | null
   logoutAction: () => Promise<void>
-  onOpenMenu?: () => void
 }
 
 export function AppHeader({
@@ -53,7 +51,6 @@ export function AppHeader({
   userId = "",
   avatarUrl = null,
   logoutAction,
-  onOpenMenu,
 }: AppHeaderProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -171,19 +168,11 @@ export function AppHeader({
            .page-container das páginas — alinhado ao conteúdo no celular
            e sem esticar além dele em telas ultralargas. */}
        <div className="page-container flex h-14 min-w-0 items-center gap-2">
-       {/* Esquerda: Menu Hamburger — identidade fica só no Sidebar */}
-       {onOpenMenu && (
-         <button
-           type="button"
-           onClick={onOpenMenu}
-          className="h-9 w-9 shrink-0 rounded-md text-foreground hover:bg-muted transition-colors flex items-center justify-center cursor-pointer md:hidden max-md:h-10 max-md:w-10"
-           aria-label="Abrir menu de navegação"
-           title="Abrir menu"
-         >
-           <Menu className="w-5 h-5 text-foreground" />
-         </button>
-       )}
-
+       {/* Sem botão de menu no topo (30/12/2026, pedido do Renderson com
+           print): no celular quem abre o drawer é o "Menu" da barra
+           inferior — o ícone superior duplicava a mesma ação. No desktop
+           a sidebar já fica sempre visível. O espaço liberado (40px +
+           gap) vai para a Central de Estudos, que é flex-1 logo abaixo. */}
        {/* Central de Estudos — prioridade máxima no mobile, flexível sem overflow */}
        <div className="flex min-w-0 flex-1 items-center justify-start md:justify-start">
          <StudyHeaderControl />

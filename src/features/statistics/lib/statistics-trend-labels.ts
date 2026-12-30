@@ -78,6 +78,26 @@ export function disciplineTrendLabel(input: DisciplineTrendInput): string {
   return `${arrow} ${sign}${formatPtDecimal(deltaPct)}% em relação à 1ª metade`
 }
 
+/**
+ * Versão curta para a coluna da tabela (30/12/2026): só seta + valor, em
+ * uma linha — "▲ +12,5%", "▲ +30h 25min", "■ estável", "— sem base". A
+ * explicação ("em relação à 1ª metade") mora no cabeçalho/tooltip e no
+ * rótulo completo acima; as regras de base/magnitude são as mesmas.
+ */
+export function disciplineTrendShortLabel(input: DisciplineTrendInput): string {
+  const { trendDirection, deltaPct, firstHalfMinutes, secondHalfMinutes } = input
+  if (deltaPct === null || !Number.isFinite(deltaPct)) return "— sem base"
+  if (trendDirection === "STABLE") return "■ estável"
+  const arrow = trendDirection === "UP" ? "▲" : "▼"
+  const baseSufficient =
+    firstHalfMinutes >= MIN_TREND_BASE_MINUTES && Math.abs(deltaPct) <= MAX_TREND_PCT
+  if (!baseSufficient) {
+    return `${arrow} ${formatSignedMinutes(secondHalfMinutes - firstHalfMinutes)}`
+  }
+  const sign = deltaPct > 0 ? "+" : ""
+  return `${arrow} ${sign}${formatPtDecimal(deltaPct)}%`
+}
+
 export type ComparisonUnit =
   | "minutes"
   | "questions"
