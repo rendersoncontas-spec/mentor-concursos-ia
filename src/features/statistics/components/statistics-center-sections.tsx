@@ -831,42 +831,67 @@ export function RevisionSection({
 
 // ─── Eu × Eu ────────────────────────────────────────────────────────────────
 
+// Subinfo curta de cada comparação (30/12/2026): a explicação longa do
+// motor (r.detail) quebrava em várias linhas e esticava a linha; ela fica
+// inteira no title, e na tela vai só "vs …" numa linha.
+const CMP_SHORT_DETAIL: Record<string, string> = {
+  today_vs_avg: "vs média/dia estudado",
+  week_vs_prev: "vs 7 dias anteriores",
+  month_vs_prev: "vs mês anterior",
+  last30_vs_prev: "vs 30 dias anteriores",
+}
+
+const CMP_GRID =
+  "lg:grid-cols-[minmax(0,1.5fr)_repeat(7,minmax(0,1fr))]"
+
 export function ComparisonsTable({ rows }: { rows: ComparisonRow[] }) {
+  // Grade responsiva sem largura mínima nem rolagem horizontal: no
+  // desktop cada comparação é uma linha densa (rótulo + 7 métricas);
+  // abaixo de lg vira bloco compacto com as métricas em grade de 4,
+  // cada uma com o nome inteiro (Tempo, Sessões, Dias, Questões,
+  // Acurácia, Foco, Páginas) — nada cortado à direita.
   return (
-    <div role="region" aria-label="Comparação entre períodos (tabela rolável)" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-      <table className="w-full min-w-[720px] text-xs">
-        <thead>
-          <tr className="type-label border-b">
-            <th className="py-1.5 px-2.5 text-left font-semibold">Comparação</th>
-            {CMP_COLUMNS.map((c) => (
-              <th key={c.key} className="py-1.5 px-2.5 text-right font-semibold min-w-16">
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="border-t border-border/40 hover:bg-muted/20 transition-colors">
-              <td className="py-1.5 px-2.5">
-                <p className="font-semibold">{r.label}</p>
-                <p className="text-[11px] text-muted-foreground">{r.detail}</p>
-              </td>
-              {CMP_COLUMNS.map((c) => {
-                const m = r.metrics[c.key]
-                return (
-                  <td key={c.key} className="whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums">
-                    <p className="font-semibold">{metricCmpValue(m, c.key)}</p>
-                    <p>
-                      <DeltaBadge delta={m?.delta ?? null} previous={m?.previous ?? null} unit={CMP_UNITS[c.key]} />
-                    </p>
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="text-xs">
+      <div
+        aria-hidden
+        className={`type-label hidden border-b px-2 py-1 lg:grid lg:items-end lg:gap-x-2 ${CMP_GRID}`}
+      >
+        <span className="whitespace-nowrap font-semibold">Comparação</span>
+        {CMP_COLUMNS.map((c) => (
+          <span key={c.key} className="whitespace-nowrap text-right font-semibold">
+            {c.label}
+          </span>
+        ))}
+      </div>
+      {rows.map((r) => (
+        <div
+          key={r.id}
+          className={`border-t border-border/40 px-2 py-1.5 transition-colors hover:bg-muted/20 lg:grid lg:items-start lg:gap-x-2 ${CMP_GRID}`}
+        >
+          <div className="min-w-0 leading-tight" title={r.detail}>
+            <p className="whitespace-nowrap font-semibold">{r.label}</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {CMP_SHORT_DETAIL[r.id] ?? r.detail}
+            </p>
+          </div>
+          <div className="mt-1 grid grid-cols-4 gap-x-2 gap-y-1 lg:contents">
+            {CMP_COLUMNS.map((c) => {
+              const m = r.metrics[c.key]
+              return (
+                <div key={c.key} className="min-w-0 leading-tight tabular-nums lg:text-right">
+                  <p className="whitespace-nowrap text-[11px] text-muted-foreground lg:hidden">
+                    {c.label}
+                  </p>
+                  <p className="whitespace-nowrap font-semibold">{metricCmpValue(m, c.key)}</p>
+                  <p className="whitespace-nowrap">
+                    <DeltaBadge delta={m?.delta ?? null} previous={m?.previous ?? null} unit={CMP_UNITS[c.key]} />
+                  </p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

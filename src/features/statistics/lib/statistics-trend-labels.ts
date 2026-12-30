@@ -149,6 +149,23 @@ export function comparisonDeltaLabel({ delta, previous, unit }: ComparisonDeltaI
   return label
 }
 
+/**
+ * Versão curta para a célula do Eu × Eu (30/12/2026): só o valor com sinal
+ * numa linha — a unidade mora no cabeçalho da coluna ("Questões", "Dias"),
+ * então "+10 questões (sem base no período anterior)" vira "+10" e, sem
+ * base anterior, "sem base". Tempo e p.p. mantêm a unidade porque o número
+ * pelado não diz nada. O rótulo completo acima fica no title/aria-label.
+ */
+export function comparisonDeltaShortLabel({ delta, previous, unit }: ComparisonDeltaInput): string {
+  if (delta === null || !Number.isFinite(delta)) return "—"
+  if (delta === 0) return "igual"
+  if ((previous === null || previous === 0) && delta > 0) return "sem base"
+  if (unit === "minutes" || unit === "pp") return signedWithUnit(delta, unit)
+  const abs = Math.abs(delta)
+  const value = Number.isInteger(abs) ? formatPtInteger(abs) : formatPtDecimal(abs)
+  return `${signOf(delta)}${value}`
+}
+
 const REPORT_ROW_UNITS: Record<string, ComparisonUnit> = {
   tempo: "minutes",
   pausa: "minutes",

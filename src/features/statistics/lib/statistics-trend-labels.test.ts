@@ -5,6 +5,7 @@ import path from "node:path"
 
 import {
   comparisonDeltaLabel,
+  comparisonDeltaShortLabel,
   disciplineTrendLabel,
   disciplineTrendShortLabel,
   formatSignedMinutes,
@@ -186,6 +187,21 @@ describe("variação vs período anterior com unidade", () => {
     assert.equal(comparisonDeltaLabel({ delta: null, previous: null, unit: "minutes" }), "sem comparação")
     assert.equal(comparisonDeltaLabel({ delta: 0, previous: 100, unit: "minutes" }), "igual")
   })
+
+  it("curto do Eu × Eu: só valor numa linha, unidade no cabeçalho", () => {
+    assert.equal(comparisonDeltaShortLabel({ delta: 12, previous: 5, unit: "questions" }), "+12")
+    assert.equal(comparisonDeltaShortLabel({ delta: -1, previous: 3, unit: "sessions" }), "-1")
+    assert.equal(comparisonDeltaShortLabel({ delta: 3.5, previous: 10, unit: "questions" }), "+3,5")
+    assert.equal(comparisonDeltaShortLabel({ delta: 1825, previous: 900, unit: "minutes" }), "+30h 25min")
+    assert.equal(comparisonDeltaShortLabel({ delta: 4.25, previous: 70, unit: "pp" }), "+4,3 p.p.")
+  })
+
+  it("curto sem base não trunca a explicação: vira 'sem base'", () => {
+    assert.equal(comparisonDeltaShortLabel({ delta: 1825, previous: 0, unit: "minutes" }), "sem base")
+    assert.equal(comparisonDeltaShortLabel({ delta: 10, previous: null, unit: "questions" }), "sem base")
+    assert.equal(comparisonDeltaShortLabel({ delta: null, previous: null, unit: "minutes" }), "—")
+    assert.equal(comparisonDeltaShortLabel({ delta: 0, previous: 100, unit: "minutes" }), "igual")
+  })
 })
 
 describe("delta dos resumos semanal/mensal reescrito com unidade", () => {
@@ -247,5 +263,6 @@ describe("fiação na tela", () => {
     assert.match(view, /unit=\{CMP_UNITS\[c\.key\]\}/)
     assert.match(view, /reportDeltaLabel\(r\.id, r\.deltaLabel\)/)
     assert.match(charts, /comparisonDeltaLabel\(/)
+    assert.match(charts, /comparisonDeltaShortLabel\(/)
   })
 })

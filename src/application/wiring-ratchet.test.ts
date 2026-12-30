@@ -192,6 +192,18 @@ const NOVOS_COM_MOTIVO: readonly { arquivo: string; motivo: string }[] = [
       "com a tendência quebrando em várias linhas",
   },
   {
+    arquivo:
+      "src/features/statistics/lib/eu-x-eu-compacto-20261230.wiring.test.ts",
+    motivo:
+      "Eu × Eu compacto (30/12/2026): grade responsiva sem largura " +
+      "mínima nem rolagem horizontal, comparação curta com explicação " +
+      "no title, colunas completas, linhas baixas e métricas do celular " +
+      "em grade de 4 são classes e JSX sem harness de renderização para " +
+      "testar por comportamento (o rótulo curto do delta tem teste de " +
+      "comportamento); regressão devolveria a tabela cortada à direita " +
+      "com a descrição quebrando em várias linhas",
+  },
+  {
     arquivo: "src/app/apk-sem-zoom-20261229.wiring.test.ts",
     motivo:
       "comportamento de APK (29/12/2026): viewport sem zoom " +

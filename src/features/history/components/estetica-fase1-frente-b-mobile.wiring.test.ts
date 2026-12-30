@@ -132,9 +132,17 @@ describe("Estética Fase 1 frente B — item 7: tabelas com min-w e rolagem pró
   })
 
   it("Eu×Eu e Horários das estatísticas", () => {
-    assert.ok(statistics.includes("min-w-[720px]"))
+    // Eu × Eu compacto (30/12/2026): a tabela min-w-[720px] com rolagem
+    // foi substituída por grade responsiva sem largura mínima (trava
+    // própria em eu-x-eu-compacto-20261230.wiring.test.ts); Horários
+    // mantém a tabela larga com rolagem própria.
+    assert.ok(!statistics.includes("min-w-[720px]"))
     assert.ok(statistics.includes("min-w-[640px]"))
-    assert.ok(statistics.includes("whitespace-nowrap px-1.5 py-2.5"))
+    assert.ok(
+      statistics.includes(
+        "lg:grid-cols-[minmax(0,1.5fr)_repeat(7,minmax(0,1fr))]",
+      ),
+    )
   })
 })
 

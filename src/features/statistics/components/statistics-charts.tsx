@@ -12,6 +12,7 @@ import {
 } from "@/application/study-analytics/engine/stats-engine"
 import {
   comparisonDeltaLabel,
+  comparisonDeltaShortLabel,
   type ComparisonUnit,
 } from "@/features/statistics/lib/statistics-trend-labels"
 import { pluralize } from "@/lib/plural"
@@ -114,33 +115,51 @@ export function DeltaBadge({
   invert?: boolean
   suffix?: string
 }) {
+  // Eu × Eu compacto (30/12/2026): na célula vai só seta + valor curto
+  // numa linha; o rótulo completo, com unidade e "sem base no período
+  // anterior", fica no title e no aria-label.
   // Fase H: `null` = sem dado para comparar (antes aparecia como "igual").
   if (delta === null) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-        <Minus className="h-3 w-3" /> sem comparação
+      <span
+        className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] font-semibold tabular-nums text-muted-foreground"
+        title="sem comparação"
+        aria-label="sem comparação"
+      >
+        <Minus className="h-3 w-3 shrink-0" /> —
       </span>
     )
   }
   if (delta === 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-        <Minus className="h-3 w-3" /> igual
+      <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] font-semibold tabular-nums text-muted-foreground">
+        <Minus className="h-3 w-3 shrink-0" /> igual
       </span>
     )
   }
+  const semBase = unit !== undefined && (previous === null || previous === 0) && delta > 0
   const up = invert ? delta < 0 : delta > 0
   // Fase A1: com unidade, o rótulo honesto manda ("+30h 25min", "+12
   // questões", "+4,3 p.p."); o caminho antigo com suffix fica só para
-  // chamadores legados sem unidade conhecida.
-  const label = unit
+  // chamadores legados sem unidade conhecida. Visível vai o curto
+  // ("+12", "sem base"); o completo vai no title/aria-label.
+  const fullLabel = unit
     ? comparisonDeltaLabel({ delta, previous, unit })
     : `${delta > 0 ? "+" : "-"}${Math.round(Math.abs(delta))}${suffix}`
+  const label = unit ? comparisonDeltaShortLabel({ delta, previous, unit }) : fullLabel
+  let cls = "text-destructive"
+  if (semBase) cls = "text-muted-foreground"
+  else if (up) cls = "text-success"
+  let Icon = TrendingDown
+  if (semBase) Icon = Minus
+  else if (up) Icon = TrendingUp
   return (
     <span
-      className={`inline-flex items-center gap-1 text-xs font-medium tabular-nums ${up ? "text-success" : "text-destructive"}`}
+      className={`inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] font-medium tabular-nums ${cls}`}
+      title={fullLabel}
+      aria-label={fullLabel}
     >
-      {up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+      <Icon className="h-3 w-3 shrink-0" />
       {label}
     </span>
   )
