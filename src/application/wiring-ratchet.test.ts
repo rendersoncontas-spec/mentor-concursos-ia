@@ -152,6 +152,14 @@ const NOVOS_COM_MOTIVO: readonly { arquivo: string; motivo: string }[] = [
       "comportamento",
   },
   {
+    arquivo: "src/components/layout/botao-registrar-balao-20261230.wiring.test.ts",
+    motivo:
+      "botão Registrar só ícone (30/12/2026): balão circular de 52px sem " +
+      "texto visível, rótulo acessível e separação do bloco de notas são " +
+      "classes e atributos em JSX sem harness de renderização para testar " +
+      "por comportamento; regressão devolveria o texto ou o toque pequeno",
+  },
+  {
     arquivo: "src/app/apk-sem-zoom-20261229.wiring.test.ts",
     motivo:
       "comportamento de APK (29/12/2026): viewport sem zoom " +

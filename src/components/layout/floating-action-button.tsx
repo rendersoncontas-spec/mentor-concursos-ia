@@ -136,8 +136,8 @@ export function FloatingActionButton() {
         // Navegabilidade (28/12/2026): no celular o registro mora na barra
         // inferior ("Registrar"), então aqui sobra só o bloco de notas,
         // acima da barra; no desktop os dois ficam lado a lado numa fileira
-        // baixa (pílula "+ Registrar" com rótulo, sem confundir com o Play
-        // do cronômetro no header).
+        // baixa. Decisão do dono (30/12/2026): registrar é só um balão
+        // circular com ícone, sem texto visível (rótulo no aria/title).
         className={`fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:right-6 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2.5 transition-[transform,opacity] duration-200 ease-out ${
           isHiddenOnScroll ? "pointer-events-none translate-y-[calc(100%+2rem)] opacity-0" : ""
         }`}
@@ -157,8 +157,9 @@ export function FloatingActionButton() {
           <SquarePen aria-hidden className="h-[18px] w-[18px]" />
         </button>
 
-        {/* Registrar estudo: pílula com rótulo, só no desktop (no celular
-            quem registra é o botão central da barra inferior) */}
+        {/* Registrar estudo: balão circular só com ícone, sem texto
+            visível, só no desktop (no celular quem registra é o botão
+            central da barra inferior) */}
         <button
           id="fab-register-study"
           type="button"
@@ -166,7 +167,7 @@ export function FloatingActionButton() {
           onFocus={() => void loadStudyRegisterModal()}
           onTouchStart={() => void loadStudyRegisterModal()}
           onClick={handleOpenCentral}
-          className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background hidden h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold hover:bg-primary/90 text-primary-foreground shadow-md transition-colors duration-150 cursor-pointer relative md:flex ${
+          className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background hidden h-[52px] w-[52px] items-center justify-center rounded-full bg-primary hover:bg-primary/90 text-primary-foreground shadow-md transition-colors duration-150 cursor-pointer relative md:flex ${
             sessionSummary?.isActive ? "ring-2 ring-primary/25 ring-offset-2 ring-offset-background" : ""
           }`}
           title={registerStudyLabel}
@@ -175,8 +176,7 @@ export function FloatingActionButton() {
           {sessionSummary?.isActive && (
             <span aria-hidden className="absolute -top-0.5 -right-0.5 inline-flex rounded-full h-3 w-3 bg-success border-2 border-background" />
           )}
-          <Plus aria-hidden className="h-5 w-5" />
-          Registrar
+          <Plus aria-hidden className="h-6 w-6" />
         </button>
       </div>
     </>

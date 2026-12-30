@@ -154,11 +154,12 @@ describe("fase3e — meta, lista e flutuantes (item 9)", () => {
   it("flutuantes abaixo de modal/sidebar, com reserva inferior no main", () => {
     const fab = read("../components/layout/floating-action-button.tsx")
     const layout = read("../components/layout/protected-layout-client.tsx")
-    // 28/12/2026: fileira baixa (notas + pílula "+ Registrar" só no
-    // desktop; no celular quem registra é a barra inferior).
+    // 30/12/2026: fileira baixa (notas + balão circular de 52px só com
+    // ícone, sem texto, só no desktop; no celular quem registra é a barra
+    // inferior).
     assert.match(fab, /z-30 flex items-center/)
     assert.equal(fab.includes("z-50 flex"), false)
-    assert.match(fab, /hidden h-11 items-center[\s\S]*md:flex/)
+    assert.match(fab, /hidden h-\[52px\] w-\[52px\][\s\S]*md:flex/)
     assert.match(layout, /pb-\[calc\(8\.5rem/)
   })
 })
